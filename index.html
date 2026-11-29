@@ -21,7 +21,7 @@
       --bronze: #9A5B2C;
       --danger: #B91C1C;
 
-      /* 全站閱讀縮放倍率 + 各區塊獨立字體大小 */
+      /* 全站閱讀縮放倍率 + 各區塊獨立字體與 Logo 大小 */
       --font-scale: 1;
       --fs-brand: 20px;
       --fs-hero: 28px;
@@ -38,6 +38,7 @@
       --fs-card-title: 15px;
       --fs-card-meta: 12px;
       --fs-btn: 13px;
+      --logo-height: 60px;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -77,14 +78,14 @@
       display: inline-flex; align-items: center; justify-content: flex-start;
       flex-shrink: 0; padding: 2px 0;
     }
-    .brand-logo-img {
-      height: 46px; width: auto; object-fit: contain; display: block; border-radius: 6px;
-    }
+    .brand-logo-img,
     .brand-logo-svg {
-      height: 46px; width: auto; display: block;
-    }
-    @media (min-width: 768px) {
-      .brand-logo-img, .brand-logo-svg { height: 50px; }
+      height: var(--logo-height);
+      width: auto;
+      max-width: 240px;
+      object-fit: contain;
+      display: block;
+      border-radius: 6px;
     }
     .brand-title {
       font-size: calc(var(--fs-brand) * var(--font-scale));
@@ -993,6 +994,7 @@
       ];
 
       const DEFAULT_FONT_SIZES = {
+        logoHeight: 60,
         brand: 20,
         hero: 28,
         heroBadge: 12,
@@ -1011,6 +1013,7 @@
       };
 
       const FONT_CONFIG_MAP = {
+        logoHeight: { key: 'logoHeight', tag: 'L', label: '頂部 Logo 圖片高度', hint: '調整左上角「室嶼 SHIYU」Logo 大小（預設 60 px）', min: 36, max: 110, cssVar: '--logo-height' },
         brand: { key: 'brand', tag: 'A', label: '品牌標題參考（網頁標籤）', hint: '部分文字標題字級參考', min: 14, max: 32, cssVar: '--fs-brand' },
         hero: { key: 'hero', tag: 'B', label: '首頁主視覺大標題', hint: '「好作品值得被看見…」照片上的白色大字', min: 18, max: 46, cssVar: '--fs-hero' },
         heroBadge: { key: 'heroBadge', tag: 'C', label: '首頁主視覺副標', hint: '白色大標題下方的深色膠囊小字', min: 10, max: 22, cssVar: '--fs-hero-badge' },
@@ -2911,10 +2914,34 @@
             <div class="stack">
               <div class="card" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; padding:16px 20px;">
                 <div>
-                  <h2 style="font-size:17px;">各區塊字體大小調整（左調右看即時預覽）</h2>
+                  <h2 style="font-size:17px;">Logo 與各區塊字體大小調整（左調右看即時預覽）</h2>
                   <p style="font-size:12px; color:var(--muted); margin-top:2px;">對照右方真實卡片預覽直接微調，比例清楚直覺，所有調整自動儲存</p>
                 </div>
                 <button class="btn btn-ivory btn-sm" data-action="reset-font-sizes">全部恢復預設大小</button>
+              </div>
+
+              <div class="card stack">
+                <div style="border-bottom:1px solid var(--hairline); padding-bottom:10px;">
+                  <strong style="font-size:15px; color:var(--forest);">零、頂部「室嶼 SHIYU」Logo 大小調整</strong>
+                </div>
+                <div class="grid-2" style="align-items:center;">
+                  <div>
+                    ${sliderRowHTML('logoHeight')}
+                  </div>
+                  <div>
+                    <div class="preview-pane-label">👁️ 即時 Logo 大小預覽（上方導覽列也會同步放大縮小）</div>
+                    <div class="card" style="padding:14px 18px; background:var(--linen); display:flex; align-items:center; justify-content:center;">
+                      <img src="logo.png" alt="室嶼 SHIYU" class="brand-logo-img" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
+                      <svg class="brand-logo-svg hidden" viewBox="0 0 220 176" aria-label="室嶼 SHIYU" role="img">
+                        <path d="M98 46 C110 24, 120 14, 130 16 C142 18, 164 46, 194 68 C166 68, 138 64, 114 55 Z" fill="#B6864E"/>
+                        <path d="M18 74 C46 52, 64 30, 78 30 C92 30, 114 54, 146 64 C166 70, 182 72, 196 72 C168 78, 134 76, 98 70 C66 64, 40 68, 18 74 Z" fill="#232220"/>
+                        <path d="M26 86 C64 76, 94 78, 126 84 C154 89, 174 84, 188 78 C172 90, 148 96, 118 92 C88 88, 60 82, 26 86 Z" fill="#232220"/>
+                        <text x="110" y="136" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="36" font-weight="700" letter-spacing="8" fill="#232220">室嶼</text>
+                        <text x="110" y="164" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="18" font-weight="700" letter-spacing="5" fill="#232220">SHIYU</text>
+                      </svg>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div class="card stack">
@@ -3283,7 +3310,7 @@
             <button class="admin-tab-btn ${adminTab === 'collabs' ? 'active' : ''}" data-action="admin-tab" data-tab="collabs">跨店合作 (${state.collaborations.length})</button>
             <button class="admin-tab-btn ${adminTab === 'comments' ? 'active' : ''}" data-action="admin-tab" data-tab="comments">留言管理 (${(state.comments || []).length})</button>
             <button class="admin-tab-btn ${adminTab === 'site' ? 'active' : ''}" data-action="admin-tab" data-tab="site">標題、文案與優惠</button>
-            <button class="admin-tab-btn ${adminTab === 'fonts' ? 'active' : ''}" data-action="admin-tab" data-tab="fonts">各區塊字體設定</button>
+            <button class="admin-tab-btn ${adminTab === 'fonts' ? 'active' : ''}" data-action="admin-tab" data-tab="fonts">Logo 與字體設定</button>
             <button class="admin-tab-btn ${adminTab === 'inquiries' ? 'active' : ''}" data-action="admin-tab" data-tab="inquiries">預約詢問 (${state.inquiries.length})</button>
             <button class="admin-tab-btn ${adminTab === 'backup' ? 'active' : ''}" data-action="admin-tab" data-tab="backup">密碼與備份</button>
           </div>
@@ -4119,7 +4146,7 @@
           saveState();
           applyFontSettings();
           renderAdmin();
-          showToast('已恢復各區塊預設字體大小');
+          showToast('已恢復 Logo 與各區塊預設大小');
         } else if (act === 'admin-new-studio') {
           const newId = 'studio-' + Date.now();
           draftStudio = {
