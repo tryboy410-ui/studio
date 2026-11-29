@@ -69,32 +69,26 @@
       border-bottom: 1px solid var(--hairline);
     }
     .topbar-inner {
-      max-width: 980px; margin: 0 auto; padding: 10px 14px;
+      max-width: 980px; margin: 0 auto; padding: 8px 14px;
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
       flex-wrap: wrap;
     }
     .brand {
-      display: flex; align-items: center; gap: 10px; text-align: left;
-      min-width: 0; flex: 1 1 220px;
+      display: inline-flex; align-items: center; justify-content: flex-start;
+      flex-shrink: 0; padding: 2px 0;
     }
     .brand-logo-img {
-      height: 32px; width: auto; object-fit: contain; flex-shrink: 0; border-radius: 6px;
+      height: 46px; width: auto; object-fit: contain; display: block; border-radius: 6px;
     }
-    .brand-text-wrap { min-width: 0; }
+    .brand-logo-svg {
+      height: 46px; width: auto; display: block;
+    }
+    @media (min-width: 768px) {
+      .brand-logo-img, .brand-logo-svg { height: 50px; }
+    }
     .brand-title {
       font-size: calc(var(--fs-brand) * var(--font-scale));
       font-weight: 700; letter-spacing: 0.08em; line-height: 1.2;
-    }
-    .brand-sub {
-      font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.4;
-    }
-    @media (max-width: 767px) {
-      .brand-sub {
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-      }
     }
 
     .nav-links { display: none; gap: 16px; align-items: center; }
@@ -294,6 +288,10 @@
       background: var(--ivory); border: 1px solid var(--hairline);
       border-radius: 20px; padding: 20px; min-width: 0; max-width: 100%;
       box-shadow: 0 2px 10px rgba(40, 38, 35, 0.03);
+    }
+    .origin-card {
+      background: linear-gradient(135deg, #FFFEFA 0%, #F5EFE4 100%);
+      border: 1px solid var(--hairline);
     }
     .pill {
       display: inline-flex; align-items: center; gap: 4px;
@@ -852,15 +850,18 @@
 </head>
 <body>
 
-  <!-- 頂部導覽列 -->
+  <!-- 頂部導覽列（僅顯示上傳之 Logo 圖片，不重複顯示文字標題） -->
   <header class="topbar">
     <div class="topbar-inner">
-      <button class="brand" id="brand-trigger" data-action="go-tab" data-tab="home">
-        <img src="logo.png" alt="室嶼 SHIYU" class="brand-logo-img" onerror="this.style.display='none'" />
-        <div class="brand-text-wrap">
-          <div class="brand-title" id="hdr-brand-name">室嶼 SHIYU</div>
-          <div class="brand-sub" id="hdr-brand-sub">每一間獨立工作室，都是一座自成風格的創作島嶼｜不賣排名榜單・不收高額抽成・讓好作品自己說話</div>
-        </div>
+      <button class="brand" id="brand-trigger" data-action="go-tab" data-tab="home" aria-label="室嶼 SHIYU 首頁">
+        <img src="logo.png" alt="室嶼 SHIYU" class="brand-logo-img" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
+        <svg class="brand-logo-svg hidden" viewBox="0 0 220 176" aria-label="室嶼 SHIYU" role="img">
+          <path d="M98 46 C110 24, 120 14, 130 16 C142 18, 164 46, 194 68 C166 68, 138 64, 114 55 Z" fill="#B6864E"/>
+          <path d="M18 74 C46 52, 64 30, 78 30 C92 30, 114 54, 146 64 C166 70, 182 72, 196 72 C168 78, 134 76, 98 70 C66 64, 40 68, 18 74 Z" fill="#232220"/>
+          <path d="M26 86 C64 76, 94 78, 126 84 C154 89, 174 84, 188 78 C172 90, 148 96, 118 92 C88 88, 60 82, 26 86 Z" fill="#232220"/>
+          <text x="110" y="136" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="36" font-weight="700" letter-spacing="8" fill="#232220">室嶼</text>
+          <text x="110" y="164" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="18" font-weight="700" letter-spacing="5" fill="#232220">SHIYU</text>
+        </svg>
       </button>
 
       <nav class="nav-links" id="desktop-nav">
@@ -895,7 +896,7 @@
   <!-- 頁面底部極簡統計與版權宣告 -->
   <footer class="site-footer" id="site-footer">
     <div class="footer-stats" id="footer-stats">嚴選收錄 13 間獨立工作室 ｜ 累計探索瀏覽 1 人次</div>
-    <div class="footer-copy">© 2026 室嶼 SHIYU · 專注連結優質獨立創作者</div>
+    <div class="footer-copy">© 2026 室嶼 SHIYU · 陪你找尋契合的獨立工作室</div>
   </footer>
 
   <!-- 底部懸浮對照列 -->
@@ -1010,11 +1011,11 @@
       };
 
       const FONT_CONFIG_MAP = {
-        brand: { key: 'brand', tag: 'A', label: '頂部品牌名稱（室嶼 SHIYU）', hint: '最左上角 LOGO 旁的品牌大字', min: 14, max: 32, cssVar: '--fs-brand' },
+        brand: { key: 'brand', tag: 'A', label: '品牌標題參考（網頁標籤）', hint: '部分文字標題字級參考', min: 14, max: 32, cssVar: '--fs-brand' },
         hero: { key: 'hero', tag: 'B', label: '首頁主視覺大標題', hint: '「好作品值得被看見…」照片上的白色大字', min: 18, max: 46, cssVar: '--fs-hero' },
         heroBadge: { key: 'heroBadge', tag: 'C', label: '首頁主視覺副標', hint: '白色大標題下方的深色膠囊小字', min: 10, max: 22, cssVar: '--fs-hero-badge' },
         heading: { key: 'heading', tag: 'D', label: '各區塊與頁面大標題', hint: '如「探索工作室」「跨店合作企劃」', min: 16, max: 34, cssVar: '--fs-heading' },
-        body: { key: 'body', tag: 'E', label: '一般內文與故事文字', hint: '如「為什麼創立這個平台」段落與品牌故事', min: 12, max: 24, cssVar: '--fs-body' },
+        body: { key: 'body', tag: 'E', label: '一般內文與故事文字', hint: '如「為什麼創立這個平台」「室嶼命名由來」段落', min: 12, max: 24, cssVar: '--fs-body' },
         principle: { key: 'principle', tag: 'F', label: '三大堅持卡片文字', hint: '01 只收錄獨立創作者／02 優質認證／03 不畫大餅', min: 11, max: 22, cssVar: '--fs-principle' },
         quote: { key: 'quote', tag: 'G', label: '創辦人承諾金句', hint: '「我們不保證訂單，只承諾認真審核每一間工作室。」', min: 13, max: 28, cssVar: '--fs-quote' },
 
@@ -1095,7 +1096,7 @@
         },
         site: {
           brandName: '室嶼 SHIYU',
-          brandSub: '每一間獨立工作室，都是一座自成風格的創作島嶼｜不賣排名榜單・不收高額抽成・讓好作品自己說話',
+          brandSub: '',
 
           navHome: '首頁',
           navExplore: '探索',
@@ -1118,10 +1119,15 @@
           promoBannerText: '透過「室嶼 SHIYU」完成預約並消費，結帳即享 9 折專屬優惠',
           heroLine1: '好作品值得被看見，',
           heroLine2: '對的工作室不該這麼難找',
-          heroBadge: '每一間獨立工作室，都是一座自成風格的創作島嶼',
+          heroBadge: '專屬於台灣獨立創作者與風格預約的安心空間',
           heroImg1: 'https://images.unsplash.com/photo-1658390039913-4702ba28c594?auto=format&fit=crop&w=900&q=80',
           heroImg2: 'https://images.unsplash.com/photo-1622063531136-e7efff4ece72?auto=format&fit=crop&w=900&q=80',
           heroImg3: 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
+
+          nameOriginBadge: '品牌命名由來',
+          nameOriginTitle: '為什麼會選用「室嶼」這個名稱？',
+          nameOriginDesc: '每一間獨立工作室，都是一座自成風格的創作島嶼；而這個平台，就是連結這些美好島嶼的海洋。',
+
           whyTitle: '真正動人的風格，不在連鎖店，而藏在一間間個人工作室裡。',
           whyDesc1: '台灣許多獨立創作者，隱身在巷弄老宅或公寓一隅，沒有大集團的行銷預算，卻一人撐起整間店的品質與靈魂。',
           whyDesc2: '我們創立「室嶼 SHIYU」，不賣榜單、不收連鎖品牌，只想替台灣每一份不願被標準化的手藝，留一個純粹被認識、被信任的地方。',
@@ -1572,7 +1578,7 @@
           }
         ]
       };
-       let state = loadState();
+      let state = loadState();
       recordPageView();
 
       let isAdminAuthed = getSessionAuth();
@@ -1591,8 +1597,6 @@
       let lastHandledHash = '';
       let pendingAdminPrompt = false;
       let backdropMouseDownOnSelf = false;
-      let logoTapCount = 0;
-      let logoTapTimer = null;
 
       function isSupabaseConfigured() {
         return (
@@ -1815,13 +1819,9 @@
         };
         if (migrateBrand) {
           if (!ps.brandName || ps.brandName === '私室選') merged.brandName = DEFAULT_DATA.site.brandName;
-          if (!ps.brandSub || ps.brandSub === '嚴選獨立工作室指南') merged.brandSub = DEFAULT_DATA.site.brandSub;
           if (ps.promoBannerText) merged.promoBannerText = upgradeBrandText(ps.promoBannerText);
           if (ps.profileTitle) merged.profileTitle = upgradeBrandText(ps.profileTitle);
           if (ps.whyDesc2) merged.whyDesc2 = upgradeBrandText(ps.whyDesc2);
-          if (ps.heroBadge === '專屬於台灣獨立創作者與風格預約的安心空間') {
-            merged.heroBadge = DEFAULT_DATA.site.heroBadge;
-          }
         }
         return merged;
       }
@@ -2333,8 +2333,7 @@
 
       function renderHeader() {
         const s = state.site;
-        document.getElementById('hdr-brand-name').textContent = s.brandName;
-        document.getElementById('hdr-brand-sub').textContent = s.brandSub;
+        document.title = (s.brandName || '室嶼 SHIYU') + '｜嚴選獨立工作室指南';
 
         document.querySelectorAll('[data-nav-key]').forEach((el) => {
           const k = el.dataset.navKey;
@@ -2380,6 +2379,12 @@
                 <div class="hero-badge">${esc(s.heroBadge)}</div>
               </div>
             </div>
+
+            <section class="card origin-card">
+              <span class="pill pill-peach" style="margin-bottom:10px;">${esc(s.nameOriginBadge)}</span>
+              <h2 class="section-heading" style="margin-bottom:10px;">${esc(s.nameOriginTitle)}</h2>
+              <p class="body-text" style="font-weight:500; color:var(--ink);">${esc(s.nameOriginDesc)}</p>
+            </section>
 
             <section class="card">
               <span class="pill pill-sage" style="margin-bottom:10px;">為什麼創立這個平台</span>
@@ -3111,17 +3116,26 @@
               </div>
 
               <div class="grid-2">
-                <div><label class="label">品牌名稱</label><input class="input" name="brandName" value="${esc(s.brandName)}" /></div>
-                <div><label class="label">品牌副標題</label><input class="input" name="brandSub" value="${esc(s.brandSub)}" /></div>
+                <div><label class="label">品牌名稱（顯示於瀏覽器分頁標題與優惠說明）</label><input class="input" name="brandName" value="${esc(s.brandName)}" /></div>
+                <div><label class="label">主視覺小膠囊文字</label><input class="input" name="heroBadge" value="${esc(s.heroBadge)}" /></div>
                 <div><label class="label">主視覺標題第一行</label><input class="input" name="heroLine1" value="${esc(s.heroLine1)}" /></div>
                 <div><label class="label">主視覺標題第二行</label><input class="input" name="heroLine2" value="${esc(s.heroLine2)}" /></div>
               </div>
-              <div><label class="label">主視覺小膠囊文字</label><input class="input" name="heroBadge" value="${esc(s.heroBadge)}" /></div>
               <div class="grid-3">
                 <div><label class="label">拼貼圖 1（左大圖 URL）</label><input class="input" name="heroImg1" value="${esc(s.heroImg1)}" /></div>
                 <div><label class="label">拼貼圖 2（右上 URL）</label><input class="input" name="heroImg2" value="${esc(s.heroImg2)}" /></div>
                 <div><label class="label">拼貼圖 3（右下 URL）</label><input class="input" name="heroImg3" value="${esc(s.heroImg3)}" /></div>
               </div>
+
+              <div class="fs-control-card">
+                <strong style="font-size:13px; color:var(--forest);">🏝️ 品牌命名由來卡片（「為什麼選用室嶼」）</strong>
+                <div class="grid-2">
+                  <div><label class="label">上方膠囊標籤</label><input class="input" name="nameOriginBadge" value="${esc(s.nameOriginBadge)}" /></div>
+                  <div><label class="label">卡片主標題</label><input class="input" name="nameOriginTitle" value="${esc(s.nameOriginTitle)}" /></div>
+                </div>
+                <div><label class="label">介紹內容</label><textarea class="textarea" rows="2" name="nameOriginDesc">${esc(s.nameOriginDesc)}</textarea></div>
+              </div>
+
               <div><label class="label">「為什麼創立」主標題</label><input class="input" name="whyTitle" value="${esc(s.whyTitle)}" /></div>
               <div><label class="label">說明段落一</label><textarea class="textarea" rows="2" name="whyDesc1">${esc(s.whyDesc1)}</textarea></div>
               <div><label class="label">說明段落二</label><textarea class="textarea" rows="2" name="whyDesc2">${esc(s.whyDesc2)}</textarea></div>
@@ -3256,7 +3270,7 @@
               <div style="font-size:16px; font-weight:700;">網站內容管理後台</div>
               <div style="font-size:12px; opacity:0.88;">
                 <span id="admin-stats-summary">👁️ 今日瀏覽：${Number(adminStats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(adminStats.totalViews || 0).toLocaleString()} 人</span>
-                <span style="display:block; opacity:0.85; margin-top:2px;">進入方式：網址加 #admin，或連點左上角「室嶼 SHIYU」LOGO 5 下（修改後自動儲存）</span>
+                <span style="display:block; opacity:0.85; margin-top:2px;">進入方式：於網址後方加上 #admin 並輸入管理員密碼（修改後自動儲存）</span>
               </div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -3851,24 +3865,6 @@
           try { e.target.showPicker(); } catch (err) {}
         }
 
-        // 連點左上角 LOGO 5 次快速進入後台
-        if (e.target.closest('#brand-trigger') && viewMode === 'front') {
-          logoTapCount += 1;
-          clearTimeout(logoTapTimer);
-          logoTapTimer = setTimeout(() => { logoTapCount = 0; }, 1600);
-          if (logoTapCount >= 5) {
-            logoTapCount = 0;
-            if (isAdminAuthed) {
-              viewMode = 'admin';
-              syncHash('#admin');
-              renderAll();
-            } else {
-              openAdminLoginModal();
-            }
-            return;
-          }
-        }
-
         const el = e.target.closest('[data-action]');
         if (!el) {
           if (e.target.id === 'modal-backdrop' && backdropMouseDownOnSelf) closeModal(true);
@@ -4456,12 +4452,14 @@
         } else if (form.id === 'site-edit-form') {
           const fd = new FormData(form);
           const simpleKeys = [
-            'brandName', 'brandSub',
+            'brandName',
             'navHome', 'navExplore', 'navCollab', 'navSaved', 'navProfile',
             'exploreTitle', 'exploreSub', 'collabTitle', 'collabSub',
             'savedTitle', 'savedSub', 'profileBadge', 'profileTitle', 'profileSub', 'inquiriesTitle',
             'promoBannerText', 'heroLine1', 'heroLine2', 'heroBadge',
-            'heroImg1', 'heroImg2', 'heroImg3', 'whyTitle', 'whyDesc1', 'whyDesc2',
+            'heroImg1', 'heroImg2', 'heroImg3',
+            'nameOriginBadge', 'nameOriginTitle', 'nameOriginDesc',
+            'whyTitle', 'whyDesc1', 'whyDesc2',
             'helpSectionTitle', 'helpSectionSub', 'helpCustomerTitle', 'helpCustomerBefore',
             'helpStudioTitle', 'helpStudioBefore', 'quote', 'quoteAuthor'
           ];
