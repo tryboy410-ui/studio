@@ -23,6 +23,8 @@
 
       /* 全站閱讀縮放倍率 + 各區塊獨立字體與 Logo 大小 */
       --font-scale: 1;
+      --fs-nav: 14px;
+      --fs-mobile-nav: 11px;
       --fs-brand: 20px;
       --fs-hero: 28px;
       --fs-hero-badge: 12px;
@@ -94,7 +96,10 @@
 
     .nav-links { display: none; gap: 16px; align-items: center; }
     @media (min-width: 768px) { .nav-links { display: flex; } }
-    .nav-btn { font-size: 14px; font-weight: 500; color: var(--muted); padding: 6px 2px; white-space: nowrap; }
+    .nav-btn {
+      font-size: calc(var(--fs-nav) * var(--font-scale));
+      font-weight: 500; color: var(--muted); padding: 6px 2px; white-space: nowrap;
+    }
     .nav-btn.active { color: var(--forest); font-weight: 700; border-bottom: 2px solid var(--forest); }
 
     .top-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -147,7 +152,8 @@
     @media (min-width: 768px) { .bottom-nav { display: none; } }
     .bottom-nav button {
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-      font-size: 11px; color: var(--muted); padding: 0 2px; min-width: 0; min-height: 44px;
+      font-size: calc(var(--fs-mobile-nav) * var(--font-scale));
+      color: var(--muted); padding: 0 2px; min-width: 0; min-height: 44px;
     }
     .bottom-nav button span {
       display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -995,6 +1001,8 @@
 
       const DEFAULT_FONT_SIZES = {
         logoHeight: 60,
+        nav: 14,
+        mobileNav: 11,
         brand: 20,
         hero: 28,
         heroBadge: 12,
@@ -1014,6 +1022,8 @@
 
       const FONT_CONFIG_MAP = {
         logoHeight: { key: 'logoHeight', tag: 'L', label: '頂部 Logo 圖片高度', hint: '調整左上角「室嶼 SHIYU」Logo 大小（預設 60 px）', min: 36, max: 110, cssVar: '--logo-height' },
+        nav: { key: 'nav', tag: 'N1', label: '電腦版導覽列標題大小', hint: '調整上方「首頁／探索／跨店合作／收藏／申請進駐」字級（預設 14 px）', min: 12, max: 24, cssVar: '--fs-nav' },
+        mobileNav: { key: 'mobileNav', tag: 'N2', label: '手機版底部導覽列標題大小', hint: '調整手機底部「首頁／探索／跨店合作／收藏／申請進駐」字級（預設 11 px）', min: 9, max: 18, cssVar: '--fs-mobile-nav' },
         brand: { key: 'brand', tag: 'A', label: '品牌標題參考（網頁標籤）', hint: '部分文字標題字級參考', min: 14, max: 32, cssVar: '--fs-brand' },
         hero: { key: 'hero', tag: 'B', label: '首頁主視覺大標題', hint: '「好作品值得被看見…」照片上的白色大字', min: 18, max: 46, cssVar: '--fs-hero' },
         heroBadge: { key: 'heroBadge', tag: 'C', label: '首頁主視覺副標', hint: '白色大標題下方的深色膠囊小字', min: 10, max: 22, cssVar: '--fs-hero-badge' },
@@ -1581,7 +1591,7 @@
           }
         ]
       };
-      let state = loadState();
+       let state = loadState();
       recordPageView();
 
       let isAdminAuthed = getSessionAuth();
@@ -2915,30 +2925,54 @@
               <div class="card" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; padding:16px 20px;">
                 <div>
                   <h2 style="font-size:17px;">Logo 與各區塊字體大小調整（左調右看即時預覽）</h2>
-                  <p style="font-size:12px; color:var(--muted); margin-top:2px;">對照右方真實卡片預覽直接微調，比例清楚直覺，所有調整自動儲存</p>
+                  <p style="font-size:12px; color:var(--muted); margin-top:2px;">可獨立調整「首頁／探索／跨店合作／收藏／申請進駐」導覽列文字與全站各區字級，所有調整自動儲存</p>
                 </div>
                 <button class="btn btn-ivory btn-sm" data-action="reset-font-sizes">全部恢復預設大小</button>
               </div>
 
               <div class="card stack">
                 <div style="border-bottom:1px solid var(--hairline); padding-bottom:10px;">
-                  <strong style="font-size:15px; color:var(--forest);">零、頂部「室嶼 SHIYU」Logo 大小調整</strong>
+                  <strong style="font-size:15px; color:var(--forest);">零、頂部 Logo 與導覽列標題（${esc(state.site.navHome)}／${esc(state.site.navExplore)}／${esc(state.site.navCollab)}／${esc(state.site.navSaved)}／${esc(state.site.navProfile)}）</strong>
                 </div>
-                <div class="grid-2" style="align-items:center;">
-                  <div>
+                <div class="grid-2" style="align-items:start;">
+                  <div class="stack" style="margin-top:0; gap:10px;">
                     ${sliderRowHTML('logoHeight')}
+                    ${sliderRowHTML('nav')}
+                    ${sliderRowHTML('mobileNav')}
                   </div>
-                  <div>
-                    <div class="preview-pane-label">👁️ 即時 Logo 大小預覽（上方導覽列也會同步放大縮小）</div>
-                    <div class="card" style="padding:14px 18px; background:var(--linen); display:flex; align-items:center; justify-content:center;">
-                      <img src="logo.png" alt="室嶼 SHIYU" class="brand-logo-img" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
-                      <svg class="brand-logo-svg hidden" viewBox="0 0 220 176" aria-label="室嶼 SHIYU" role="img">
-                        <path d="M98 46 C110 24, 120 14, 130 16 C142 18, 164 46, 194 68 C166 68, 138 64, 114 55 Z" fill="#B6864E"/>
-                        <path d="M18 74 C46 52, 64 30, 78 30 C92 30, 114 54, 146 64 C166 70, 182 72, 196 72 C168 78, 134 76, 98 70 C66 64, 40 68, 18 74 Z" fill="#232220"/>
-                        <path d="M26 86 C64 76, 94 78, 126 84 C154 89, 174 84, 188 78 C172 90, 148 96, 118 92 C88 88, 60 82, 26 86 Z" fill="#232220"/>
-                        <text x="110" y="136" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="36" font-weight="700" letter-spacing="8" fill="#232220">室嶼</text>
-                        <text x="110" y="164" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="18" font-weight="700" letter-spacing="5" fill="#232220">SHIYU</text>
-                      </svg>
+                  <div class="stack" style="margin-top:0; gap:12px;">
+                    <div>
+                      <div class="preview-pane-label">👁️ 即時 Logo 大小預覽（上方導覽列也會同步放大縮小）</div>
+                      <div class="card" style="padding:14px 18px; background:var(--linen); display:flex; align-items:center; justify-content:center;">
+                        <img src="logo.png" alt="室嶼 SHIYU" class="brand-logo-img" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
+                        <svg class="brand-logo-svg hidden" viewBox="0 0 220 176" aria-label="室嶼 SHIYU" role="img">
+                          <path d="M98 46 C110 24, 120 14, 130 16 C142 18, 164 46, 194 68 C166 68, 138 64, 114 55 Z" fill="#B6864E"/>
+                          <path d="M18 74 C46 52, 64 30, 78 30 C92 30, 114 54, 146 64 C166 70, 182 72, 196 72 C168 78, 134 76, 98 70 C66 64, 40 68, 18 74 Z" fill="#232220"/>
+                          <path d="M26 86 C64 76, 94 78, 126 84 C154 89, 174 84, 188 78 C172 90, 148 96, 118 92 C88 88, 60 82, 26 86 Z" fill="#232220"/>
+                          <text x="110" y="136" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="36" font-weight="700" letter-spacing="8" fill="#232220">室嶼</text>
+                          <text x="110" y="164" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="18" font-weight="700" letter-spacing="5" fill="#232220">SHIYU</text>
+                        </svg>
+                      </div>
+                    </div>
+                    <div>
+                      <div class="preview-pane-label">👁️ 電腦版導覽列標題即時預覽（N1）</div>
+                      <div class="card" style="padding:12px 14px; background:var(--linen); display:flex; flex-wrap:wrap; gap:14px; align-items:center;">
+                        <span class="nav-btn active" style="cursor:default;">${esc(state.site.navHome)}</span>
+                        <span class="nav-btn" style="cursor:default;">${esc(state.site.navExplore)}</span>
+                        <span class="nav-btn" style="cursor:default;">${esc(state.site.navCollab)}</span>
+                        <span class="nav-btn" style="cursor:default;">${esc(state.site.navSaved)}</span>
+                        <span class="nav-btn" style="cursor:default;">${esc(state.site.navProfile)}</span>
+                      </div>
+                    </div>
+                    <div>
+                      <div class="preview-pane-label">👁️ 手機版底部導覽列標題即時預覽（N2）</div>
+                      <div class="card" style="padding:10px 8px; background:var(--ivory); display:grid; grid-template-columns:repeat(5, 1fr); text-align:center; gap:4px; font-size:calc(var(--fs-mobile-nav) * var(--font-scale));">
+                        <span style="color:var(--forest); font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(state.site.navHome)}</span>
+                        <span style="color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(state.site.navExplore)}</span>
+                        <span style="color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(state.site.navCollab)}</span>
+                        <span style="color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(state.site.navSaved)}</span>
+                        <span style="color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(state.site.navProfile)}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
