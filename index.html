@@ -2,8 +2,9 @@
 <html lang="zh-Hant-TW">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>私室選｜嚴選獨立工作室指南</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>室嶼 SHIYU｜嚴選獨立工作室指南</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --linen: #F6F2EA;
@@ -40,7 +41,7 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { max-width: 100%; overflow-x: clip; }
+    html, body { max-width: 100%; overflow-x: hidden; }
     body {
       background: var(--linen);
       color: var(--ink);
@@ -69,21 +70,32 @@
     }
     .topbar-inner {
       max-width: 980px; margin: 0 auto; padding: 10px 14px;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
       flex-wrap: wrap;
     }
-    .brand { display: flex; align-items: center; gap: 10px; text-align: left; }
-    .brand-logo {
-      width: 40px; height: 40px; border-radius: 13px;
-      background: var(--forest); display: flex; align-items: center; justify-content: center;
-      flex-shrink: 0; box-shadow: 0 4px 10px rgba(34, 73, 55, 0.18);
+    .brand {
+      display: flex; align-items: center; gap: 10px; text-align: left;
+      min-width: 0; flex: 1 1 220px;
     }
+    .brand-logo-img {
+      height: 32px; width: auto; object-fit: contain; flex-shrink: 0; border-radius: 6px;
+    }
+    .brand-text-wrap { min-width: 0; }
     .brand-title {
       font-size: calc(var(--fs-brand) * var(--font-scale));
-      font-weight: 700; letter-spacing: 0.1em; line-height: 1.15;
+      font-weight: 700; letter-spacing: 0.08em; line-height: 1.2;
     }
-    .brand-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
-    @media (max-width: 480px) { .brand-sub { display: none; } }
+    .brand-sub {
+      font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.4;
+    }
+    @media (max-width: 767px) {
+      .brand-sub {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+    }
 
     .nav-links { display: none; gap: 16px; align-items: center; }
     @media (min-width: 768px) { .nav-links { display: flex; } }
@@ -122,7 +134,7 @@
       line-height: 1.35; word-break: break-word;
     }
     .social-copy-btn {
-      flex-shrink: 0; padding: 8px 12px;
+      flex-shrink: 0; padding: 8px 14px;
     }
     .social-preview-bar {
       display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
@@ -140,7 +152,7 @@
     @media (min-width: 768px) { .bottom-nav { display: none; } }
     .bottom-nav button {
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-      font-size: 11px; color: var(--muted); padding: 0 2px; min-width: 0;
+      font-size: 11px; color: var(--muted); padding: 0 2px; min-width: 0; min-height: 44px;
     }
     .bottom-nav button span {
       display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -181,12 +193,12 @@
       display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0;
     }
     .compare-dock-go {
-      background: transparent; color: #fff; padding: 5px 10px; border-radius: 999px;
-      font-size: 12px; font-weight: 700;
+      background: transparent; color: #fff; padding: 6px 12px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; min-height: 36px;
     }
     .compare-dock-clear {
       background: rgba(255, 255, 255, 0.2); color: #fff; border: none;
-      width: 24px; height: 24px; padding: 0; border-radius: 50%; font-size: 11px;
+      width: 28px; height: 28px; padding: 0; border-radius: 50%; font-size: 11px;
     }
     .compare-dock .hide-mobile { display: none; }
     .compare-dock .show-mobile { display: inline; }
@@ -212,7 +224,7 @@
       }
       .compare-dock-actions { gap: 6px; }
       .compare-dock-go {
-        background: var(--forest); color: #fff; padding: 6px 12px;
+        background: var(--forest); color: #fff; padding: 6px 12px; min-height: auto;
       }
       .compare-dock-clear {
         order: -1;
@@ -226,6 +238,22 @@
     /* 版面容器 */
     .container { max-width: 980px; margin: 0 auto; padding: 20px 16px; }
     .stack > * + * { margin-top: 20px; }
+
+    /* 極簡質感頁尾 Footer */
+    .site-footer {
+      max-width: 980px; margin: 12px auto 0; padding: 22px 16px 28px;
+      border-top: 1px solid var(--hairline);
+      text-align: center;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .footer-stats {
+      font-size: calc(12px * var(--font-scale));
+      color: var(--forest); font-weight: 600; letter-spacing: 0.04em;
+    }
+    .footer-copy {
+      font-size: calc(11px * var(--font-scale));
+      color: var(--muted); letter-spacing: 0.05em;
+    }
 
     /* 各區塊文字類別 */
     .section-heading {
@@ -281,29 +309,6 @@
       background: var(--sage); color: var(--forest);
     }
 
-    /* 瀏覽人數統計條 */
-    .stats-bar {
-      display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
-      gap: 10px 24px;
-      background: var(--ivory); border: 1px solid var(--hairline);
-      border-radius: 16px; padding: 11px 18px;
-      box-shadow: 0 2px 10px rgba(40, 38, 35, 0.03);
-    }
-    .stat-chip {
-      display: inline-flex; align-items: center; gap: 8px;
-      font-size: calc(var(--fs-sub) * var(--font-scale));
-    }
-    .stat-label { color: var(--muted); font-weight: 600; }
-    .stat-value {
-      color: var(--forest); font-weight: 700;
-      font-size: calc(var(--fs-body) * var(--font-scale));
-      background: var(--sage); padding: 2px 11px; border-radius: 999px;
-    }
-    .stat-divider {
-      width: 1px; height: 18px; background: var(--hairline);
-    }
-    @media (max-width: 480px) { .stat-divider { display: none; } }
-
     /* 服務項目與平台優惠排版 */
     .service-head-bar {
       display: flex; align-items: center; justify-content: flex-start;
@@ -328,7 +333,7 @@
     .service-item-row {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       padding: 12px 8px; border-bottom: 1px solid var(--hairline);
-      cursor: pointer; transition: background 0.15s; border-radius: 10px;
+      cursor: pointer; transition: background 0.15s; border-radius: 10px; min-height: 44px;
     }
     .service-item-row:last-child { border-bottom: none; }
     .service-item-row:hover { background: #F7F2E8; }
@@ -466,9 +471,10 @@
       font-weight: 700; line-height: 1.4; text-shadow: 0 2px 10px rgba(0,0,0,0.45);
     }
     .hero-badge {
-      margin-top: 10px; padding: 5px 14px; border-radius: 999px;
+      margin-top: 10px; padding: 6px 14px; border-radius: 999px;
       background: rgba(40, 38, 35, 0.7);
       font-size: calc(var(--fs-hero-badge) * var(--font-scale));
+      max-width: 92%;
     }
 
     /* 幫助客戶 & 幫助工作室對照區 */
@@ -519,7 +525,8 @@
     .grid-3 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
     @media (min-width: 768px) { .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
-    .studio-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    /* 手機單欄大圖、電腦三欄格狀 */
+    .studio-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
     @media (min-width: 768px) { .studio-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; } }
 
     /* 工作室卡片 */
@@ -530,26 +537,27 @@
       display: flex; flex-direction: column;
     }
     .studio-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(40,38,35,0.06); }
-    .studio-thumb { position: relative; aspect-ratio: 4 / 3; background: var(--sand); overflow: hidden; }
+    .studio-thumb { position: relative; aspect-ratio: 16 / 10; background: var(--sand); overflow: hidden; }
+    @media (min-width: 768px) { .studio-thumb { aspect-ratio: 4 / 3; } }
     .studio-thumb img { width: 100%; height: 100%; object-fit: cover; }
     .studio-cert-tag {
-      position: absolute; top: 8px; left: 8px;
+      position: absolute; top: 10px; left: 10px;
       background: rgba(255, 254, 250, 0.92); color: var(--forest);
-      padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
     }
     .studio-compare-btn {
       position: absolute; top: 8px; right: 8px; z-index: 2;
       background: rgba(255, 254, 250, 0.92); color: var(--ink);
       border: 1px solid rgba(40, 38, 35, 0.14);
-      padding: 3px 9px; border-radius: 999px;
-      font-size: 11px; font-weight: 700; line-height: 1.35;
+      padding: 4px 11px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; line-height: 1.35;
       transition: background 0.15s, color 0.15s, border-color 0.15s;
     }
     .studio-compare-btn:hover { background: var(--ivory); border-color: var(--forest); }
     .studio-compare-btn.active {
       background: var(--forest); color: #fff; border-color: var(--forest);
     }
-    .studio-body { padding: 12px; display: flex; flex-direction: column; flex: 1; }
+    .studio-body { padding: 14px; display: flex; flex-direction: column; flex: 1; }
     .studio-name {
       font-size: calc(var(--fs-card-title) * var(--font-scale));
       font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -562,23 +570,23 @@
     .studio-price { color: var(--forest); font-weight: 700; flex-shrink: 0; }
     .studio-saved-row {
       display: flex; align-items: center; justify-content: space-between;
-      gap: 6px; flex-wrap: wrap;
+      gap: 8px; flex-wrap: wrap;
       margin-top: auto;
-      padding-top: 8px;
+      padding-top: 10px;
       border-top: 1px solid #EFE9DF;
-      font-size: calc(11px * var(--font-scale));
+      font-size: calc(12px * var(--font-scale));
       color: var(--muted); font-weight: 600;
     }
     .studio-saved-count {
-      display: inline-flex; align-items: center; gap: 3px;
+      display: inline-flex; align-items: center; gap: 4px;
     }
     .studio-saved-row.is-saved .studio-saved-count { color: var(--bronze); }
     .studio-comment-btn {
-      display: inline-flex; align-items: center; gap: 3px;
-      padding: 2px 8px; border-radius: 999px;
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 10px; border-radius: 999px;
       background: var(--linen); color: var(--forest);
       border: 1px solid var(--hairline);
-      font-size: calc(11px * var(--font-scale));
+      font-size: calc(12px * var(--font-scale));
       font-weight: 600; line-height: 1.4;
       transition: background 0.15s, border-color 0.15s;
     }
@@ -631,7 +639,7 @@
     .compare-col-remove {
       position: absolute; top: 8px; right: 8px;
       background: rgba(40, 38, 35, 0.72); color: #fff;
-      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600;
     }
     .compare-col-body {
       padding: 14px; display: flex; flex-direction: column; gap: 10px; flex: 1;
@@ -692,8 +700,29 @@
       border-radius: 14px; padding: 12px;
     }
 
-    /* 表單與篩選 */
-    .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+    /* 表單與篩選（手機橫向滑動隱藏捲軸） */
+    .filter-bar { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
+    .filter-search-wrap { width: 100%; }
+    .filter-scroll-row {
+      display: flex; align-items: center; gap: 8px;
+      overflow-x: auto; -webkit-overflow-scrolling: touch;
+      scrollbar-width: none; -ms-overflow-style: none;
+      padding-bottom: 2px;
+    }
+    .filter-scroll-row::-webkit-scrollbar { display: none; }
+    .filter-scroll-row .select {
+      flex: 0 0 auto; width: auto;
+      border-radius: 999px; background: var(--ivory); padding: 8px 14px; font-size: 13px;
+    }
+    .filter-search-wrap .input {
+      border-radius: 999px; background: var(--ivory); padding: 9px 16px; font-size: 13px;
+    }
+    @media (min-width: 768px) {
+      .filter-bar { flex-direction: row; flex-wrap: wrap; align-items: center; }
+      .filter-search-wrap { flex: 1; min-width: 200px; }
+      .filter-scroll-row { overflow-x: visible; flex-wrap: wrap; }
+    }
+
     .input, .select, .textarea {
       width: 100%; max-width: 100%; min-width: 0;
       padding: 9px 12px; border-radius: 12px;
@@ -701,10 +730,29 @@
       font-size: 14px; outline: none;
     }
     .textarea { resize: none; }
-    input[type="date"] { cursor: pointer; min-height: 40px; display: block; }
+    input[type="date"] { cursor: pointer; min-height: 44px; display: block; }
     .input:focus, .select:focus, .textarea:focus { border-color: var(--forest); background: var(--ivory); }
-    .filter-bar .select, .filter-bar .input { width: auto; border-radius: 999px; background: var(--ivory); padding: 7px 14px; font-size: 13px; }
     .label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 5px; }
+
+    /* 手機單手拇指友善按鈕高度（>= 44px） */
+    @media (max-width: 767px) {
+      .btn,
+      .btn-sm,
+      .social-main-link,
+      .social-copy-btn,
+      .studio-compare-btn,
+      .studio-comment-btn,
+      .collab-partner-chip,
+      .help-toggle-btn,
+      .font-select,
+      .filter-scroll-row .select,
+      .input,
+      .select {
+        min-height: 44px;
+      }
+      .compare-dock-go { min-height: 36px; }
+      .compare-dock-clear { min-height: 28px; }
+    }
 
     /* 彈窗 Modal */
     .modal-backdrop {
@@ -739,7 +787,7 @@
     .admin-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
     .admin-tab-btn {
       padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
-      background: var(--ivory); border: 1px solid var(--hairline); color: var(--muted);
+      background: var(--ivory); border: 1px solid var(--hairline); color: var(--muted); min-height: 40px;
     }
     .admin-tab-btn.active { background: var(--forest); color: #fff; border-color: var(--forest); }
     .admin-row {
@@ -777,7 +825,7 @@
       flex: 1; accent-color: var(--forest); cursor: pointer; height: 6px;
     }
     .fs-step-btn {
-      width: 28px; height: 28px; border-radius: 8px;
+      width: 34px; height: 34px; border-radius: 8px;
       background: var(--ivory); border: 1px solid var(--hairline);
       font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; justify-content: center;
     }
@@ -808,17 +856,10 @@
   <header class="topbar">
     <div class="topbar-inner">
       <button class="brand" id="brand-trigger" data-action="go-tab" data-tab="home">
-        <div class="brand-logo">
-          <svg width="24" height="24" viewBox="0 0 40 40" fill="none">
-            <rect x="2.5" y="2.5" width="35" height="35" rx="10" stroke="#D8B671" stroke-opacity="0.6" stroke-width="1.2"/>
-            <path d="M11 31.5V18C11 13.03 15.03 9 20 9C24.97 9 29 13.03 29 18V31.5" stroke="#FAF7F0" stroke-width="2.2" stroke-linecap="round"/>
-            <path d="M8.5 31.5H31.5" stroke="#FAF7F0" stroke-width="2" stroke-linecap="round"/>
-            <path d="M20 11.8L20.9 14.3L23.4 15.2L20.9 16.1L20 18.6L19.1 16.1L16.6 15.2L19.1 14.3L20 11.8Z" fill="#E6C374"/>
-          </svg>
-        </div>
-        <div>
-          <div class="brand-title" id="hdr-brand-name">私室選</div>
-          <div class="brand-sub" id="hdr-brand-sub">嚴選獨立工作室指南</div>
+        <img src="logo.png" alt="室嶼 SHIYU" class="brand-logo-img" onerror="this.style.display='none'" />
+        <div class="brand-text-wrap">
+          <div class="brand-title" id="hdr-brand-name">室嶼 SHIYU</div>
+          <div class="brand-sub" id="hdr-brand-sub">每一間獨立工作室，都是一座自成風格的創作島嶼｜不賣排名榜單・不收高額抽成・讓好作品自己說話</div>
         </div>
       </button>
 
@@ -846,10 +887,16 @@
   <!-- 主畫面內容容器 -->
   <main class="container stack" id="main-content">
     <div class="card" style="text-align:center; padding:32px;">
-      <p style="font-weight:700;">正在載入「私室選」畫面...</p>
+      <p style="font-weight:700;">正在載入「室嶼 SHIYU」畫面...</p>
       <p id="boot-error-msg" style="font-size:13px; color:#787166; margin-top:8px;">若未出現畫面，請確認副檔名為 .html，並使用 Chrome / Safari / Edge 瀏覽器開啟（勿使用 iPhone 檔案 App 內建預覽）。</p>
     </div>
   </main>
+
+  <!-- 頁面底部極簡統計與版權宣告 -->
+  <footer class="site-footer" id="site-footer">
+    <div class="footer-stats" id="footer-stats">嚴選收錄 13 間獨立工作室 ｜ 累計探索瀏覽 1 人次</div>
+    <div class="footer-copy">© 2026 室嶼 SHIYU · 專注連結優質獨立創作者</div>
+  </footer>
 
   <!-- 底部懸浮對照列 -->
   <div id="compare-dock" class="compare-dock hidden"></div>
@@ -872,6 +919,12 @@
   <div class="toast hidden" id="toast"></div>
 
   <script>
+    // =====================================================
+    // Supabase 雲端資料庫連線設定（請於下方引號內貼上你的專案金鑰）
+    // =====================================================
+    const SUPABASE_URL = '貼上你的專案網址';
+    const SUPABASE_KEY = '貼上你的公開金鑰';
+
     window.onerror = function (msg) {
       var el = document.getElementById('boot-error-msg');
       if (el) {
@@ -881,9 +934,9 @@
     };
 
     (function () {
-      const STORAGE_KEY = 'sishixuan_unified_v6';
-      const LEGACY_KEYS = ['sishixuan_unified_v5', 'sishixuan_unified_v4', 'sishixuan_unified_v3'];
-      const SESSION_AUTH_KEY = 'sishixuan_admin_authed';
+      const STORAGE_KEY = 'shiyu_unified_v1';
+      const LEGACY_KEYS = ['sishixuan_unified_v6', 'sishixuan_unified_v5', 'sishixuan_unified_v4', 'sishixuan_unified_v3'];
+      const SESSION_AUTH_KEY = 'shiyu_admin_authed';
       const MAX_COMPARE = 6;
 
       function getTodayDateStr() {
@@ -957,7 +1010,7 @@
       };
 
       const FONT_CONFIG_MAP = {
-        brand: { key: 'brand', tag: 'A', label: '頂部品牌名稱（私室選）', hint: '最左上角 LOGO 旁的品牌大字', min: 14, max: 32, cssVar: '--fs-brand' },
+        brand: { key: 'brand', tag: 'A', label: '頂部品牌名稱（室嶼 SHIYU）', hint: '最左上角 LOGO 旁的品牌大字', min: 14, max: 32, cssVar: '--fs-brand' },
         hero: { key: 'hero', tag: 'B', label: '首頁主視覺大標題', hint: '「好作品值得被看見…」照片上的白色大字', min: 18, max: 46, cssVar: '--fs-hero' },
         heroBadge: { key: 'heroBadge', tag: 'C', label: '首頁主視覺副標', hint: '白色大標題下方的深色膠囊小字', min: 10, max: 22, cssVar: '--fs-hero-badge' },
         heading: { key: 'heading', tag: 'D', label: '各區塊與頁面大標題', hint: '如「探索工作室」「跨店合作企劃」', min: 16, max: 34, cssVar: '--fs-heading' },
@@ -1041,8 +1094,8 @@
           showPublic: true
         },
         site: {
-          brandName: '私室選',
-          brandSub: '嚴選獨立工作室指南',
+          brandName: '室嶼 SHIYU',
+          brandSub: '每一間獨立工作室，都是一座自成風格的創作島嶼｜不賣排名榜單・不收高額抽成・讓好作品自己說話',
 
           navHome: '首頁',
           navExplore: '探索',
@@ -1057,21 +1110,21 @@
           savedTitle: '我的收藏',
           savedSub: '點開工作室詳情點擊「收藏」即可加入此清單',
           profileBadge: '創始工作室招募計畫',
-          profileTitle: '申請進駐「私室選」',
+          profileTitle: '申請進駐「室嶼 SHIYU」',
           profileSub: '送出後會立即新增至工作室清單，經審核後即可授予優質認證。',
           inquiriesTitle: '我的預約詢問紀錄',
 
           defaultDiscountRate: 0.9,
-          promoBannerText: '透過「私室選」完成預約並消費，結帳即享 9 折專屬優惠',
+          promoBannerText: '透過「室嶼 SHIYU」完成預約並消費，結帳即享 9 折專屬優惠',
           heroLine1: '好作品值得被看見，',
           heroLine2: '對的工作室不該這麼難找',
-          heroBadge: '專屬於台灣獨立創作者與風格預約的安心空間',
+          heroBadge: '每一間獨立工作室，都是一座自成風格的創作島嶼',
           heroImg1: 'https://images.unsplash.com/photo-1658390039913-4702ba28c594?auto=format&fit=crop&w=900&q=80',
           heroImg2: 'https://images.unsplash.com/photo-1622063531136-e7efff4ece72?auto=format&fit=crop&w=900&q=80',
           heroImg3: 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
           whyTitle: '真正動人的風格，不在連鎖店，而藏在一間間個人工作室裡。',
           whyDesc1: '台灣許多獨立創作者，隱身在巷弄老宅或公寓一隅，沒有大集團的行銷預算，卻一人撐起整間店的品質與靈魂。',
-          whyDesc2: '我們創立「私室選」，不賣榜單、不收連鎖品牌，只想替台灣每一份不願被標準化的手藝，留一個純粹被認識、被信任的地方。',
+          whyDesc2: '我們創立「室嶼 SHIYU」，不賣榜單、不收連鎖品牌，只想替台灣每一份不願被標準化的手藝，留一個純粹被認識、被信任的地方。',
 
           helpSectionTitle: '這個 App 幫你解決了什麼問題？',
           helpSectionSub: '不論你是正在尋找好手藝的客人，還是默默耕耘的獨立工作室',
@@ -1541,6 +1594,107 @@
       let logoTapCount = 0;
       let logoTapTimer = null;
 
+      function isSupabaseConfigured() {
+        return (
+          typeof SUPABASE_URL === 'string' &&
+          typeof SUPABASE_KEY === 'string' &&
+          SUPABASE_URL.trim() !== '' &&
+          SUPABASE_KEY.trim() !== '' &&
+          SUPABASE_URL !== '貼上你的專案網址' &&
+          SUPABASE_KEY !== '貼上你的公開金鑰' &&
+          /^https?:\/\//i.test(SUPABASE_URL.trim()) &&
+          window.supabase &&
+          typeof window.supabase.createClient === 'function'
+        );
+      }
+
+      function normalizeSupabaseStudio(row) {
+        if (!row || typeof row !== 'object') return null;
+        let parsedServices = row.services;
+        if (typeof parsedServices === 'string') {
+          try { parsedServices = JSON.parse(parsedServices); } catch (e) { parsedServices = []; }
+        }
+        if (!Array.isArray(parsedServices)) parsedServices = [];
+        const loc = row.location || row.city || '';
+        return {
+          id: String(row.id || 'studio-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
+          name: String(row.name || '未命名工作室'),
+          category: String(row.category || CATEGORIES[0]),
+          city: normalizeCity(row.city, loc),
+          location: String(loc || normalizeCity(row.city, '')),
+          address: String(row.address || '全預約制工作室'),
+          style: String(row.style || STYLES[0]),
+          minPrice: Number(row.min_price !== undefined ? row.min_price : (row.minPrice || 0)),
+          baseSavedCount: Number(row.base_saved_count !== undefined ? row.base_saved_count : (row.baseSavedCount || 0)),
+          certified: Boolean(row.certified),
+          discountRate: row.discount_rate !== undefined ? row.discount_rate : (row.discountRate !== undefined ? row.discountRate : 'default'),
+          tagline: String(row.tagline || ''),
+          story: String(row.story || ''),
+          coverImage: String(row.cover_image || row.coverImage || ''),
+          bookingInfo: String(row.booking_info || row.bookingInfo || '採預約制'),
+          ig: String(row.ig || ''),
+          igUrl: String(row.ig_url || row.igUrl || ''),
+          line: String(row.line || ''),
+          lineUrl: String(row.line_url || row.lineUrl || ''),
+          services: parsedServices
+        };
+      }
+
+      async function syncFromSupabase() {
+        if (!isSupabaseConfigured()) return;
+        try {
+          const client = window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_KEY.trim());
+
+          // 1. 讀取雲端 studios 名單
+          const { data: sbStudios, error: stErr } = await client
+            .from('studios')
+            .select('*');
+
+          if (!stErr && Array.isArray(sbStudios) && sbStudios.length > 0) {
+            const mapped = sbStudios.map(normalizeSupabaseStudio).filter(Boolean);
+            if (mapped.length > 0) {
+              state.studios = mapped;
+              saveState();
+              renderAll();
+              if (currentStudioId) {
+                openStudioModal(currentStudioId, false);
+              }
+            }
+          }
+
+          // 2. 讀取並累加 site_stats (id = 1) 的 total_views
+          const { data: statRow, error: statErr } = await client
+            .from('site_stats')
+            .select('id, total_views')
+            .eq('id', 1)
+            .maybeSingle();
+
+          if (!statErr) {
+            const prevViews = statRow ? Math.max(0, Number(statRow.total_views) || 0) : 0;
+            const nextViews = prevViews + 1;
+            const { error: updErr } = statRow
+              ? await client.from('site_stats').update({ total_views: nextViews }).eq('id', 1)
+              : await client.from('site_stats').upsert({ id: 1, total_views: nextViews });
+
+            if (!updErr) {
+              if (!state.stats || typeof state.stats !== 'object') {
+                state.stats = { totalViews: nextViews, todayViews: 1, todayDate: getTodayDateStr(), showPublic: true };
+              } else {
+                state.stats.totalViews = nextViews;
+              }
+              saveState();
+              renderFooter();
+              const adminStatsEl = document.getElementById('admin-stats-summary');
+              if (adminStatsEl) {
+                adminStatsEl.textContent = `👁️ 今日瀏覽：${Number(state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats.totalViews || 0).toLocaleString()} 人`;
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('Supabase 同步略過或發生錯誤，已改用本機資料顯示：', err);
+        }
+      }
+
       function buildLineUrl(studio) {
         const custom = studio && studio.lineUrl ? String(studio.lineUrl).trim() : '';
         if (custom) {
@@ -1637,9 +1791,13 @@
         } catch (e) {}
       }
 
-      function buildSiteState(ps) {
+      function upgradeBrandText(str) {
+        return String(str || '').replace(/私室選/g, '室嶼 SHIYU');
+      }
+
+      function buildSiteState(ps, migrateBrand) {
         ps = ps || {};
-        return {
+        const merged = {
           ...DEFAULT_DATA.site,
           ...ps,
           defaultDiscountRate: ps.defaultDiscountRate !== undefined
@@ -1655,6 +1813,17 @@
             ? ps.helpStudioItems
             : DEFAULT_DATA.site.helpStudioItems
         };
+        if (migrateBrand) {
+          if (!ps.brandName || ps.brandName === '私室選') merged.brandName = DEFAULT_DATA.site.brandName;
+          if (!ps.brandSub || ps.brandSub === '嚴選獨立工作室指南') merged.brandSub = DEFAULT_DATA.site.brandSub;
+          if (ps.promoBannerText) merged.promoBannerText = upgradeBrandText(ps.promoBannerText);
+          if (ps.profileTitle) merged.profileTitle = upgradeBrandText(ps.profileTitle);
+          if (ps.whyDesc2) merged.whyDesc2 = upgradeBrandText(ps.whyDesc2);
+          if (ps.heroBadge === '專屬於台灣獨立創作者與風格預約的安心空間') {
+            merged.heroBadge = DEFAULT_DATA.site.heroBadge;
+          }
+        }
+        return merged;
       }
 
       function buildStatsState(pStats) {
@@ -1698,7 +1867,7 @@
               fontScale: Number(parsed.fontScale) || 1,
               fontSizes: { ...DEFAULT_FONT_SIZES, ...(parsed.fontSizes || {}) },
               stats: buildStatsState(parsed.stats),
-              site: buildSiteState(parsed.site),
+              site: buildSiteState(parsed.site, false),
               studios: normalizeListCities(Array.isArray(parsed.studios) ? parsed.studios : DEFAULT_DATA.studios),
               collaborations: normalizeListCities(Array.isArray(parsed.collaborations) ? parsed.collaborations : DEFAULT_DATA.collaborations),
               savedIds: Array.isArray(parsed.savedIds) ? parsed.savedIds : DEFAULT_DATA.savedIds,
@@ -1717,7 +1886,7 @@
 
             let mergedStudios;
             let mergedSaved;
-            if ((LEGACY_KEYS[i] === 'sishixuan_unified_v5' || LEGACY_KEYS[i] === 'sishixuan_unified_v4') && Array.isArray(prev.studios)) {
+            if ((LEGACY_KEYS[i] === 'sishixuan_unified_v6' || LEGACY_KEYS[i] === 'sishixuan_unified_v5' || LEGACY_KEYS[i] === 'sishixuan_unified_v4') && Array.isArray(prev.studios)) {
               const existingIds = new Set();
               mergedStudios = prev.studios.map((st) => {
                 existingIds.add(st.id);
@@ -1740,7 +1909,7 @@
               fontScale: Number(prev.fontScale) || 1,
               fontSizes: { ...DEFAULT_FONT_SIZES, ...(prev.fontSizes || {}) },
               stats: buildStatsState(prev.stats),
-              site: buildSiteState(prev.site),
+              site: buildSiteState(prev.site, true),
               studios: normalizeListCities(mergedStudios),
               collaborations: normalizeListCities(Array.isArray(prev.collaborations) ? prev.collaborations : JSON.parse(JSON.stringify(DEFAULT_DATA.collaborations))),
               savedIds: mergedSaved,
@@ -2107,6 +2276,14 @@
         `;
       }
 
+      function renderFooter() {
+        const statsEl = document.getElementById('footer-stats');
+        if (!statsEl) return;
+        const studioCount = Array.isArray(state.studios) ? state.studios.length : 0;
+        const totalViews = state.stats ? Math.max(0, Number(state.stats.totalViews) || 0) : 0;
+        statsEl.textContent = `嚴選收錄 ${studioCount.toLocaleString()} 間獨立工作室 ｜ 累計探索瀏覽 ${totalViews.toLocaleString()} 人次`;
+      }
+
       function helpCardHTML(title, beforeText, items, isHiddenMobile, role) {
         return `
           <div class="help-card ${isHiddenMobile ? 'help-mobile-hidden' : ''}" ${role ? `data-help-card="${esc(role)}"` : ''}>
@@ -2187,23 +2364,8 @@
       function renderFront() {
         const main = document.getElementById('main-content');
         const s = state.site;
-        const st = state.stats || { totalViews: 1, todayViews: 1, showPublic: true };
 
         if (frontTab === 'home') {
-          const statsBarHTML = st.showPublic !== false ? `
-            <div class="stats-bar" aria-label="瀏覽人數統計">
-              <div class="stat-chip">
-                <span class="stat-label">👁️ 今天瀏覽人數</span>
-                <strong class="stat-value">${Number(st.todayViews || 0).toLocaleString()} 人</strong>
-              </div>
-              <div class="stat-divider"></div>
-              <div class="stat-chip">
-                <span class="stat-label">📊 總瀏覽人數</span>
-                <strong class="stat-value">${Number(st.totalViews || 0).toLocaleString()} 人</strong>
-              </div>
-            </div>
-          ` : '';
-
           main.innerHTML = `
             <div class="hero">
               <div class="hero-grid">
@@ -2218,8 +2380,6 @@
                 <div class="hero-badge">${esc(s.heroBadge)}</div>
               </div>
             </div>
-
-            ${statsBarHTML}
 
             <section class="card">
               <span class="pill pill-sage" style="margin-bottom:10px;">為什麼創立這個平台</span>
@@ -2279,21 +2439,25 @@
               <h1 class="section-heading">${esc(s.exploreTitle)}</h1>
               <p class="body-text" style="color:var(--muted);">${esc(s.exploreSub)} 點擊卡片右上角「+ 比較」即可並排對照服務內容與預算（最多 ${MAX_COMPARE} 間）。</p>
               <div class="filter-bar">
-                <input class="input" style="min-width:180px; flex:1;" placeholder="搜尋工作室名稱、地區、類型..." value="${esc(filters.q)}" data-filter="q" />
-                <select class="select" data-filter="city">
-                  ${cityOptionsHTML(filters.city, true)}
-                </select>
-                <select class="select" data-filter="category">
-                  <option value="全部">全部分類</option>
-                  ${CATEGORIES.map((c) => `<option value="${c}" ${filters.category === c ? 'selected' : ''}>${c}</option>`).join('')}
-                </select>
-                <select class="select" data-filter="style">
-                  <option value="全部">全部風格</option>
-                  ${STYLES.map((st) => `<option value="${st}" ${filters.style === st ? 'selected' : ''}>${st}</option>`).join('')}
-                </select>
-                <select class="select" data-filter="budget">
-                  ${BUDGET_OPTIONS.map((b) => `<option value="${b.value}" ${filters.budget === b.value ? 'selected' : ''}>${b.label}</option>`).join('')}
-                </select>
+                <div class="filter-search-wrap">
+                  <input class="input" placeholder="搜尋工作室名稱、地區、類型..." value="${esc(filters.q)}" data-filter="q" />
+                </div>
+                <div class="filter-scroll-row">
+                  <select class="select" data-filter="city">
+                    ${cityOptionsHTML(filters.city, true)}
+                  </select>
+                  <select class="select" data-filter="category">
+                    <option value="全部">全部分類</option>
+                    ${CATEGORIES.map((c) => `<option value="${c}" ${filters.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+                  </select>
+                  <select class="select" data-filter="style">
+                    <option value="全部">全部風格</option>
+                    ${STYLES.map((st) => `<option value="${st}" ${filters.style === st ? 'selected' : ''}>${st}</option>`).join('')}
+                  </select>
+                  <select class="select" data-filter="budget">
+                    ${BUDGET_OPTIONS.map((b) => `<option value="${b.value}" ${filters.budget === b.value ? 'selected' : ''}>${b.label}</option>`).join('')}
+                  </select>
+                </div>
               </div>
             </div>
             <div id="explore-results">${exploreResultsHTML(list)}</div>
@@ -2313,14 +2477,18 @@
               </div>
               <p class="body-text" style="color:var(--muted);">${esc(s.collabSub)}</p>
               <div class="filter-bar">
-                <input class="input" style="min-width:180px; flex:1;" placeholder="搜尋聯名套餐、合作品牌或禮物內容..." value="${esc(collabFilters.q)}" data-collab-filter="q" />
-                <select class="select" data-collab-filter="city">
-                  ${cityOptionsHTML(collabFilters.city, true)}
-                </select>
-                <select class="select" data-collab-filter="tag">
-                  <option value="全部">全部企劃類型</option>
-                  ${allTags.map((t) => `<option value="${esc(t)}" ${collabFilters.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
-                </select>
+                <div class="filter-search-wrap">
+                  <input class="input" placeholder="搜尋聯名套餐、合作品牌或禮物內容..." value="${esc(collabFilters.q)}" data-collab-filter="q" />
+                </div>
+                <div class="filter-scroll-row">
+                  <select class="select" data-collab-filter="city">
+                    ${cityOptionsHTML(collabFilters.city, true)}
+                  </select>
+                  <select class="select" data-collab-filter="tag">
+                    <option value="全部">全部企劃類型</option>
+                    ${allTags.map((t) => `<option value="${esc(t)}" ${collabFilters.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+                  </select>
+                </div>
               </div>
             </div>
             <div id="collab-results">${collabResultsHTML(list)}</div>
@@ -2885,22 +3053,18 @@
               <h2 style="font-size:17px;">全站標題、首頁文案與平台優惠設定</h2>
 
               <div class="fs-control-card" style="background:#EFF4EC; border-color:#C7D8C2;">
-                <strong style="font-size:14px; color:var(--forest);">📊 瀏覽人數統計設定</strong>
-                <p style="font-size:11px; color:var(--muted);">每次開啟或重新整理網站會自動累計；跨日會自動將「今天瀏覽人數」歸零重新計算（資料儲存於本機瀏覽器）。</p>
+                <strong style="font-size:14px; color:var(--forest);">📊 瀏覽人數統計設定（顯示於頁尾）</strong>
+                <p style="font-size:11px; color:var(--muted);">未串接 Supabase 時使用本機累計；串接 Supabase 後會自動同步雲端 site_stats 資料表的 total_views。</p>
                 <div class="grid-2" style="margin-top:4px;">
                   <div>
                     <label class="label">今天瀏覽人數（${esc(st.todayDate || getTodayDateStr())}）</label>
                     <input class="input" type="number" min="0" name="statTodayViews" value="${Number(st.todayViews || 0)}" />
                   </div>
                   <div>
-                    <label class="label">總瀏覽人數</label>
+                    <label class="label">累計總瀏覽人次（顯示於 Footer）</label>
                     <input class="input" type="number" min="0" name="statTotalViews" value="${Number(st.totalViews || 0)}" />
                   </div>
                 </div>
-                <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:var(--forest); cursor:pointer; margin-top:2px;">
-                  <input type="checkbox" name="statShowPublic" ${st.showPublic !== false ? 'checked' : ''} />
-                  <span>在前台首頁顯示「今天瀏覽人數」與「總瀏覽人數」統計條</span>
-                </label>
               </div>
 
               <div class="fs-control-card" style="background:#EFF4EC; border-color:#C7D8C2;">
@@ -2940,7 +3104,7 @@
                   </div>
                   <div>
                     <label class="label">優惠橫條顯示內容（選「原價」時前台會自動隱藏橫條）</label>
-                    <input class="input" name="promoBannerText" id="global-promo-input" value="${esc(s.promoBannerText)}" placeholder="例如：透過「私室選」完成預約並消費，結帳即享 9 折專屬優惠" />
+                    <input class="input" name="promoBannerText" id="global-promo-input" value="${esc(s.promoBannerText)}" placeholder="例如：透過「室嶼 SHIYU」完成預約並消費，結帳即享 9 折專屬優惠" />
                   </div>
                 </div>
                 <p style="font-size:11px; color:var(--muted);">提示：若特定單間工作室想用不同折數，可到「工作室管理 → 編輯」單獨設定。</p>
@@ -3092,7 +3256,7 @@
               <div style="font-size:16px; font-weight:700;">網站內容管理後台</div>
               <div style="font-size:12px; opacity:0.88;">
                 <span id="admin-stats-summary">👁️ 今日瀏覽：${Number(adminStats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(adminStats.totalViews || 0).toLocaleString()} 人</span>
-                <span style="display:block; opacity:0.85; margin-top:2px;">進入方式：網址加 #admin，或連點左上角「私室選」LOGO 5 下（修改後自動儲存）</span>
+                <span style="display:block; opacity:0.85; margin-top:2px;">進入方式：網址加 #admin，或連點左上角「室嶼 SHIYU」LOGO 5 下（修改後自動儲存）</span>
               </div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -3118,6 +3282,7 @@
         renderHeader();
         if (viewMode === 'admin') renderAdmin();
         else renderFront();
+        renderFooter();
         renderCompareDock();
       }
 
@@ -4000,7 +4165,7 @@
               ...c,
               studioIds: (c.studioIds || []).filter(sid => sid !== delId)
             }));
-            saveState(); renderAdmin(); showToast('已刪除工作室');
+            saveState(); renderAdmin(); renderFooter(); showToast('已刪除工作室');
           }
         } else if (act === 'draft-add-service' && draftStudio) {
           if (!Array.isArray(draftStudio.services)) draftStudio.services = [];
@@ -4075,7 +4240,7 @@
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `私室選備份_${new Date().toISOString().slice(0, 10)}.json`;
+          a.download = `室嶼SHIYU備份_${new Date().toISOString().slice(0, 10)}.json`;
           a.click();
           URL.revokeObjectURL(url);
           showToast('已下載備份檔案');
@@ -4278,6 +4443,7 @@
           saveState();
           editingStudioId = null; draftStudio = null;
           renderAdmin();
+          renderFooter();
           showToast('已儲存工作室資料！');
         } else if (form.id === 'collab-edit-form' && draftCollab) {
           const idx = state.collaborations.findIndex(x => x.id === draftCollab.id);
@@ -4324,13 +4490,10 @@
             state.stats.todayViews = Math.max(0, parseInt(fd.get('statTodayViews'), 10) || 0);
           }
           state.stats.todayDate = getTodayDateStr();
-          const showPubCheckbox = form.querySelector('[name="statShowPublic"]');
-          if (showPubCheckbox) {
-            state.stats.showPublic = showPubCheckbox.checked;
-          }
 
           saveState();
           renderHeader();
+          renderFooter();
           const adminStatsEl = document.getElementById('admin-stats-summary');
           if (adminStatsEl) {
             adminStatsEl.textContent = `👁️ 今日瀏覽：${Number(state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats.totalViews || 0).toLocaleString()} 人`;
@@ -4447,6 +4610,9 @@
       } else if (currentStudioId) {
         openStudioModal(currentStudioId, false);
       }
+
+      // 若已填入 Supabase 金鑰，自動從雲端同步工作室與瀏覽人數
+      syncFromSupabase();
     })();
   </script>
 </body>
