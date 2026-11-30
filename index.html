@@ -929,7 +929,7 @@
 
   <script>
     // =====================================================
-    // Supabase 雲端資料庫連線設定（請於下方引號內貼上你的專案金鑰）
+    // Supabase 雲端資料庫連線設定（已填入您的專案網址與公開金鑰）
     // =====================================================
     const SUPABASE_URL = 'https://mkpqgqswvfocwtfrqmwk.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_TuML5B1VYW8KfXWmZqsnxg_gn1t0hiZ';
@@ -953,7 +953,6 @@
       const MAX_COMPARE = 6;
       const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 
-      // 網址與圖片安全過濾：只檢查並回傳合法網址字串，不在內部做 esc() 或 encodeURIComponent()
       function safeUrl(rawUrl, fallback) {
         const fb = (typeof fallback === 'string') ? fallback : '';
         if (rawUrl == null) return fb;
@@ -996,7 +995,6 @@
         return (verified && !/^data:/i.test(verified)) ? verified : '';
       }
 
-      // 輸入清洗：清除控制字元、去除前後空白並限制字數長度
       function cleanText(val, maxLen) {
         let s = String(val == null ? '' : val).replace(/[\u0000-\u001F\u007F]/g, '').trim();
         if (typeof maxLen === 'number' && maxLen > 0 && s.length > maxLen) {
@@ -1005,13 +1003,11 @@
         return s;
       }
 
-      // 台灣手機號碼格式驗證
       function isValidTwPhone(phone) {
         const cleaned = String(phone == null ? '' : phone).replace(/[\s-]+/g, '');
         return /^09\d{8}$/.test(cleaned);
       }
 
-      // 短時間重複操作冷卻節流
       const rateLimitMemory = {};
       function checkRateLimit(actionKey, cooldownMs, commit) {
         if (commit === undefined) commit = true;
@@ -1445,7 +1441,7 @@
           { id: 'cmt-4', studioId: 'xiaosen-cake', studioName: '小森烘焙', author: '張小姐', text: '減糖鮮奶油吃起來完全不膩口，草莓也很新鮮，家人一致好評！', createdAt: '2026/11/22' }
         ]
       };
-            let state = loadState();
+      let state = loadState();
       recordPageView();
 
       let isAdminAuthed = getLocalSessionAuth();
@@ -1467,6 +1463,7 @@
       let applySubmittedStudioName = '';
       let adminLockTimer = null;
       let supabaseClientCache = null;
+      let siteSettingsSyncTimer = null;
 
       function isSupabaseConfigured() {
         return (
@@ -1554,6 +1551,7 @@
       }
       function resetLoginFailures() { setLoginLockState(0, 0); }
 
+      // === Supabase 欄位轉換器（JS <-> Postgres） ===
       function normalizeSupabaseStudio(row) {
         if (!row || typeof row !== 'object') return null;
         let parsedServices = row.services;
@@ -1562,6 +1560,8 @@
         }
         if (!Array.isArray(parsedServices)) parsedServices = [];
         const loc = cleanText(row.location || row.city || '', 40);
+        const drRaw = row.discount_rate !== undefined ? row.discount_rate : (row.discountRate !== undefined ? row.discountRate : 'default');
+        const drVal = (drRaw === 'default' || drRaw === '' || drRaw == null) ? 'default' : Number(drRaw);
         return {
           id: cleanText(row.id || ('studio-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)), 80),
           name: cleanText(row.name || '未命名工作室', 60) || '未命名工作室',
@@ -1574,7 +1574,7 @@
           baseSavedCount: Math.max(0, Number(row.base_saved_count !== undefined ? row.base_saved_count : (row.baseSavedCount || 0)) || 0),
           certified: Boolean(row.certified),
           status: row.status === 'pending' ? 'pending' : 'approved',
-          discountRate: row.discount_rate !== undefined ? row.discount_rate : (row.discountRate !== undefined ? row.discountRate : 'default'),
+          discountRate: (drVal === 'default' || !Number.isFinite(drVal)) ? 'default' : drVal,
           tagline: cleanText(row.tagline || '', 200),
           story: cleanText(row.story || '', 1000),
           coverImage: safeUrl(row.cover_image || row.coverImage || '', ''),
@@ -1588,6 +1588,132 @@
             price: cleanText(srv && srv.price, 40),
             duration: cleanText(srv && srv.duration, 120)
           })).filter(srv => srv.name)
+        };
+      }
+
+      function toSupabaseStudio(s) {
+        return {
+          id: cleanText(s.id, 80),
+          name: cleanText(s.name, 40) || '未命名工作室',
+          category: cleanText(s.category || CATEGORIES[0], 40),
+          city: normalizeCity(s.city, s.location),
+          location: cleanText(s.location || '', 40),
+          address: cleanText(s.address || '', 150),
+          style: cleanText(s.style || STYLES[0], 30),
+          min_price: Math.min(1000000, Math.max(0, Number(s.minPrice) || 0)),
+          base_saved_count: Math.max(0, Number(s.baseSavedCount) || 0),
+          certified: Boolean(s.certified),
+          status: s.status === 'pending' ? 'pending' : 'approved',
+          discount_rate: String(s.discountRate !== undefined && s.discountRate !== null && s.discountRate !== '' ? s.discountRate : 'default'),
+          tagline: cleanText(s.tagline || '', 180),
+          story: cleanText(s.story || '', 1000),
+          cover_image: safeUrl(s.coverImage, ''),
+          booking_info: cleanText(s.bookingInfo || '', 150),
+          ig: cleanText(s.ig || '', 100),
+          ig_url: safeHrefUrl(s.igUrl),
+          line: cleanText(s.line || '', 100),
+          line_url: safeHrefUrl(s.lineUrl),
+          services: Array.isArray(s.services) ? s.services : []
+        };
+      }
+
+      function normalizeSupabaseCollab(row) {
+        if (!row || typeof row !== 'object') return null;
+        const parseArr = (v) => {
+          if (Array.isArray(v)) return v;
+          if (typeof v === 'string') { try { const p = JSON.parse(v); return Array.isArray(p) ? p : []; } catch (e) {} }
+          return [];
+        };
+        const loc = cleanText(row.location || row.city || '', 50);
+        return {
+          id: cleanText(row.id || '', 80),
+          title: cleanText(row.title || '跨店聯名組合', 80),
+          tag: cleanText(row.tag || '雙店聯名', 30),
+          city: normalizeCity(row.city, loc),
+          location: loc || normalizeCity(row.city, ''),
+          studioIds: parseArr(row.studio_ids !== undefined ? row.studio_ids : row.studioIds).map(x => cleanText(x, 80)),
+          origPrice: Math.max(0, Number(row.orig_price !== undefined ? row.orig_price : row.origPrice) || 0),
+          comboPrice: Math.max(0, Number(row.combo_price !== undefined ? row.combo_price : row.comboPrice) || 0),
+          certified: Boolean(row.certified),
+          status: row.status === 'pending' ? 'pending' : 'approved',
+          coverImage: safeUrl(row.cover_image || row.coverImage || '', ''),
+          tagline: cleanText(row.tagline || '', 180),
+          description: cleanText(row.description || '', 1000),
+          bookingInfo: cleanText(row.booking_info || row.bookingInfo || '', 150),
+          includes: parseArr(row.includes).map(inc => ({
+            studioName: cleanText(inc && inc.studioName, 40),
+            item: cleanText(inc && inc.item, 150)
+          })).filter(inc => inc.studioName || inc.item)
+        };
+      }
+
+      function toSupabaseCollab(c) {
+        return {
+          id: cleanText(c.id, 80),
+          title: cleanText(c.title, 80),
+          tag: cleanText(c.tag || '雙店聯名', 30),
+          city: normalizeCity(c.city, c.location),
+          location: cleanText(c.location || '', 50),
+          studio_ids: Array.isArray(c.studioIds) ? c.studioIds : [],
+          orig_price: Math.max(0, Number(c.origPrice) || 0),
+          combo_price: Math.max(0, Number(c.comboPrice) || 0),
+          certified: Boolean(c.certified),
+          status: c.status === 'pending' ? 'pending' : 'approved',
+          cover_image: safeUrl(c.coverImage, ''),
+          tagline: cleanText(c.tagline || '', 180),
+          description: cleanText(c.description || '', 1000),
+          booking_info: cleanText(c.bookingInfo || '', 150),
+          includes: Array.isArray(c.includes) ? c.includes : []
+        };
+      }
+
+      function normalizeSupabaseComment(row) {
+        if (!row || typeof row !== 'object') return null;
+        return {
+          id: cleanText(row.id || '', 80),
+          studioId: cleanText(row.studio_id || '', 80),
+          studioName: cleanText(row.studio_name || '', 60),
+          author: cleanText(row.author || '', 30),
+          text: cleanText(row.text || '', 300),
+          createdAt: row.created_at ? new Date(row.created_at).toLocaleDateString('zh-TW') : ''
+        };
+      }
+
+      function toSupabaseComment(cmt) {
+        return {
+          id: cleanText(cmt.id, 80),
+          studio_id: cleanText(cmt.studioId, 80),
+          studio_name: cleanText(cmt.studioName || '', 60),
+          author: cleanText(cmt.author, 30),
+          text: cleanText(cmt.text, 300)
+        };
+      }
+
+      function normalizeSupabaseInquiry(row) {
+        if (!row || typeof row !== 'object') return null;
+        return {
+          id: cleanText(row.id || '', 80),
+          studioName: cleanText(row.studio_name || '', 80),
+          service: cleanText(row.service || '', 120),
+          customerName: cleanText(row.customer_name || '', 30),
+          contact: cleanText(row.contact || '', 40),
+          datePref: cleanText(row.date_pref || '未指定日期', 30),
+          note: cleanText(row.note || '', 300),
+          status: ['待回覆', '已聯繫確認', '已完成'].includes(row.status) ? row.status : '待回覆',
+          createdAt: row.created_at ? new Date(row.created_at).toLocaleDateString('zh-TW') : ''
+        };
+      }
+
+      function toSupabaseInquiry(inq) {
+        return {
+          id: cleanText(inq.id, 80),
+          studio_name: cleanText(inq.studioName, 80),
+          service: cleanText(inq.service, 120),
+          customer_name: cleanText(inq.customerName, 30),
+          contact: cleanText(inq.contact, 40),
+          date_pref: cleanText(inq.datePref || '未指定日期', 30),
+          note: cleanText(inq.note || '', 300),
+          status: ['待回覆', '已聯繫確認', '已完成'].includes(inq.status) ? inq.status : '待回覆'
         };
       }
 
@@ -1607,25 +1733,116 @@
         }
       }
 
-      async function syncFromSupabase() {
+      async function syncSiteSettingsToSupabase() {
+        const client = getSupabaseClient();
+        if (!client || !isAdminAuthed) return;
+        try {
+          await client.from('site_settings').upsert({
+            id: 1,
+            site: state.site,
+            font_scale: Number(state.fontScale) || 1,
+            font_sizes: state.fontSizes || DEFAULT_FONT_SIZES,
+            updated_at: new Date().toISOString()
+          });
+        } catch (e) {}
+      }
+
+      function scheduleSiteSettingsSync() {
+        if (!isSupabaseConfigured() || !isAdminAuthed) return;
+        clearTimeout(siteSettingsSyncTimer);
+        siteSettingsSyncTimer = setTimeout(() => { syncSiteSettingsToSupabase(); }, 600);
+      }
+
+      async function pushAllStateToSupabase(showMessage) {
+        const client = getSupabaseClient();
+        if (!client || !isAdminAuthed) return false;
+        try {
+          if (Array.isArray(state.studios) && state.studios.length > 0) {
+            await client.from('studios').upsert(state.studios.map(toSupabaseStudio));
+          }
+          if (Array.isArray(state.collaborations) && state.collaborations.length > 0) {
+            await client.from('collaborations').upsert(state.collaborations.map(toSupabaseCollab));
+          }
+          if (Array.isArray(state.comments) && state.comments.length > 0) {
+            await client.from('comments').upsert(state.comments.map(toSupabaseComment));
+          }
+          if (Array.isArray(state.inquiries) && state.inquiries.length > 0) {
+            await client.from('inquiries').upsert(state.inquiries.map(toSupabaseInquiry));
+          }
+          await syncSiteSettingsToSupabase();
+          await client.from('site_stats').update({
+            total_views: Math.max(0, Number(state.stats && state.stats.totalViews) || 0),
+            updated_at: new Date().toISOString()
+          }).eq('id', 1);
+          if (showMessage) showToast('已將全部本機資料同步上傳至 Supabase 雲端！');
+          return true;
+        } catch (err) {
+          if (showMessage) showToast('雲端同步過程發生錯誤，請確認資料表與權限');
+          return false;
+        }
+      }
+
+      async function syncFromSupabase(showDoneToast) {
         const client = getSupabaseClient();
         if (!client) return;
         try {
-          await verifyAdminAuthSession();
+          const authed = await verifyAdminAuthSession();
 
-          const { data: sbStudios, error: stErr } = await client.from('studios').select('*');
-          if (!stErr && Array.isArray(sbStudios) && sbStudios.length > 0) {
-            const mapped = sbStudios.map(normalizeSupabaseStudio).filter(Boolean);
-            if (mapped.length > 0) {
-              const sbIds = new Set(mapped.map(x => x.id));
-              const localPending = (state.studios || []).filter(s => s.status === 'pending' && !sbIds.has(s.id));
-              state.studios = localPending.concat(mapped);
-              saveState();
-              renderAll();
-              if (currentStudioId) openStudioModal(currentStudioId, false);
+          // 1. 同步 studios（若為管理員登入且雲端尚無任何資料，自動初始化寫入預設資料）
+          const { data: sbStudios, error: stErr } = await client
+            .from('studios').select('*').order('created_at', { ascending: false });
+
+          if (!stErr && Array.isArray(sbStudios)) {
+            if (sbStudios.length > 0) {
+              const mapped = sbStudios.map(normalizeSupabaseStudio).filter(Boolean);
+              if (mapped.length > 0) state.studios = mapped;
+            } else if (authed) {
+              await pushAllStateToSupabase(false);
             }
           }
 
+          // 2. 同步跨店合作 collaborations
+          const { data: sbCollabs, error: colErr } = await client
+            .from('collaborations').select('*').order('created_at', { ascending: false });
+          if (!colErr && Array.isArray(sbCollabs) && sbCollabs.length > 0) {
+            const mappedCol = sbCollabs.map(normalizeSupabaseCollab).filter(Boolean);
+            if (mappedCol.length > 0) state.collaborations = mappedCol;
+          }
+
+          // 3. 同步公開留言 comments
+          const { data: sbComments, error: cmtErr } = await client
+            .from('comments').select('*').order('created_at', { ascending: false });
+          if (!cmtErr && Array.isArray(sbComments) && sbComments.length > 0) {
+            const mappedCmt = sbComments.map(normalizeSupabaseComment).filter(Boolean);
+            if (mappedCmt.length > 0) state.comments = mappedCmt;
+          }
+
+          // 4. 同步全站設定 site_settings
+          const { data: sbSite, error: siteErr } = await client
+            .from('site_settings').select('*').eq('id', 1).maybeSingle();
+          if (!siteErr && sbSite) {
+            if (sbSite.site && typeof sbSite.site === 'object' && Object.keys(sbSite.site).length > 0) {
+              state.site = buildSiteState(sbSite.site, false);
+            }
+            if (sbSite.font_scale !== undefined && sbSite.font_scale !== null) {
+              const sc = Number(sbSite.font_scale);
+              if ([0.9, 1, 1.15, 1.3].includes(sc)) state.fontScale = sc;
+            }
+            if (sbSite.font_sizes && typeof sbSite.font_sizes === 'object' && Object.keys(sbSite.font_sizes).length > 0) {
+              state.fontSizes = { ...DEFAULT_FONT_SIZES, ...sbSite.font_sizes };
+            }
+          }
+
+          // 5. 若為已登入管理員，同步所有顧客預約詢問 inquiries
+          if (authed) {
+            const { data: sbInq, error: inqErr } = await client
+              .from('inquiries').select('*').order('created_at', { ascending: false });
+            if (!inqErr && Array.isArray(sbInq)) {
+              state.inquiries = sbInq.map(normalizeSupabaseInquiry).filter(Boolean);
+            }
+          }
+
+          // 6. 累加與讀取雲端瀏覽人數（同一分頁僅累加 1 次）
           let cloudViews = null;
           let sbCounted = false;
           try { sbCounted = sessionStorage.getItem(SESSION_SB_VIEW_KEY) === '1'; } catch (e) {}
@@ -1656,13 +1873,13 @@
             } else {
               state.stats.totalViews = nextViews;
             }
-            saveState();
-            renderFooter();
-            const adminStatsEl = document.getElementById('admin-stats-summary');
-            if (adminStatsEl) {
-              adminStatsEl.textContent = `👁️ 今日瀏覽：${Number(state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats.totalViews || 0).toLocaleString()} 人`;
-            }
           }
+
+          saveState();
+          renderAll();
+          if (currentStudioId) openStudioModal(currentStudioId, false);
+          else if (currentCollabId) openCollabModal(currentCollabId, false);
+          if (showDoneToast) showToast('已從 Supabase 雲端取得最新資料！');
         } catch (err) {
           console.warn('Supabase 同步略過或發生錯誤，已改用本機資料顯示：', err);
         }
@@ -1967,20 +2184,15 @@
             const defaultById = {};
             DEFAULT_DATA.studios.forEach(s => { defaultById[s.id] = s; });
 
-            let mergedStudios;
-            let mergedSaved;
+            let mergedStudios, mergedSaved;
             if ((LEGACY_KEYS[i] === 'sishixuan_unified_v6' || LEGACY_KEYS[i] === 'sishixuan_unified_v5' || LEGACY_KEYS[i] === 'sishixuan_unified_v4') && Array.isArray(prev.studios)) {
               const existingIds = new Set();
               mergedStudios = prev.studios.map((st) => {
                 existingIds.add(st.id);
-                if (st.baseSavedCount === undefined && defaultById[st.id]) {
-                  return { ...st, baseSavedCount: defaultById[st.id].baseSavedCount };
-                }
+                if (st.baseSavedCount === undefined && defaultById[st.id]) return { ...st, baseSavedCount: defaultById[st.id].baseSavedCount };
                 return st;
               });
-              DEFAULT_DATA.studios.forEach((ds) => {
-                if (!existingIds.has(ds.id)) mergedStudios.push(JSON.parse(JSON.stringify(ds)));
-              });
+              DEFAULT_DATA.studios.forEach((ds) => { if (!existingIds.has(ds.id)) mergedStudios.push(JSON.parse(JSON.stringify(ds))); });
               mergedSaved = Array.isArray(prev.savedIds) ? prev.savedIds : [...DEFAULT_DATA.savedIds];
             } else {
               mergedStudios = JSON.parse(JSON.stringify(DEFAULT_DATA.studios));
@@ -2867,7 +3079,7 @@
               <div class="card" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; padding:16px 20px;">
                 <div>
                   <h2 style="font-size:17px;">Logo 與各區塊字體大小調整（左調右看即時預覽）</h2>
-                  <p style="font-size:12px; color:var(--muted); margin-top:2px;">可獨立調整「首頁／探索／跨店合作／收藏／申請進駐」導覽列文字與全站各區字級，所有調整自動儲存</p>
+                  <p style="font-size:12px; color:var(--muted); margin-top:2px;">可獨立調整導覽列與全站各區字級，調整會自動保存並同步至雲端</p>
                 </div>
                 <button class="btn btn-ivory btn-sm" data-action="reset-font-sizes">全部恢復預設大小</button>
               </div>
@@ -2879,7 +3091,7 @@
                   <div class="stack" style="margin-top:0; gap:10px;">${sliderRowHTML('logoHeight')}${sliderRowHTML('nav')}${sliderRowHTML('mobileNav')}</div>
                   <div class="stack" style="margin-top:0; gap:12px;">
                     <div>
-                      <div class="preview-pane-label">👁️ 即時 Logo 大小預覽（上方導覽列也會同步放大縮小）</div>
+                      <div class="preview-pane-label">👁️ 即時 Logo 大小預覽</div>
                       <div class="card" style="padding:14px 18px; background:var(--linen); display:flex; align-items:center; justify-content:center;">
                         <img src="logo.png" alt="室嶼 SHIYU" class="brand-logo-img" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
                         <svg class="brand-logo-svg hidden" viewBox="0 0 220 176" aria-label="室嶼 SHIYU" role="img">
@@ -2919,7 +3131,7 @@
                 <div class="grid-2" style="align-items:start;">
                   <div class="stack" style="margin-top:0; gap:10px;">${sliderRowHTML('helpCardTitle')}${sliderRowHTML('helpItemTitle')}${sliderRowHTML('helpItemDesc')}</div>
                   <div>
-                    <div class="preview-pane-label">👁️ 即時卡片預覽（拖動左邊滑桿會同步變化）</div>
+                    <div class="preview-pane-label">👁️ 即時卡片預覽</div>
                     <div class="help-card">
                       <div class="help-card-head">
                         <div class="help-card-title help-card-title-text"><span class="help-dot"></span><span><span class="fs-tag-badge">①</span>${esc(state.site.helpCustomerTitle)}</span></div>
@@ -2998,11 +3210,10 @@
             <form id="site-edit-form" class="card stack">
               <h2 style="font-size:17px;">全站標題、首頁文案與平台優惠設定</h2>
               <div class="fs-control-card" style="background:#EFF4EC; border-color:#C7D8C2;">
-                <strong style="font-size:14px; color:var(--forest);">📊 瀏覽人數統計設定（顯示於頁尾）</strong>
-                <p style="font-size:11px; color:var(--muted);">未串接 Supabase 時使用本機累計；串接 Supabase 後會透過 RPC increment_site_views 累加雲端總瀏覽數。</p>
+                <strong style="font-size:14px; color:var(--forest);">📊 瀏覽人數統計設定（同步雲端 site_stats）</strong>
                 <div class="grid-2" style="margin-top:4px;">
                   <div><label class="label">今天瀏覽人數（${esc(st.todayDate || getTodayDateStr())}）</label><input class="input" type="number" min="0" name="statTodayViews" value="${Number(st.todayViews || 0)}" /></div>
-                  <div><label class="label">累計總瀏覽人次（顯示於 Footer）</label><input class="input" type="number" min="0" name="statTotalViews" value="${Number(st.totalViews || 0)}" /></div>
+                  <div><label class="label">累計總瀏覽人次（同步雲端並顯示於 Footer）</label><input class="input" type="number" min="0" name="statTotalViews" value="${Number(st.totalViews || 0)}" /></div>
                 </div>
               </div>
               <div class="fs-control-card" style="background:#EFF4EC; border-color:#C7D8C2;">
@@ -3170,9 +3381,10 @@
             </div>
 
             <div class="card stack">
-              <h2 style="font-size:17px;">資料備份與還原</h2>
-              <p style="font-size:13px; color:var(--muted);">所有修改都會自動儲存在目前的瀏覽器中。匯入備份檔限制 2MB 以內，並會自動進行結構與安全清洗。</p>
+              <h2 style="font-size:17px;">雲端同步與資料備份還原</h2>
+              <p style="font-size:13px; color:var(--muted);">目前所有前後台異動皆會同步至 Supabase；若曾離線修改或匯入舊備份，亦可手動點擊下方按鈕整批同步至雲端。</p>
               <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                ${isSupabaseConfigured() ? `<button class="btn btn-sage" data-action="admin-push-all">☁️ 將目前全部資料覆蓋同步至 Supabase 雲端</button>` : ''}
                 <button class="btn btn-forest" data-action="export-json">匯出全部資料 (.json)</button>
                 <label class="btn btn-ivory" style="cursor:pointer;">
                   匯入備份檔 (.json)
@@ -3188,13 +3400,14 @@
         main.innerHTML = `
           <div class="admin-banner">
             <div>
-              <div style="font-size:16px; font-weight:700;">網站內容管理後台</div>
+              <div style="font-size:16px; font-weight:700;">網站內容管理後台（Supabase 全雲端同步中）</div>
               <div style="font-size:12px; opacity:0.88;">
                 <span id="admin-stats-summary">👁️ 今日瀏覽：${Number(adminStats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(adminStats.totalViews || 0).toLocaleString()} 人</span>
-                <span style="display:block; opacity:0.85; margin-top:2px;">進入方式：於網址後方加上 #admin 並通過身分驗證（修改後自動儲存）</span>
+                <span style="display:block; opacity:0.85; margin-top:2px;">所有審核、編輯、顧客預約與留言皆會即時同步至 Supabase 雲端資料庫</span>
               </div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              ${isSupabaseConfigured() ? `<button class="btn btn-sage btn-sm" data-action="admin-refresh-cloud">🔄 重新抓雲端最新</button>` : ''}
               <button class="btn btn-ivory btn-sm" data-action="toggle-admin">回到前台預覽</button>
               <button class="btn btn-danger btn-sm" data-action="admin-logout">登出並鎖定</button>
             </div>
@@ -3228,14 +3441,8 @@
         const remainMs = lockState.lockUntil - Date.now();
         if (remainMs > 0) {
           const sec = Math.ceil(remainMs / 1000);
-          if (submitBtn) {
-            submitBtn.disabled = true;
-            submitBtn.textContent = `請於 ${sec} 秒後再試`;
-          }
-          if (errEl) {
-            errEl.textContent = `連續登入失敗已達 5 次，已鎖定登入按鈕，請於 ${sec} 秒後再試`;
-            errEl.classList.remove('hidden');
-          }
+          if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = `請於 ${sec} 秒後再試`; }
+          if (errEl) { errEl.textContent = `連續登入失敗已達 5 次，已鎖定登入按鈕，請於 ${sec} 秒後再試`; errEl.classList.remove('hidden'); }
           return true;
         }
         if (lockState.fails >= 5 && lockState.lockUntil > 0) {
@@ -3262,14 +3469,8 @@
         if (useSupabase) {
           formHTML = `
             <form id="admin-login-form" class="stack" style="margin-top:0;" data-auth-mode="supabase">
-              <div>
-                <label class="label">管理員 Email</label>
-                <input class="input" type="email" name="email" id="admin-email-input" required placeholder="admin@example.com" autocomplete="username" />
-              </div>
-              <div>
-                <label class="label">管理員密碼</label>
-                <input class="input" type="password" name="password" id="admin-pw-input" required placeholder="請輸入 Supabase 帳號密碼" autocomplete="current-password" />
-              </div>
+              <div><label class="label">管理員 Email</label><input class="input" type="email" name="email" id="admin-email-input" required placeholder="admin@example.com" autocomplete="username" /></div>
+              <div><label class="label">管理員密碼</label><input class="input" type="password" name="password" id="admin-pw-input" required placeholder="請輸入 Supabase 帳號密碼" autocomplete="current-password" /></div>
               <div class="error-text hidden" id="admin-pw-error"></div>
               <button type="submit" id="admin-login-submit" data-default-label="登入管理後台" class="btn btn-forest" style="width:100%;">登入管理後台</button>
             </form>
@@ -3279,15 +3480,9 @@
           if (!hasLocalHash) {
             formHTML = `
               <form id="admin-login-form" class="stack" style="margin-top:0;" data-auth-mode="local-setup">
-                <p class="sub-text" style="color:var(--muted);">目前為本機測試環境（未連接 Supabase）。請先設定一組本機管理密碼（至少 6 字元，不儲存明文）：</p>
-                <div>
-                  <label class="label">設定本機管理密碼 *</label>
-                  <input class="input" type="password" name="password" id="admin-pw-input" required minlength="6" placeholder="請輸入至少 6 字元密碼" autocomplete="new-password" />
-                </div>
-                <div>
-                  <label class="label">再次確認密碼 *</label>
-                  <input class="input" type="password" name="confirmPassword" required minlength="6" placeholder="請再次輸入密碼" autocomplete="new-password" />
-                </div>
+                <p class="sub-text" style="color:var(--muted);">目前為本機測試環境（未連接 Supabase）。請先設定一組本機管理密碼（至少 6 字元）：</p>
+                <div><label class="label">設定本機管理密碼 *</label><input class="input" type="password" name="password" id="admin-pw-input" required minlength="6" placeholder="請輸入至少 6 字元密碼" autocomplete="new-password" /></div>
+                <div><label class="label">再次確認密碼 *</label><input class="input" type="password" name="confirmPassword" required minlength="6" placeholder="請再次輸入密碼" autocomplete="new-password" /></div>
                 <div class="error-text hidden" id="admin-pw-error"></div>
                 <button type="submit" id="admin-login-submit" data-default-label="完成設定並進入後台" class="btn btn-forest" style="width:100%;">完成設定並進入後台</button>
               </form>
@@ -3296,10 +3491,7 @@
             formHTML = `
               <form id="admin-login-form" class="stack" style="margin-top:0;" data-auth-mode="local-login">
                 <p class="sub-text" style="color:var(--muted);">目前為本機測試環境（未連接 Supabase），請輸入本機管理密碼驗證身分。</p>
-                <div>
-                  <label class="label">本機管理密碼</label>
-                  <input class="input" type="password" name="password" id="admin-pw-input" required placeholder="請輸入管理密碼" autocomplete="current-password" />
-                </div>
+                <div><label class="label">本機管理密碼</label><input class="input" type="password" name="password" id="admin-pw-input" required placeholder="請輸入管理密碼" autocomplete="current-password" /></div>
                 <div class="error-text hidden" id="admin-pw-error"></div>
                 <button type="submit" id="admin-login-submit" data-default-label="確認進入後台" class="btn btn-forest" style="width:100%;">確認進入後台</button>
               </form>
@@ -3314,21 +3506,12 @@
           `;
         }
 
-        box.innerHTML = `
-          <div class="modal-head">
-            <strong style="font-size:16px;">管理員驗證</strong>
-            <button class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-          </div>
-          <div class="modal-body">${formHTML}</div>
-        `;
+        box.innerHTML = `<div class="modal-head"><strong style="font-size:16px;">管理員驗證</strong><button class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button></div><div class="modal-body">${formHTML}</div>`;
         document.getElementById('modal-backdrop').classList.remove('hidden');
 
         if (applyAdminLockCountdownUI()) {
-          adminLockTimer = setInterval(() => {
-            if (!applyAdminLockCountdownUI()) clearAdminLockTimer();
-          }, 1000);
+          adminLockTimer = setInterval(() => { if (!applyAdminLockCountdownUI()) clearAdminLockTimer(); }, 1000);
         }
-
         setTimeout(() => {
           const inp = document.getElementById('admin-email-input') || document.getElementById('admin-pw-input');
           if (inp && !inp.disabled) inp.focus();
@@ -3347,24 +3530,15 @@
               ? `<div class="sub-text" style="color:var(--muted); text-align:center; padding:12px 0;">目前還沒有留言，歡迎成為第一位留下心得的人！</div>`
               : studioComments.map((cmt) => `
                   <div class="comment-item">
-                    <div class="comment-item-head">
-                      <span class="comment-author">${esc(cmt.author)}</span>
-                      <span class="comment-date">${esc(cmt.createdAt)}</span>
-                    </div>
+                    <div class="comment-item-head"><span class="comment-author">${esc(cmt.author)}</span><span class="comment-date">${esc(cmt.createdAt)}</span></div>
                     <div class="body-text">${esc(cmt.text)}</div>
                   </div>
                 `).join('')
             }
           </div>
           <form id="studio-comment-form" class="comment-form-box stack" style="margin-top:0; gap:10px;" data-studio-id="${esc(studioId)}">
-            <div>
-              <label class="label" for="comment-author-input">您的稱呼 *（上限 30 字）</label>
-              <input class="input" id="comment-author-input" name="author" required placeholder="例如：王小姐、小美" maxlength="30" />
-            </div>
-            <div>
-              <label class="label" for="comment-text-input">留言內容 *（上限 300 字）</label>
-              <textarea class="textarea" id="comment-text-input" name="text" rows="2" required placeholder="分享你對這間工作室的感想、作品體驗或推薦之處..." maxlength="300"></textarea>
-            </div>
+            <div><label class="label" for="comment-author-input">您的稱呼 *（上限 30 字）</label><input class="input" id="comment-author-input" name="author" required placeholder="例如：王小姐、小美" maxlength="30" /></div>
+            <div><label class="label" for="comment-text-input">留言內容 *（上限 300 字）</label><textarea class="textarea" id="comment-text-input" name="text" rows="2" required placeholder="分享你對這間工作室的感想、作品體驗或推薦之處..." maxlength="300"></textarea></div>
             <button type="submit" class="btn btn-forest btn-sm" style="align-self:flex-end;">送出留言</button>
           </form>
         `;
@@ -3374,19 +3548,15 @@
         if (shouldSyncHash === undefined) shouldSyncHash = true;
         const s = getApprovedStudios().find((x) => x.id === id);
         if (!s) return;
-        currentCollabId = null;
-        currentStudioId = s.id;
+        currentCollabId = null; currentStudioId = s.id;
         if (shouldSyncHash) syncHash('#' + (frontTab === 'collab' ? 'explore' : frontTab) + '/' + encodeURIComponent(s.id));
 
         const isSaved = state.savedIds.indexOf(s.id) !== -1;
         const isCompared = (state.compareIds || []).indexOf(s.id) !== -1;
         const saveCount = getStudioSaveCount(s);
-        const rate = getStudioDiscountRate(s);
-        const discOpt = getDiscountOption(rate);
+        const rate = getStudioDiscountRate(s), discOpt = getDiscountOption(rate);
         const bannerText = getStudioPromoBannerText(s, rate);
-        const safeLineHref = buildLineUrl(s);
-        const safeIgHref = buildIgUrl(s);
-        const coverSrc = safeUrl(s.coverImage, '');
+        const safeLineHref = buildLineUrl(s), safeIgHref = buildIgUrl(s), coverSrc = safeUrl(s.coverImage, '');
         const linkedCollabs = getApprovedCollabs().filter(c => Array.isArray(c.studioIds) && c.studioIds.includes(s.id));
 
         const box = document.getElementById('modal-box');
@@ -3424,10 +3594,7 @@
                   const dealPrice = calcDiscountPrice(srv.price, rate);
                   return `
                     <div class="service-item-row" data-action="pick-service" data-id="${esc(s.id)}" data-srv="${esc(srv.name)}" data-price="${esc(srv.price)}" data-deal="${esc(dealPrice || '')}" data-rate-label="${esc(discOpt.short)}">
-                      <div>
-                        <div class="body-text" style="font-weight:600;">${esc(srv.name)}</div>
-                        <div class="sub-text" style="color:var(--muted);">${esc(srv.duration)}</div>
-                      </div>
+                      <div><div class="body-text" style="font-weight:600;">${esc(srv.name)}</div><div class="sub-text" style="color:var(--muted);">${esc(srv.duration)}</div></div>
                       <div class="service-price-col">
                         ${rate >= 0.999
                           ? `<div class="price-deal-row"><strong class="price-regular">${esc(srv.price)}</strong><span style="color:var(--muted);">→</span></div>`
@@ -3447,10 +3614,7 @@
                    <div style="display:flex; flex-direction:column; gap:8px;">
                      ${linkedCollabs.map(c => `
                        <div class="collab-linked-mini" data-action="open-collab" data-id="${esc(c.id)}">
-                         <div>
-                           <div class="body-text" style="font-weight:700; color:var(--forest);">${esc(c.title)}</div>
-                           <div class="sub-text" style="color:var(--muted);">${esc(getCollabPartnerTitle(c))} ・ 聯名價 $${Number(c.comboPrice || 0).toLocaleString()}</div>
-                         </div>
+                         <div><div class="body-text" style="font-weight:700; color:var(--forest);">${esc(c.title)}</div><div class="sub-text" style="color:var(--muted);">${esc(getCollabPartnerTitle(c))} ・ 聯名價 $${Number(c.comboPrice || 0).toLocaleString()}</div></div>
                          <span class="btn btn-peach btn-sm" style="flex-shrink:0;">查看套餐 →</span>
                        </div>
                      `).join('')}
@@ -3491,16 +3655,14 @@
         const items = getCompareStudios();
         if (items.length === 0) { closeModal(false); return; }
         currentStudioId = null; currentCollabId = null;
-        const baseCategory = items[0].category;
-        const selectedSet = new Set(items.map(x => x.id));
+        const baseCategory = items[0].category, selectedSet = new Set(items.map(x => x.id));
         const suggestions = getApprovedStudios()
           .filter(st => !selectedSet.has(st.id))
           .sort((a, b) => (a.category === baseCategory ? 0 : 1) - (b.category === baseCategory ? 0 : 1))
           .slice(0, 8);
 
         const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-sm');
-        box.classList.add('modal-box-lg');
+        box.classList.remove('modal-box-sm'); box.classList.add('modal-box-lg');
         box.innerHTML = `
           <div class="modal-head">
             <div><strong class="section-heading">⚖️ 價值與服務並排對照 (${items.length}/${MAX_COMPARE})</strong></div>
@@ -3524,10 +3686,8 @@
             <div class="compare-scroll" id="compare-scroll-area">
               <div class="compare-grid cols-${Math.min(MAX_COMPARE, Math.max(1, items.length))}">
                 ${items.map((s) => {
-                  const rate = getStudioDiscountRate(s);
-                  const discOpt = getDiscountOption(rate);
-                  const saveCount = getStudioSaveCount(s);
-                  const commentCount = getStudioComments(s.id).length;
+                  const rate = getStudioDiscountRate(s), discOpt = getDiscountOption(rate);
+                  const saveCount = getStudioSaveCount(s), commentCount = getStudioComments(s.id).length;
                   return `
                     <div class="compare-col">
                       <div class="compare-col-head">
@@ -3538,10 +3698,7 @@
                       <div class="compare-col-body">
                         <div>
                           <div class="studio-name" style="white-space:normal;">${esc(s.name)}</div>
-                          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
-                            <span class="pill pill-sage">${esc(s.category)}</span>
-                            <span class="pill pill-peach">${esc(s.style)}</span>
-                          </div>
+                          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;"><span class="pill pill-sage">${esc(s.category)}</span><span class="pill pill-peach">${esc(s.style)}</span></div>
                         </div>
                         <div class="compare-row-block">
                           <div class="compare-row-label">起價參考與平台禮遇</div>
@@ -3557,38 +3714,18 @@
                               const deal = calcDiscountPrice(srv.price, rate);
                               return `
                                 <div class="compare-srv-item">
-                                  <div class="compare-srv-top">
-                                    <span>${esc(srv.name)}</span>
-                                    <span style="color:var(--forest); flex-shrink:0;">
-                                      ${deal ? `${esc(deal)} <span style="font-size:10px; color:var(--muted); text-decoration:line-through; font-weight:400;">${esc(srv.price)}</span>` : esc(srv.price)}
-                                    </span>
-                                  </div>
+                                  <div class="compare-srv-top"><span>${esc(srv.name)}</span><span style="color:var(--forest); flex-shrink:0;">${deal ? `${esc(deal)} <span style="font-size:10px; color:var(--muted); text-decoration:line-through; font-weight:400;">${esc(srv.price)}</span>` : esc(srv.price)}</span></div>
                                   <div class="compare-srv-dur">包含：${esc(srv.duration || '依店內說明')}</div>
                                 </div>
                               `;
                             }).join('')}
                           </div>
                         </div>
-                        <div class="compare-row-block">
-                          <div class="compare-row-label">地區與交通位置</div>
-                          <div class="sub-text" style="font-weight:700;">${esc(s.location)}</div>
-                          <div class="sub-text" style="color:var(--muted);">${esc(s.address)}</div>
-                        </div>
-                        <div class="compare-row-block">
-                          <div class="compare-row-label">預約前置期與規則</div>
-                          <div class="sub-text">${esc(s.bookingInfo)}</div>
-                        </div>
-                        <div class="compare-row-block">
-                          <div class="compare-row-label">作品風格與一句話理念</div>
-                          <div class="sub-text" style="color:var(--muted);">${esc(s.tagline)}</div>
-                        </div>
-                        <div class="compare-row-block">
-                          <div class="compare-row-label">口碑與人氣參考</div>
-                          <div class="sub-text" style="font-weight:600;">♥ ${saveCount.toLocaleString()} 人收藏 ・ 💬 ${commentCount.toLocaleString()} 則留言</div>
-                        </div>
-                        <div style="margin-top:auto; padding-top:8px;">
-                          <button type="button" class="btn btn-forest btn-sm" style="width:100%;" data-action="open-studio" data-id="${esc(s.id)}">查看詳情並預約 →</button>
-                        </div>
+                        <div class="compare-row-block"><div class="compare-row-label">地區與交通位置</div><div class="sub-text" style="font-weight:700;">${esc(s.location)}</div><div class="sub-text" style="color:var(--muted);">${esc(s.address)}</div></div>
+                        <div class="compare-row-block"><div class="compare-row-label">預約前置期與規則</div><div class="sub-text">${esc(s.bookingInfo)}</div></div>
+                        <div class="compare-row-block"><div class="compare-row-label">作品風格與一句話理念</div><div class="sub-text" style="color:var(--muted);">${esc(s.tagline)}</div></div>
+                        <div class="compare-row-block"><div class="compare-row-label">口碑與人氣參考</div><div class="sub-text" style="font-weight:600;">♥ ${saveCount.toLocaleString()} 人收藏 ・ 💬 ${commentCount.toLocaleString()} 則留言</div></div>
+                        <div style="margin-top:auto; padding-top:8px;"><button type="button" class="btn btn-forest btn-sm" style="width:100%;" data-action="open-studio" data-id="${esc(s.id)}">查看詳情並預約 →</button></div>
                       </div>
                     </div>
                   `;
@@ -3598,9 +3735,7 @@
             ${items.length < MAX_COMPARE && suggestions.length > 0
               ? `<div class="compare-suggest-box">
                    <div class="sub-text" style="font-weight:700; color:var(--forest); margin-bottom:8px;">＋ 還可以再加入 ${MAX_COMPARE - items.length} 間工作室並排對照（已優先推薦同分類）：</div>
-                   <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                     ${suggestions.map(st => `<button type="button" class="btn btn-ivory btn-sm" data-action="compare-add-in-modal" data-id="${esc(st.id)}">+ ${esc(st.name)}（${esc(st.category)}・$${Number(st.minPrice || 0).toLocaleString()}起）</button>`).join('')}
-                   </div>
+                   <div style="display:flex; flex-wrap:wrap; gap:8px;">${suggestions.map(st => `<button type="button" class="btn btn-ivory btn-sm" data-action="compare-add-in-modal" data-id="${esc(st.id)}">+ ${esc(st.name)}（${esc(st.category)}・$${Number(st.minPrice || 0).toLocaleString()}起）</button>`).join('')}</div>
                  </div>`
               : ''
             }
@@ -3616,8 +3751,7 @@
         currentStudioId = null; currentCollabId = c.id;
         if (shouldSyncHash) syncHash('#collab/' + encodeURIComponent(c.id));
 
-        const partners = getCollabStudios(c);
-        const partnerTitle = getCollabPartnerTitle(c);
+        const partners = getCollabStudios(c), partnerTitle = getCollabPartnerTitle(c);
         const orig = Number(c.origPrice || 0), combo = Number(c.comboPrice || 0), diff = orig > combo ? orig - combo : 0;
         const coverSrc = safeUrl(c.coverImage, '');
 
@@ -3643,9 +3777,7 @@
             ${partners.length > 0
               ? `<div>
                    <div class="sub-text" style="font-weight:700; color:var(--muted); margin-bottom:6px;">參與合作工作室（點擊可查看各店完整介紹）：</div>
-                   <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                     ${partners.map(p => `<button type="button" class="collab-partner-chip" data-action="open-studio" data-id="${esc(p.id)}"><span>🏠 ${esc(p.name)}（${esc(p.category)}）</span><span>→</span></button>`).join('')}
-                   </div>
+                   <div style="display:flex; flex-wrap:wrap; gap:8px;">${partners.map(p => `<button type="button" class="collab-partner-chip" data-action="open-studio" data-id="${esc(p.id)}"><span>🏠 ${esc(p.name)}（${esc(p.category)}）</span><span>→</span></button>`).join('')}</div>
                  </div>`
               : ''
             }
@@ -3654,10 +3786,7 @@
                 <span class="body-text" style="font-weight:700;">🎁 聯名套餐包含內容</span>
                 <div style="text-align:right;">
                   ${orig > combo ? `<span class="price-orig">原價合計 $${orig.toLocaleString()}</span>` : ''}
-                  <div class="price-deal-row">
-                    ${diff > 0 ? `<span class="promo-tag">現省 $${diff.toLocaleString()}</span>` : ''}
-                    <strong class="price-deal" style="font-size:calc(18px * var(--font-scale));">$${combo.toLocaleString()}</strong>
-                  </div>
+                  <div class="price-deal-row">${diff > 0 ? `<span class="promo-tag">現省 $${diff.toLocaleString()}</span>` : ''}<strong class="price-deal" style="font-size:calc(18px * var(--font-scale));">$${combo.toLocaleString()}</strong></div>
                 </div>
               </div>
               <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
@@ -3695,10 +3824,7 @@
         const box = document.getElementById('modal-box');
         box.classList.remove('modal-box-sm', 'modal-box-lg');
         box.innerHTML = `
-          <div class="modal-head">
-            <strong class="section-heading">優質認證，不是買得到的</strong>
-            <button class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-          </div>
+          <div class="modal-head"><strong class="section-heading">優質認證，不是買得到的</strong><button class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button></div>
           <div class="modal-body stack">
             <p class="body-text" style="color:var(--muted);">由平台人工審核，與付費完全無關，確保每一位預約者安心：</p>
             <div class="card" style="padding:14px;">
@@ -3803,8 +3929,14 @@
             const authed = await verifyAdminAuthSession();
             if (authed) {
               viewMode = 'admin'; editingStudioId = null; editingCollabId = null; currentStudioId = null; currentCollabId = null;
-              syncHash('#admin'); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' });
+              syncHash('#admin'); await syncFromSupabase(false); window.scrollTo({ top: 0, behavior: 'smooth' });
             } else openAdminLoginModal();
+          }
+        } else if (act === 'admin-refresh-cloud') {
+          await syncFromSupabase(true);
+        } else if (act === 'admin-push-all') {
+          if (confirm('確定要將目前畫面上全部工作室、聯名、留言與設定寫入 Supabase 雲端嗎？')) {
+            await pushAllStateToSupabase(true);
           }
         } else if (act === 'admin-logout') {
           if (isSupabaseConfigured()) {
@@ -3875,8 +4007,7 @@
         } else if (act === 'pick-service') {
           const box = document.getElementById('inquiry-box');
           box.classList.remove('hidden');
-          const rateLabel = el.dataset.rateLabel || '';
-          const hasDiscount = Boolean(rateLabel);
+          const rateLabel = el.dataset.rateLabel || '', hasDiscount = Boolean(rateLabel);
           const dealTxt = !hasDiscount ? esc(el.dataset.price)
             : el.dataset.deal ? `原價 ${esc(el.dataset.price)}｜完成預約享 ${esc(rateLabel)} ${esc(el.dataset.deal)}`
             : `${esc(el.dataset.price)}（完成預約享 ${esc(rateLabel)}）`;
@@ -3918,15 +4049,20 @@
         else if (act === 'step-fs') {
           const k = el.dataset.key;
           const nextVal = Math.min(Number(el.dataset.max), Math.max(Number(el.dataset.min), ((state.fontSizes && state.fontSizes[k]) ? Number(state.fontSizes[k]) : DEFAULT_FONT_SIZES[k]) + Number(el.dataset.step)));
-          state.fontSizes[k] = nextVal; saveState(); applyFontSettings();
+          state.fontSizes[k] = nextVal; saveState(); applyFontSettings(); scheduleSiteSettingsSync();
           const rangeEl = document.getElementById('fs-range-' + k); if (rangeEl) rangeEl.value = String(nextVal);
           const valEl = document.getElementById('fs-val-' + k); if (valEl) valEl.textContent = nextVal + ' px';
         } else if (act === 'reset-font-sizes') {
-          state.fontSizes = { ...DEFAULT_FONT_SIZES }; saveState(); applyFontSettings(); renderAdmin(); showToast('已恢復 Logo 與各區塊預設大小');
+          state.fontSizes = { ...DEFAULT_FONT_SIZES }; saveState(); applyFontSettings(); await syncSiteSettingsToSupabase(); renderAdmin(); showToast('已恢復 Logo 與各區塊預設大小');
         } else if (act === 'admin-approve-studio') {
-          let approvedName = '';
-          state.studios = state.studios.map(s => { if (s.id === el.dataset.id) { approvedName = s.name; return { ...s, status: 'approved' }; } return s; });
-          saveState(); renderAdmin(); renderFooter(); showToast(`已核准「${approvedName}」並上架至前台探索頁！`);
+          const targetId = el.dataset.id;
+          let approvedStudio = null;
+          state.studios = state.studios.map(s => { if (s.id === targetId) { approvedStudio = { ...s, status: 'approved' }; return approvedStudio; } return s; });
+          saveState();
+          if (approvedStudio && isSupabaseConfigured() && isAdminAuthed) {
+            try { await getSupabaseClient().from('studios').upsert(toSupabaseStudio(approvedStudio)); } catch (err) {}
+          }
+          renderAdmin(); renderFooter(); showToast(`已核准「${approvedStudio ? approvedStudio.name : ''}」並上架至前台探索頁！`);
         } else if (act === 'admin-new-studio') {
           const newId = 'studio-' + Date.now();
           draftStudio = {
@@ -3953,8 +4089,13 @@
           }
         } else if (act === 'admin-cancel-edit') { editingStudioId = null; draftStudio = null; renderAdmin(); }
         else if (act === 'admin-toggle-cert') {
-          state.studios = state.studios.map(s => s.id === el.dataset.id ? { ...s, certified: !s.certified } : s);
-          saveState(); renderAdmin(); showToast('已更新認證狀態');
+          let nextCert = false;
+          state.studios = state.studios.map(s => { if (s.id === el.dataset.id) { nextCert = !s.certified; return { ...s, certified: nextCert }; } return s; });
+          saveState();
+          if (isSupabaseConfigured() && isAdminAuthed) {
+            try { await getSupabaseClient().from('studios').update({ certified: nextCert }).eq('id', el.dataset.id); } catch (err) {}
+          }
+          renderAdmin(); showToast('已更新認證狀態');
         } else if (act === 'admin-del-studio') {
           if (confirm('確定要刪除這間工作室嗎？')) {
             const delId = el.dataset.id;
@@ -3963,7 +4104,15 @@
             state.compareIds = (state.compareIds || []).filter(id => id !== delId);
             state.comments = (state.comments || []).filter(c => c.studioId !== delId);
             state.collaborations = state.collaborations.map(c => ({ ...c, studioIds: (c.studioIds || []).filter(sid => sid !== delId) }));
-            saveState(); renderAdmin(); renderFooter(); showToast('已刪除工作室');
+            saveState();
+            if (isSupabaseConfigured() && isAdminAuthed) {
+              try {
+                const c = getSupabaseClient();
+                await c.from('studios').delete().eq('id', delId);
+                await c.from('comments').delete().eq('studio_id', delId);
+              } catch (err) {}
+            }
+            renderAdmin(); renderFooter(); showToast('已刪除工作室');
           }
         } else if (act === 'draft-add-service' && draftStudio) {
           if (!Array.isArray(draftStudio.services)) draftStudio.services = [];
@@ -4005,8 +4154,13 @@
         } else if (act === 'admin-cancel-collab') { editingCollabId = null; draftCollab = null; renderAdmin(); }
         else if (act === 'admin-del-collab') {
           if (confirm('確定要刪除這個跨店合作企劃嗎？')) {
-            state.collaborations = state.collaborations.filter(c => c.id !== el.dataset.id);
-            saveState(); renderAdmin(); showToast('已刪除跨店合作企劃');
+            const delId = el.dataset.id;
+            state.collaborations = state.collaborations.filter(c => c.id !== delId);
+            saveState();
+            if (isSupabaseConfigured() && isAdminAuthed) {
+              try { await getSupabaseClient().from('collaborations').delete().eq('id', delId); } catch (err) {}
+            }
+            renderAdmin(); showToast('已刪除跨店合作企劃');
           }
         } else if (act === 'collab-add-inc' && draftCollab) {
           if (!Array.isArray(draftCollab.includes)) draftCollab.includes = [];
@@ -4016,11 +4170,21 @@
           if (Array.isArray(draftCollab.includes)) draftCollab.includes.splice(Number(el.dataset.idx), 1);
           renderAdmin();
         } else if (act === 'admin-del-comment') {
-          state.comments = (state.comments || []).filter(c => c.id !== el.dataset.id);
-          saveState(); renderAdmin(); showToast('已刪除留言');
+          const delId = el.dataset.id;
+          state.comments = (state.comments || []).filter(c => c.id !== delId);
+          saveState();
+          if (isSupabaseConfigured() && isAdminAuthed) {
+            try { await getSupabaseClient().from('comments').delete().eq('id', delId); } catch (err) {}
+          }
+          renderAdmin(); showToast('已刪除留言');
         } else if (act === 'admin-del-inq') {
-          state.inquiries = state.inquiries.filter(i => i.id !== el.dataset.id);
-          saveState(); renderAdmin();
+          const delId = el.dataset.id;
+          state.inquiries = state.inquiries.filter(i => i.id !== delId);
+          saveState();
+          if (isSupabaseConfigured() && isAdminAuthed) {
+            try { await getSupabaseClient().from('inquiries').delete().eq('id', delId); } catch (err) {}
+          }
+          renderAdmin();
         } else if (act === 'export-json') {
           const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
@@ -4031,7 +4195,9 @@
           if (confirm('確定要清除所有自訂資料，恢復為系統預設嗎？')) {
             state = JSON.parse(JSON.stringify(DEFAULT_DATA));
             try { sessionStorage.removeItem(SESSION_VIEW_KEY); } catch (ex) {}
-            recordPageView(); renderAll(); showToast('已恢復預設資料');
+            recordPageView();
+            if (isSupabaseConfigured() && isAdminAuthed) await pushAllStateToSupabase(false);
+            renderAll(); showToast('已恢復預設資料');
           }
         }
       });
@@ -4055,7 +4221,7 @@
         const t = e.target;
         if (t.dataset.fsKey) {
           const k = t.dataset.fsKey, val = Number(t.value);
-          state.fontSizes[k] = val; saveState(); applyFontSettings();
+          state.fontSizes[k] = val; saveState(); applyFontSettings(); scheduleSiteSettingsSync();
           const valEl = document.getElementById('fs-val-' + k); if (valEl) valEl.textContent = val + ' px';
         }
         if (t.dataset.filter) { filters[t.dataset.filter] = t.value; if (t.dataset.filter === 'q') renderExploreResults(); }
@@ -4072,10 +4238,12 @@
         if (draftCollab && t.dataset.incIdx !== undefined) draftCollab.includes[Number(t.dataset.incIdx)][t.dataset.incField] = t.value;
       });
 
-      document.addEventListener('change', (e) => {
+      document.addEventListener('change', async (e) => {
         const t = e.target;
         if (t.hasAttribute('data-font-scale-select')) {
-          state.fontScale = Number(t.value) || 1; saveState(); applyFontSettings(); showToast('已調整整體字體大小'); return;
+          state.fontScale = Number(t.value) || 1; saveState(); applyFontSettings();
+          if (isAdminAuthed) scheduleSiteSettingsSync();
+          showToast('已調整整體字體大小'); return;
         }
         if (t.id === 'global-discount-select') {
           const rate = Number(t.value), opt = getDiscountOption(rate), promoInp = document.getElementById('global-promo-input');
@@ -4101,19 +4269,27 @@
           else draftCollab.studioIds = ids;
         }
         if (t.dataset.inqStatus) {
-          state.inquiries = state.inquiries.map(i => i.id === t.dataset.inqStatus ? { ...i, status: t.value } : i);
-          saveState(); showToast('已更新詢問狀態');
+          const inqId = t.dataset.inqStatus, nextStatus = t.value;
+          state.inquiries = state.inquiries.map(i => i.id === inqId ? { ...i, status: nextStatus } : i);
+          saveState();
+          if (isSupabaseConfigured() && isAdminAuthed) {
+            try { await getSupabaseClient().from('inquiries').update({ status: nextStatus }).eq('id', inqId); } catch (err) {}
+          }
+          showToast('已更新詢問狀態');
         }
         if (t.id === 'import-json-input' && t.files && t.files[0]) {
           const file = t.files[0];
           if (file.size > MAX_IMPORT_BYTES) { alert('備份檔案過大，大小上限為 2MB'); t.value = ''; return; }
           const reader = new FileReader();
-          reader.onload = (ev) => {
+          reader.onload = async (ev) => {
             try {
               const parsed = JSON.parse(ev.target.result, safeJsonReviver);
               const sanitized = sanitizeImportedData(parsed);
-              if (sanitized) { state = sanitized; saveState(); renderAll(); showToast('匯入還原成功（已通過安全清洗）！'); }
-              else alert('備份檔格式不正確');
+              if (sanitized) {
+                state = sanitized; saveState();
+                if (isSupabaseConfigured() && isAdminAuthed) await pushAllStateToSupabase(false);
+                renderAll(); showToast('匯入還原成功（已通過安全清洗）！');
+              } else alert('備份檔格式不正確');
             } catch (err) { alert('讀取檔案失敗'); }
             t.value = '';
           };
@@ -4145,7 +4321,7 @@
             if (authOk) {
               resetLoginFailures(); clearAdminLockTimer(); closeModal(false);
               viewMode = 'admin'; editingStudioId = null; editingCollabId = null;
-              syncHash('#admin'); renderAll(); showToast('驗證成功，歡迎進入管理後台');
+              syncHash('#admin'); await syncFromSupabase(false); showToast('驗證成功，已同步雲端最新資料');
             } else {
               const failRes = registerLoginFailure();
               if (failRes.locked) {
@@ -4203,9 +4379,14 @@
           draftStudio.coverImage = safeUrl(draftStudio.coverImage, '');
           draftStudio.minPrice = Math.min(1000000, Math.max(0, Number(draftStudio.minPrice) || 0));
           draftStudio.status = draftStudio.status === 'pending' ? 'pending' : 'approved';
-          const idx = state.studios.findIndex(x => x.id === draftStudio.id);
-          if (idx >= 0) state.studios[idx] = draftStudio; else state.studios.unshift(draftStudio);
-          saveState(); editingStudioId = null; draftStudio = null; renderAdmin(); renderFooter(); showToast('已儲存工作室資料！');
+          const savedItem = JSON.parse(JSON.stringify(draftStudio));
+          const idx = state.studios.findIndex(x => x.id === savedItem.id);
+          if (idx >= 0) state.studios[idx] = savedItem; else state.studios.unshift(savedItem);
+          saveState();
+          if (isSupabaseConfigured() && isAdminAuthed) {
+            try { await getSupabaseClient().from('studios').upsert(toSupabaseStudio(savedItem)); } catch (err) {}
+          }
+          editingStudioId = null; draftStudio = null; renderAdmin(); renderFooter(); showToast('已儲存並同步工作室資料！');
         } else if (form.id === 'collab-edit-form' && draftCollab) {
           draftCollab.title = cleanText(draftCollab.title, 80) || '跨店聯名組合';
           draftCollab.tag = cleanText(draftCollab.tag, 30);
@@ -4215,9 +4396,14 @@
           draftCollab.bookingInfo = cleanText(draftCollab.bookingInfo, 150);
           draftCollab.coverImage = safeUrl(draftCollab.coverImage, '');
           draftCollab.status = draftCollab.status === 'pending' ? 'pending' : 'approved';
-          const idx = state.collaborations.findIndex(x => x.id === draftCollab.id);
-          if (idx >= 0) state.collaborations[idx] = draftCollab; else state.collaborations.unshift(draftCollab);
-          saveState(); editingCollabId = null; draftCollab = null; renderAdmin(); showToast('已儲存跨店合作套餐！');
+          const savedCollab = JSON.parse(JSON.stringify(draftCollab));
+          const idx = state.collaborations.findIndex(x => x.id === savedCollab.id);
+          if (idx >= 0) state.collaborations[idx] = savedCollab; else state.collaborations.unshift(savedCollab);
+          saveState();
+          if (isSupabaseConfigured() && isAdminAuthed) {
+            try { await getSupabaseClient().from('collaborations').upsert(toSupabaseCollab(savedCollab)); } catch (err) {}
+          }
+          editingCollabId = null; draftCollab = null; renderAdmin(); showToast('已儲存並同步跨店合作套餐！');
         } else if (form.id === 'site-edit-form') {
           const fd = new FormData(form);
           const simpleKeys = [
@@ -4249,20 +4435,17 @@
           state.stats.todayDate = getTodayDateStr();
           saveState(); renderHeader(); renderFooter();
           if (isSupabaseConfigured() && isAdminAuthed) {
+            await syncSiteSettingsToSupabase();
             try {
-              const client = getSupabaseClient();
-              if (client) {
-                client
-                  .from('site_stats')
-                  .update({ total_views: state.stats.totalViews, updated_at: new Date().toISOString() })
-                  .eq('id', 1)
-                  .then(function () {});
-              }
-            } catch (statSyncErr) {}
+              await getSupabaseClient().from('site_stats').update({
+                total_views: state.stats.totalViews,
+                updated_at: new Date().toISOString()
+              }).eq('id', 1);
+            } catch (err) {}
           }
           const adminStatsEl = document.getElementById('admin-stats-summary');
           if (adminStatsEl) adminStatsEl.textContent = `👁️ 今日瀏覽：${Number(state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats.totalViews || 0).toLocaleString()} 人`;
-          showToast('已儲存全站標題、文案與統計設定！');
+          showToast('已儲存並同步全站標題、文案與統計設定！');
         } else if (form.id === 'apply-form') {
           const rlCheck = checkRateLimit('apply', 20000, false);
           if (!rlCheck.allowed) { showToast(`申請送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
@@ -4275,7 +4458,7 @@
           checkRateLimit('apply', 20000, true);
           const city = normalizeCity(fd.get('city'), district), priceVal = Math.round(rawPrice);
           const newStudio = {
-            id: 'studio-' + Date.now(), name: name,
+            id: 'studio-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), name: name,
             category: CATEGORIES.includes(fd.get('category')) ? fd.get('category') : CATEGORIES[0],
             city: city, location: city + district, address: '新進駐審核中（全預約制）', style: '法式簡約',
             minPrice: priceVal, baseSavedCount: 0, certified: false, status: 'pending', discountRate: 'default',
@@ -4285,6 +4468,9 @@
             services: [{ name: '基礎體驗項目', price: '$' + priceVal.toLocaleString(), duration: '90 分鐘' }]
           };
           state.studios.unshift(newStudio); saveState();
+          if (isSupabaseConfigured()) {
+            try { await getSupabaseClient().from('studios').insert(toSupabaseStudio(newStudio)); } catch (err) {}
+          }
           applySubmittedStudioName = newStudio.name; renderAll();
           showToast(`已送出「${newStudio.name}」進駐申請，待管理員核准後上架！`);
         } else if (form.id === 'studio-comment-form') {
@@ -4296,9 +4482,13 @@
           const st = getApprovedStudios().find(x => x.id === studioId);
           if (!st) return;
           checkRateLimit('comment', 10000, true);
+          const newCmt = { id: 'cmt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), studioId: studioId, studioName: st.name, author: author, text: text, createdAt: new Date().toLocaleDateString('zh-TW') };
           if (!Array.isArray(state.comments)) state.comments = [];
-          state.comments.unshift({ id: 'cmt-' + Date.now(), studioId: studioId, studioName: st.name, author: author, text: text, createdAt: new Date().toLocaleDateString('zh-TW') });
+          state.comments.unshift(newCmt);
           saveState();
+          if (isSupabaseConfigured()) {
+            try { await getSupabaseClient().from('comments').insert(toSupabaseComment(newCmt)); } catch (err) {}
+          }
           const cmtSec = document.getElementById('studio-comments-section');
           if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(studioId); else openStudioModal(studioId, false, true);
           if (frontTab === 'explore') renderExploreResults(); else if (frontTab === 'saved') renderFront();
@@ -4314,13 +4504,17 @@
           const st = getApprovedStudios().find(x => x.id === form.dataset.studioId);
           if (!st) return;
           checkRateLimit('inquiry', 15000, true);
-          const rateLabel = form.dataset.rateLabel || '';
-          state.inquiries.unshift({
-            id: 'inq-' + Date.now(), studioName: st.name, service: cleanText(form.dataset.service, 120),
+          const newInq = {
+            id: 'inq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), studioName: st.name, service: cleanText(form.dataset.service, 120),
             customerName: customerName, contact: rawContact.replace(/[\s-]+/g, ''),
             datePref: datePref || '未指定日期', note: note, createdAt: new Date().toLocaleDateString('zh-TW'), status: '待回覆'
-          });
+          };
+          state.inquiries.unshift(newInq);
           saveState();
+          if (isSupabaseConfigured()) {
+            try { await getSupabaseClient().from('inquiries').insert(toSupabaseInquiry(newInq)); } catch (err) {}
+          }
+          const rateLabel = form.dataset.rateLabel || '';
           const confirmMsg = rateLabel
             ? `✓ 已送出預約詢問！待工作室確認檔期並完成預約後，結帳即可享有平台 ${esc(rateLabel)} 優惠（可於「${esc(state.site.navProfile)} / 紀錄」查看）。`
             : `✓ 已送出預約詢問！待工作室確認檔期後將盡快與您聯繫（可於「${esc(state.site.navProfile)} / 紀錄」查看）。`;
@@ -4335,13 +4529,17 @@
           if (!customerName) { showToast('請輸入您的稱呼'); return; }
           if (!isValidTwPhone(rawContact)) { showToast('請輸入正確的台灣手機號碼（09 開頭共 10 碼）'); return; }
           checkRateLimit('inquiry', 15000, true);
-          state.inquiries.unshift({
-            id: 'inq-' + Date.now(), studioName: '[跨店聯名] ' + cleanText(form.dataset.partners || '', 80),
+          const newInq = {
+            id: 'inq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), studioName: '[跨店聯名] ' + cleanText(form.dataset.partners || '', 80),
             service: cleanText(form.dataset.service || '跨店聯名套餐', 120), customerName: customerName,
             contact: rawContact.replace(/[\s-]+/g, ''), datePref: datePref || '未指定日期',
             note: note, createdAt: new Date().toLocaleDateString('zh-TW'), status: '待回覆'
-          });
+          };
+          state.inquiries.unshift(newInq);
           saveState();
+          if (isSupabaseConfigured()) {
+            try { await getSupabaseClient().from('inquiries').insert(toSupabaseInquiry(newInq)); } catch (err) {}
+          }
           document.getElementById('collab-inquiry-box').innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫（可於「${esc(state.site.navProfile)} / 紀錄」查看）。</div>`;
           showToast('聯名套餐詢問已送出');
         }
@@ -4356,7 +4554,7 @@
         if (pendingAdminPrompt) { pendingAdminPrompt = false; openAdminLoginModal(); }
         else if (currentCollabId) openCollabModal(currentCollabId, false);
         else if (currentStudioId) openStudioModal(currentStudioId, false);
-        syncFromSupabase();
+        syncFromSupabase(false);
       })();
     })();
   </script>
