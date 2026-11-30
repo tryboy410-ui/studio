@@ -1041,7 +1041,7 @@
       function escXml(str) {
         return String(str == null ? '' : str)
           .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       }
 
       function makeCoverSvg(bg1, bg2, accent, title, sub) {
@@ -1445,8 +1445,7 @@
           { id: 'cmt-4', studioId: 'xiaosen-cake', studioName: '小森烘焙', author: '張小姐', text: '減糖鮮奶油吃起來完全不膩口，草莓也很新鮮，家人一致好評！', createdAt: '2026/11/22' }
         ]
       };
-
-      let state = loadState();
+            let state = loadState();
       recordPageView();
 
       let isAdminAuthed = getLocalSessionAuth();
@@ -1627,7 +1626,6 @@
             }
           }
 
-          // 改用 Supabase RPC increment_site_views 累加總瀏覽數（同一工作階段僅呼叫一次）
           let cloudViews = null;
           let sbCounted = false;
           try { sbCounted = sessionStorage.getItem(SESSION_SB_VIEW_KEY) === '1'; } catch (e) {}
@@ -1773,7 +1771,6 @@
         };
       }
 
-      // 瀏覽數防刷：同一分頁工作階段僅累加 1 次
       function recordPageView() {
         let alreadyCounted = false;
         try { alreadyCounted = sessionStorage.getItem(SESSION_VIEW_KEY) === '1'; } catch (e) {}
@@ -1809,7 +1806,6 @@
         return value;
       }
 
-      // 匯入 JSON 備份白名單清洗
       function sanitizeImportedData(raw) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
         if (!raw.site || typeof raw.site !== 'object' || !Array.isArray(raw.studios)) return null;
@@ -3554,7 +3550,6 @@
                             ${rate < 0.999 ? `<span class="promo-tag">完成預約享 ${esc(discOpt.label)}</span>` : '<span class="sub-text" style="color:var(--muted);">標準實價</span>'}
                           </div>
                         </div>
-
                         <div class="compare-row-block">
                           <div class="compare-row-label">價格包含的服務明細</div>
                           <div class="compare-srv-list">
@@ -3574,34 +3569,25 @@
                             }).join('')}
                           </div>
                         </div>
-
                         <div class="compare-row-block">
                           <div class="compare-row-label">地區與交通位置</div>
                           <div class="sub-text" style="font-weight:700;">${esc(s.location)}</div>
                           <div class="sub-text" style="color:var(--muted);">${esc(s.address)}</div>
                         </div>
-
                         <div class="compare-row-block">
                           <div class="compare-row-label">預約前置期與規則</div>
                           <div class="sub-text">${esc(s.bookingInfo)}</div>
                         </div>
-
                         <div class="compare-row-block">
                           <div class="compare-row-label">作品風格與一句話理念</div>
                           <div class="sub-text" style="color:var(--muted);">${esc(s.tagline)}</div>
                         </div>
-
                         <div class="compare-row-block">
                           <div class="compare-row-label">口碑與人氣參考</div>
-                          <div class="sub-text" style="font-weight:600;">
-                            ♥ ${saveCount.toLocaleString()} 人收藏 ・ 💬 ${commentCount.toLocaleString()} 則留言
-                          </div>
+                          <div class="sub-text" style="font-weight:600;">♥ ${saveCount.toLocaleString()} 人收藏 ・ 💬 ${commentCount.toLocaleString()} 則留言</div>
                         </div>
-
                         <div style="margin-top:auto; padding-top:8px;">
-                          <button type="button" class="btn btn-forest btn-sm" style="width:100%;" data-action="open-studio" data-id="${esc(s.id)}">
-                            查看詳情並預約 →
-                          </button>
+                          <button type="button" class="btn btn-forest btn-sm" style="width:100%;" data-action="open-studio" data-id="${esc(s.id)}">查看詳情並預約 →</button>
                         </div>
                       </div>
                     </div>
@@ -3609,18 +3595,11 @@
                 }).join('')}
               </div>
             </div>
-
             ${items.length < MAX_COMPARE && suggestions.length > 0
               ? `<div class="compare-suggest-box">
-                   <div class="sub-text" style="font-weight:700; color:var(--forest); margin-bottom:8px;">
-                     ＋ 還可以再加入 ${MAX_COMPARE - items.length} 間工作室並排對照（已優先推薦同分類）：
-                   </div>
+                   <div class="sub-text" style="font-weight:700; color:var(--forest); margin-bottom:8px;">＋ 還可以再加入 ${MAX_COMPARE - items.length} 間工作室並排對照（已優先推薦同分類）：</div>
                    <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                     ${suggestions.map(st => `
-                       <button type="button" class="btn btn-ivory btn-sm" data-action="compare-add-in-modal" data-id="${esc(st.id)}">
-                         + ${esc(st.name)}（${esc(st.category)}・$${Number(st.minPrice || 0).toLocaleString()}起）
-                       </button>
-                     `).join('')}
+                     ${suggestions.map(st => `<button type="button" class="btn btn-ivory btn-sm" data-action="compare-add-in-modal" data-id="${esc(st.id)}">+ ${esc(st.name)}（${esc(st.category)}・$${Number(st.minPrice || 0).toLocaleString()}起）</button>`).join('')}
                    </div>
                  </div>`
               : ''
@@ -3634,15 +3613,12 @@
         if (shouldSyncHash === undefined) shouldSyncHash = true;
         const c = getApprovedCollabs().find((x) => x.id === id);
         if (!c) return;
-        currentStudioId = null;
-        currentCollabId = c.id;
+        currentStudioId = null; currentCollabId = c.id;
         if (shouldSyncHash) syncHash('#collab/' + encodeURIComponent(c.id));
 
         const partners = getCollabStudios(c);
         const partnerTitle = getCollabPartnerTitle(c);
-        const orig = Number(c.origPrice || 0);
-        const combo = Number(c.comboPrice || 0);
-        const diff = orig > combo ? orig - combo : 0;
+        const orig = Number(c.origPrice || 0), combo = Number(c.comboPrice || 0), diff = orig > combo ? orig - combo : 0;
         const coverSrc = safeUrl(c.coverImage, '');
 
         const box = document.getElementById('modal-box');
@@ -3650,10 +3626,7 @@
         box.innerHTML = `
           <div class="modal-head">
             <strong class="section-heading">${esc(c.title)}</strong>
-            <div class="modal-head-actions">
-              ${fontSelectHTML('modal-font-size-select')}
-              <button class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-            </div>
+            <div class="modal-head-actions">${fontSelectHTML('modal-font-size-select')}<button class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button></div>
           </div>
           <div class="modal-body stack">
             <img src="${esc(coverSrc)}" alt="${esc(c.title)}" style="width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:16px; background:var(--sand);" onerror="this.style.display='none'" />
@@ -3671,12 +3644,7 @@
               ? `<div>
                    <div class="sub-text" style="font-weight:700; color:var(--muted); margin-bottom:6px;">參與合作工作室（點擊可查看各店完整介紹）：</div>
                    <div style="display:flex; flex-wrap:wrap; gap:8px;">
-                     ${partners.map(p => `
-                       <button type="button" class="collab-partner-chip" data-action="open-studio" data-id="${esc(p.id)}">
-                         <span>🏠 ${esc(p.name)}（${esc(p.category)}）</span>
-                         <span>→</span>
-                       </button>
-                     `).join('')}
+                     ${partners.map(p => `<button type="button" class="collab-partner-chip" data-action="open-studio" data-id="${esc(p.id)}"><span>🏠 ${esc(p.name)}（${esc(p.category)}）</span><span>→</span></button>`).join('')}
                    </div>
                  </div>`
               : ''
@@ -3693,16 +3661,9 @@
                 </div>
               </div>
               <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
-                ${(c.includes || []).map(inc => `
-                  <div class="collab-include-card-row">
-                    <span class="sub-text" style="font-weight:700; color:var(--forest);">來自「${esc(inc.studioName)}」</span>
-                    <span class="body-text">${esc(inc.item)}</span>
-                  </div>
-                `).join('')}
+                ${(c.includes || []).map(inc => `<div class="collab-include-card-row"><span class="sub-text" style="font-weight:700; color:var(--forest);">來自「${esc(inc.studioName)}」</span><span class="body-text">${esc(inc.item)}</span></div>`).join('')}
               </div>
-              <button type="button" class="btn btn-forest" style="width:100%;" data-action="pick-collab" data-id="${esc(c.id)}" data-title="${esc(c.title)}" data-partners="${esc(partnerTitle)}" data-price="$${combo.toLocaleString()}">
-                👇 預約詢問此跨店聯名套餐（$${combo.toLocaleString()}）
-              </button>
+              <button type="button" class="btn btn-forest" style="width:100%;" data-action="pick-collab" data-id="${esc(c.id)}" data-title="${esc(c.title)}" data-partners="${esc(partnerTitle)}" data-price="$${combo.toLocaleString()}">👇 預約詢問此跨店聯名套餐（$${combo.toLocaleString()}）</button>
             </div>
             <div id="collab-inquiry-box" class="hidden card" style="border-color:var(--forest);"></div>
             ${partners.length > 0
@@ -3710,8 +3671,7 @@
                    <div class="sub-text" style="font-weight:700; color:var(--muted); margin-bottom:8px;">或直接聯繫任一合作工作室窗口：</div>
                    <div style="display:flex; flex-direction:column; gap:8px;">
                      ${partners.map(p => {
-                       const lUrl = buildLineUrl(p);
-                       const iUrl = buildIgUrl(p);
+                       const lUrl = buildLineUrl(p), iUrl = buildIgUrl(p);
                        return `
                          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding-bottom:6px; border-bottom:1px dashed var(--hairline);">
                            <strong class="sub-text">${esc(p.name)}</strong>
@@ -3758,8 +3718,7 @@
         clearAdminLockTimer();
         document.getElementById('modal-backdrop').classList.add('hidden');
         if (currentStudioId || currentCollabId) {
-          currentStudioId = null;
-          currentCollabId = null;
+          currentStudioId = null; currentCollabId = null;
           if (shouldSyncHash && viewMode === 'front') syncHash('#' + frontTab);
         } else if (shouldSyncHash && viewMode === 'front' && window.location.hash === '#admin') {
           syncHash('#' + frontTab);
@@ -3795,16 +3754,10 @@
         if (window.location.hash === '#admin') await verifyAdminAuthSession();
         applyHashRoute();
         renderAll();
-        if (pendingAdminPrompt) {
-          pendingAdminPrompt = false;
-          openAdminLoginModal();
-        } else if (currentCollabId) {
-          openCollabModal(currentCollabId, false);
-        } else if (currentStudioId) {
-          openStudioModal(currentStudioId, false);
-        } else {
-          closeModal(false);
-        }
+        if (pendingAdminPrompt) { pendingAdminPrompt = false; openAdminLoginModal(); }
+        else if (currentCollabId) openCollabModal(currentCollabId, false);
+        else if (currentStudioId) openStudioModal(currentStudioId, false);
+        else closeModal(false);
       });
 
       document.addEventListener('keydown', (e) => {
@@ -3822,7 +3775,6 @@
         if (e.target && e.target.matches('input[type="date"]') && typeof e.target.showPicker === 'function') {
           try { e.target.showPicker(); } catch (err) {}
         }
-
         const el = e.target.closest('[data-action]');
         if (!el) {
           if (e.target.id === 'modal-backdrop' && backdropMouseDownOnSelf) closeModal(true);
@@ -3831,139 +3783,82 @@
         const act = el.dataset.action;
 
         if (act === 'go-tab') {
-          viewMode = 'front';
-          frontTab = el.dataset.tab;
+          viewMode = 'front'; frontTab = el.dataset.tab;
           if (frontTab !== 'profile') applySubmittedStudioName = '';
-          currentStudioId = null;
-          currentCollabId = null;
-          closeModal(false);
-          syncHash('#' + frontTab);
-          renderAll();
+          currentStudioId = null; currentCollabId = null;
+          closeModal(false); syncHash('#' + frontTab); renderAll();
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } else if (act === 'switch-help-role') {
           homeHelpRole = el.dataset.role;
           const sec = document.getElementById('help-compare-section');
           if (sec) {
-            sec.querySelectorAll('[data-action="switch-help-role"]').forEach((btn) => {
-              btn.classList.toggle('active', btn.dataset.role === homeHelpRole);
-            });
-            sec.querySelectorAll('[data-help-card]').forEach((card) => {
-              card.classList.toggle('help-mobile-hidden', card.dataset.helpCard !== homeHelpRole);
-            });
-          } else {
-            renderFront();
-          }
+            sec.querySelectorAll('[data-action="switch-help-role"]').forEach((btn) => btn.classList.toggle('active', btn.dataset.role === homeHelpRole));
+            sec.querySelectorAll('[data-help-card]').forEach((card) => card.classList.toggle('help-mobile-hidden', card.dataset.helpCard !== homeHelpRole));
+          } else renderFront();
         } else if (act === 'toggle-admin') {
           if (viewMode === 'admin') {
-            viewMode = 'front';
-            editingStudioId = null;
-            editingCollabId = null;
-            syncHash('#' + frontTab);
-            renderAll();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            viewMode = 'front'; editingStudioId = null; editingCollabId = null;
+            syncHash('#' + frontTab); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' });
           } else {
             const authed = await verifyAdminAuthSession();
             if (authed) {
-              viewMode = 'admin';
-              editingStudioId = null;
-              editingCollabId = null;
-              currentStudioId = null;
-              currentCollabId = null;
-              syncHash('#admin');
-              renderAll();
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            } else {
-              openAdminLoginModal();
-            }
+              viewMode = 'admin'; editingStudioId = null; editingCollabId = null; currentStudioId = null; currentCollabId = null;
+              syncHash('#admin'); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' });
+            } else openAdminLoginModal();
           }
         } else if (act === 'admin-logout') {
           if (isSupabaseConfigured()) {
-            try {
-              const client = getSupabaseClient();
-              if (client) await client.auth.signOut();
-            } catch (err) {}
+            try { const client = getSupabaseClient(); if (client) await client.auth.signOut(); } catch (err) {}
           }
           setLocalSessionAuth(false);
-          viewMode = 'front';
-          editingStudioId = null;
-          editingCollabId = null;
-          syncHash('#' + frontTab);
-          renderAll();
-          showToast('已登出並鎖定管理後台');
-        } else if (act === 'open-studio') {
-          openStudioModal(el.dataset.id, true, false);
-        } else if (act === 'open-studio-comments') {
-          openStudioModal(el.dataset.id, true, true);
-        } else if (act === 'open-collab') {
-          openCollabModal(el.dataset.id, true);
-        } else if (act === 'open-cert') {
-          openCertModal();
-        } else if (act === 'close-modal') {
-          closeModal(true);
-        } else if (act === 'toggle-compare') {
+          viewMode = 'front'; editingStudioId = null; editingCollabId = null;
+          syncHash('#' + frontTab); renderAll(); showToast('已登出並鎖定管理後台');
+        } else if (act === 'open-studio') { openStudioModal(el.dataset.id, true, false); }
+        else if (act === 'open-studio-comments') { openStudioModal(el.dataset.id, true, true); }
+        else if (act === 'open-collab') { openCollabModal(el.dataset.id, true); }
+        else if (act === 'open-cert') { openCertModal(); }
+        else if (act === 'close-modal') { closeModal(true); }
+        else if (act === 'toggle-compare') {
           const id = el.dataset.id;
           toggleCompareStudio(id);
           if (currentStudioId === id) {
             const isNow = (state.compareIds || []).indexOf(id) !== -1;
-            el.classList.toggle('btn-sage', isNow);
-            el.classList.toggle('btn-ivory', !isNow);
+            el.classList.toggle('btn-sage', isNow); el.classList.toggle('btn-ivory', !isNow);
             el.textContent = isNow ? '✓ 比較中' : '+ 加入比較';
           }
         } else if (act === 'clear-compare') {
-          state.compareIds = [];
-          saveState();
-          renderCompareDock();
-          if (frontTab === 'explore') renderExploreResults();
-          else if (frontTab === 'saved') renderFront();
+          state.compareIds = []; saveState(); renderCompareDock();
+          if (frontTab === 'explore') renderExploreResults(); else if (frontTab === 'saved') renderFront();
           showToast('已清空比較清單');
-        } else if (act === 'open-compare') {
-          openCompareModal();
-        } else if (act === 'compare-saved') {
+        } else if (act === 'open-compare') { openCompareModal(); }
+        else if (act === 'compare-saved') {
           const savedStudios = getApprovedStudios().filter(st => state.savedIds.indexOf(st.id) !== -1);
           if (savedStudios.length === 0) return;
           state.compareIds = savedStudios.slice(0, MAX_COMPARE).map(st => st.id);
-          saveState();
-          renderCompareDock();
-          renderFront();
-          openCompareModal();
+          saveState(); renderCompareDock(); renderFront(); openCompareModal();
         } else if (act === 'compare-add-in-modal') {
           const id = el.dataset.id;
           if (!getApprovedStudios().some(x => x.id === id)) return;
           if (!Array.isArray(state.compareIds)) state.compareIds = [];
           if (state.compareIds.length < MAX_COMPARE && state.compareIds.indexOf(id) === -1) {
-            state.compareIds.push(id);
-            saveState();
-            renderCompareDock();
-            if (frontTab === 'explore') renderExploreResults();
-            else if (frontTab === 'saved') renderFront();
+            state.compareIds.push(id); saveState(); renderCompareDock();
+            if (frontTab === 'explore') renderExploreResults(); else if (frontTab === 'saved') renderFront();
             openCompareModal();
           }
         } else if (act === 'compare-scroll') {
           const scroller = document.getElementById('compare-scroll-area');
           if (scroller) scroller.scrollBy({ left: (Number(el.dataset.dir) || 1) * 260, behavior: 'smooth' });
         } else if (act === 'compare-remove-in-modal') {
-          const id = el.dataset.id;
-          state.compareIds = (state.compareIds || []).filter(x => x !== id);
-          saveState();
-          renderCompareDock();
-          if (frontTab === 'explore') renderExploreResults();
-          else if (frontTab === 'saved') renderFront();
-          if (state.compareIds.length === 0) closeModal(false);
-          else openCompareModal();
+          state.compareIds = (state.compareIds || []).filter(x => x !== el.dataset.id);
+          saveState(); renderCompareDock();
+          if (frontTab === 'explore') renderExploreResults(); else if (frontTab === 'saved') renderFront();
+          if (state.compareIds.length === 0) closeModal(false); else openCompareModal();
         } else if (act === 'clear-compare-in-modal') {
-          state.compareIds = [];
-          saveState();
-          renderCompareDock();
-          if (frontTab === 'explore') renderExploreResults();
-          else if (frontTab === 'saved') renderFront();
-          closeModal(false);
-          showToast('已清空比較清單');
+          state.compareIds = []; saveState(); renderCompareDock();
+          if (frontTab === 'explore') renderExploreResults(); else if (frontTab === 'saved') renderFront();
+          closeModal(false); showToast('已清空比較清單');
         } else if (act === 'cert-apply') {
-          closeModal(false);
-          viewMode = 'front';
-          frontTab = 'profile';
-          syncHash('#profile');
-          renderAll();
+          closeModal(false); viewMode = 'front'; frontTab = 'profile'; syncHash('#profile'); renderAll();
         } else if (act === 'toggle-save') {
           const id = el.dataset.id;
           if (state.savedIds.indexOf(id) !== -1) state.savedIds = state.savedIds.filter(x => x !== id);
@@ -3971,52 +3866,31 @@
           saveState();
           const st = getApprovedStudios().find(x => x.id === id);
           const isSavedNow = state.savedIds.indexOf(id) !== -1;
-          el.classList.toggle('btn-forest', isSavedNow);
-          el.classList.toggle('btn-ivory', !isSavedNow);
+          el.classList.toggle('btn-forest', isSavedNow); el.classList.toggle('btn-ivory', !isSavedNow);
           el.textContent = `${isSavedNow ? '♥ 已收藏' : '♡ 收藏'} (${getStudioSaveCount(st).toLocaleString()})`;
-          if (frontTab === 'saved') renderFront();
-          else if (frontTab === 'explore') renderExploreResults();
+          if (frontTab === 'saved') renderFront(); else if (frontTab === 'explore') renderExploreResults();
           showToast(isSavedNow ? '已加入收藏' : '已取消收藏');
         } else if (act === 'copy-text') {
-          const val = el.dataset.val;
-          copyToClipboard(val);
-          showToast(`已複製 ${el.dataset.label}：${val}`);
+          copyToClipboard(el.dataset.val); showToast(`已複製 ${el.dataset.label}：${el.dataset.val}`);
         } else if (act === 'pick-service') {
           const box = document.getElementById('inquiry-box');
           box.classList.remove('hidden');
           const rateLabel = el.dataset.rateLabel || '';
           const hasDiscount = Boolean(rateLabel);
-          const dealTxt = !hasDiscount
-            ? esc(el.dataset.price)
-            : el.dataset.deal
-              ? `原價 ${esc(el.dataset.price)}｜完成預約享 ${esc(rateLabel)} ${esc(el.dataset.deal)}`
-              : `${esc(el.dataset.price)}（完成預約享 ${esc(rateLabel)}）`;
-          const savedServiceLabel = !hasDiscount
-            ? `${el.dataset.srv}（${el.dataset.price}）`
+          const dealTxt = !hasDiscount ? esc(el.dataset.price)
+            : el.dataset.deal ? `原價 ${esc(el.dataset.price)}｜完成預約享 ${esc(rateLabel)} ${esc(el.dataset.deal)}`
+            : `${esc(el.dataset.price)}（完成預約享 ${esc(rateLabel)}）`;
+          const savedServiceLabel = !hasDiscount ? `${el.dataset.srv}（${el.dataset.price}）`
             : `${el.dataset.srv}（完成預約${rateLabel}：${el.dataset.deal || el.dataset.price}）`;
           box.innerHTML = `
-            <div class="body-text" style="font-weight:700; color:var(--forest); margin-bottom:8px;">
-              預約詢問：${esc(el.dataset.srv)}（${dealTxt}）
-            </div>
+            <div class="body-text" style="font-weight:700; color:var(--forest); margin-bottom:8px;">預約詢問：${esc(el.dataset.srv)}（${dealTxt}）</div>
             <form id="inquiry-form" class="stack" style="margin-top:0;" data-studio-id="${esc(el.dataset.id)}" data-service="${esc(savedServiceLabel)}" data-rate-label="${esc(rateLabel)}">
               <div class="grid-2">
-                <div>
-                  <label class="label">您的稱呼 *（上限 30 字）</label>
-                  <input class="input" name="customerName" required maxlength="30" placeholder="例如：林小姐" />
-                </div>
-                <div>
-                  <label class="label" for="inquiry-contact-input">台灣手機號碼 *</label>
-                  <input class="input" type="tel" id="inquiry-contact-input" name="contact" required maxlength="20" placeholder="請輸入 09 開頭手機號碼（例如：0912345678）" inputmode="tel" />
-                </div>
+                <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" placeholder="例如：林小姐" /></div>
+                <div><label class="label" for="inquiry-contact-input">台灣手機號碼 *</label><input class="input" type="tel" id="inquiry-contact-input" name="contact" required maxlength="20" placeholder="請輸入 09 開頭手機號碼（例如：0912345678）" inputmode="tel" /></div>
               </div>
-              <div>
-                <label class="label" for="inquiry-date-input">期望預約日期（選填，點擊選擇日期）</label>
-                <input class="input" type="date" id="inquiry-date-input" name="datePref" min="${getTodayDateStr()}" />
-              </div>
-              <div>
-                <label class="label" for="inquiry-note-input">備註（選填，上限 300 字）</label>
-                <textarea class="textarea" id="inquiry-note-input" name="note" rows="2" maxlength="300" placeholder="例如：希望時段（下午）、客製文字內容、特殊需求等..."></textarea>
-              </div>
+              <div><label class="label" for="inquiry-date-input">期望預約日期（選填，點擊選擇日期）</label><input class="input" type="date" id="inquiry-date-input" name="datePref" min="${getTodayDateStr()}" /></div>
+              <div><label class="label" for="inquiry-note-input">備註（選填，上限 300 字）</label><textarea class="textarea" id="inquiry-note-input" name="note" rows="2" maxlength="300" placeholder="例如：希望時段（下午）、客製文字內容、特殊需求等..."></textarea></div>
               <button type="submit" class="btn btn-forest btn-sm">送出預約詢問</button>
             </form>
           `;
@@ -4025,77 +3899,34 @@
           const box = document.getElementById('collab-inquiry-box');
           if (!box) return;
           box.classList.remove('hidden');
-          const cTitle = el.dataset.title || '';
-          const cPartners = el.dataset.partners || '';
-          const cPrice = el.dataset.price || '';
           box.innerHTML = `
-            <div class="body-text" style="font-weight:700; color:var(--forest); margin-bottom:8px;">
-              跨店聯名預約詢問：${esc(cTitle)}（${esc(cPrice)}）
-            </div>
-            <form id="collab-inquiry-form" class="stack" style="margin-top:0;" data-partners="${esc(cPartners)}" data-service="${esc(cTitle)}（聯名價 ${esc(cPrice)}）">
+            <div class="body-text" style="font-weight:700; color:var(--forest); margin-bottom:8px;">跨店聯名預約詢問：${esc(el.dataset.title || '')}（${esc(el.dataset.price || '')}）</div>
+            <form id="collab-inquiry-form" class="stack" style="margin-top:0;" data-partners="${esc(el.dataset.partners || '')}" data-service="${esc(el.dataset.title || '')}（聯名價 ${esc(el.dataset.price || '')}）">
               <div class="grid-2">
-                <div>
-                  <label class="label">您的稱呼 *（上限 30 字）</label>
-                  <input class="input" name="customerName" required maxlength="30" placeholder="例如：林小姐" />
-                </div>
-                <div>
-                  <label class="label">台灣手機號碼 *</label>
-                  <input class="input" type="tel" name="contact" required maxlength="20" placeholder="請輸入 09 開頭手機號碼（例如：0912345678）" inputmode="tel" />
-                </div>
+                <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" placeholder="例如：林小姐" /></div>
+                <div><label class="label">台灣手機號碼 *</label><input class="input" type="tel" name="contact" required maxlength="20" placeholder="請輸入 09 開頭手機號碼（例如：0912345678）" inputmode="tel" /></div>
               </div>
-              <div>
-                <label class="label">期望取貨／預約日期（選填）</label>
-                <input class="input" type="date" name="datePref" min="${getTodayDateStr()}" />
-              </div>
-              <div>
-                <label class="label">客製備註（選填，上限 300 字）</label>
-                <textarea class="textarea" name="note" rows="2" maxlength="300" placeholder="例如：刻字內容、喜愛色系／香氣、希望自取或宅配等..."></textarea>
-              </div>
+              <div><label class="label">期望取貨／預約日期（選填）</label><input class="input" type="date" name="datePref" min="${getTodayDateStr()}" /></div>
+              <div><label class="label">客製備註（選填，上限 300 字）</label><textarea class="textarea" name="note" rows="2" maxlength="300" placeholder="例如：刻字內容、喜愛色系／香氣、希望自取或宅配等..."></textarea></div>
               <button type="submit" class="btn btn-forest btn-sm">送出跨店聯名預約詢問</button>
             </form>
           `;
           box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        } else if (act === 'reset-filters') {
-          filters = { q: '', city: '全部', category: '全部', style: '全部', budget: '全部' };
-          renderFront();
-        } else if (act === 'reset-collab-filters') {
-          collabFilters = { q: '', city: '全部', tag: '全部' };
-          renderFront();
-        } else if (act === 'admin-tab') {
-          adminTab = el.dataset.tab;
-          editingStudioId = null;
-          editingCollabId = null;
-          renderAdmin();
-        } else if (act === 'step-fs') {
+        } else if (act === 'reset-filters') { filters = { q: '', city: '全部', category: '全部', style: '全部', budget: '全部' }; renderFront(); }
+        else if (act === 'reset-collab-filters') { collabFilters = { q: '', city: '全部', tag: '全部' }; renderFront(); }
+        else if (act === 'admin-tab') { adminTab = el.dataset.tab; editingStudioId = null; editingCollabId = null; renderAdmin(); }
+        else if (act === 'step-fs') {
           const k = el.dataset.key;
           const nextVal = Math.min(Number(el.dataset.max), Math.max(Number(el.dataset.min), ((state.fontSizes && state.fontSizes[k]) ? Number(state.fontSizes[k]) : DEFAULT_FONT_SIZES[k]) + Number(el.dataset.step)));
-          state.fontSizes[k] = nextVal;
-          saveState();
-          applyFontSettings();
-          const rangeEl = document.getElementById('fs-range-' + k);
-          if (rangeEl) rangeEl.value = String(nextVal);
-          const valEl = document.getElementById('fs-val-' + k);
-          if (valEl) valEl.textContent = nextVal + ' px';
+          state.fontSizes[k] = nextVal; saveState(); applyFontSettings();
+          const rangeEl = document.getElementById('fs-range-' + k); if (rangeEl) rangeEl.value = String(nextVal);
+          const valEl = document.getElementById('fs-val-' + k); if (valEl) valEl.textContent = nextVal + ' px';
         } else if (act === 'reset-font-sizes') {
-          state.fontSizes = { ...DEFAULT_FONT_SIZES };
-          saveState();
-          applyFontSettings();
-          renderAdmin();
-          showToast('已恢復 Logo 與各區塊預設大小');
+          state.fontSizes = { ...DEFAULT_FONT_SIZES }; saveState(); applyFontSettings(); renderAdmin(); showToast('已恢復 Logo 與各區塊預設大小');
         } else if (act === 'admin-approve-studio') {
-          const targetId = el.dataset.id;
           let approvedName = '';
-          state.studios = state.studios.map(s => {
-            if (s.id === targetId) {
-              approvedName = s.name;
-              return { ...s, status: 'approved' };
-            }
-            return s;
-          });
-          saveState();
-          renderAdmin();
-          renderFooter();
-          showToast(`已核准「${approvedName}」並上架至前台探索頁！`);
+          state.studios = state.studios.map(s => { if (s.id === el.dataset.id) { approvedName = s.name; return { ...s, status: 'approved' }; } return s; });
+          saveState(); renderAdmin(); renderFooter(); showToast(`已核准「${approvedName}」並上架至前台探索頁！`);
         } else if (act === 'admin-new-studio') {
           const newId = 'studio-' + Date.now();
           draftStudio = {
@@ -4107,8 +3938,7 @@
             bookingInfo: '採預約制', ig: '@your.studio', igUrl: '', line: '@yourstudio', lineUrl: '',
             services: [{ name: '基礎預約項目', price: '$1,200', duration: '90 分鐘' }]
           };
-          editingStudioId = newId;
-          renderAdmin();
+          editingStudioId = newId; renderAdmin();
         } else if (act === 'admin-edit-studio') {
           const found = state.studios.find(x => x.id === el.dataset.id);
           if (found) {
@@ -4119,12 +3949,10 @@
             if (draftStudio.igUrl === undefined) draftStudio.igUrl = '';
             if (draftStudio.lineUrl === undefined) draftStudio.lineUrl = '';
             if (!Array.isArray(draftStudio.services)) draftStudio.services = [];
-            editingStudioId = found.id;
-            renderAdmin();
+            editingStudioId = found.id; renderAdmin();
           }
-        } else if (act === 'admin-cancel-edit') {
-          editingStudioId = null; draftStudio = null; renderAdmin();
-        } else if (act === 'admin-toggle-cert') {
+        } else if (act === 'admin-cancel-edit') { editingStudioId = null; draftStudio = null; renderAdmin(); }
+        else if (act === 'admin-toggle-cert') {
           state.studios = state.studios.map(s => s.id === el.dataset.id ? { ...s, certified: !s.certified } : s);
           saveState(); renderAdmin(); showToast('已更新認證狀態');
         } else if (act === 'admin-del-studio') {
@@ -4134,9 +3962,7 @@
             state.savedIds = state.savedIds.filter(id => id !== delId);
             state.compareIds = (state.compareIds || []).filter(id => id !== delId);
             state.comments = (state.comments || []).filter(c => c.studioId !== delId);
-            state.collaborations = state.collaborations.map(c => ({
-              ...c, studioIds: (c.studioIds || []).filter(sid => sid !== delId)
-            }));
+            state.collaborations = state.collaborations.map(c => ({ ...c, studioIds: (c.studioIds || []).filter(sid => sid !== delId) }));
             saveState(); renderAdmin(); renderFooter(); showToast('已刪除工作室');
           }
         } else if (act === 'draft-add-service' && draftStudio) {
@@ -4165,8 +3991,7 @@
               { studioName: defaultP2 ? defaultP2.name : '合作工作室 B', item: '提供互補搭配商品或體驗一份' }
             ]
           };
-          editingCollabId = newId;
-          renderAdmin();
+          editingCollabId = newId; renderAdmin();
         } else if (act === 'admin-edit-collab') {
           const found = state.collaborations.find(x => x.id === el.dataset.id);
           if (found) {
@@ -4175,15 +4000,12 @@
             draftCollab.status = draftCollab.status === 'pending' ? 'pending' : 'approved';
             if (!Array.isArray(draftCollab.studioIds)) draftCollab.studioIds = [];
             if (!Array.isArray(draftCollab.includes)) draftCollab.includes = [];
-            editingCollabId = found.id;
-            renderAdmin();
+            editingCollabId = found.id; renderAdmin();
           }
-        } else if (act === 'admin-cancel-collab') {
-          editingCollabId = null; draftCollab = null; renderAdmin();
-        } else if (act === 'admin-del-collab') {
+        } else if (act === 'admin-cancel-collab') { editingCollabId = null; draftCollab = null; renderAdmin(); }
+        else if (act === 'admin-del-collab') {
           if (confirm('確定要刪除這個跨店合作企劃嗎？')) {
-            const delId = el.dataset.id;
-            state.collaborations = state.collaborations.filter(c => c.id !== delId);
+            state.collaborations = state.collaborations.filter(c => c.id !== el.dataset.id);
             saveState(); renderAdmin(); showToast('已刪除跨店合作企劃');
           }
         } else if (act === 'collab-add-inc' && draftCollab) {
@@ -4203,30 +4025,22 @@
           const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
-          a.href = url;
-          a.download = `室嶼SHIYU備份_${new Date().toISOString().slice(0, 10)}.json`;
-          a.click();
-          URL.revokeObjectURL(url);
-          showToast('已下載備份檔案');
+          a.href = url; a.download = `室嶼SHIYU備份_${new Date().toISOString().slice(0, 10)}.json`;
+          a.click(); URL.revokeObjectURL(url); showToast('已下載備份檔案');
         } else if (act === 'reset-all-data') {
           if (confirm('確定要清除所有自訂資料，恢復為系統預設嗎？')) {
             state = JSON.parse(JSON.stringify(DEFAULT_DATA));
             try { sessionStorage.removeItem(SESSION_VIEW_KEY); } catch (ex) {}
-            recordPageView();
-            renderAll();
-            showToast('已恢復預設資料');
+            recordPageView(); renderAll(); showToast('已恢復預設資料');
           }
         }
       });
 
       function updateAdminSocialPreview() {
         if (!draftStudio) return;
-        const lineLink = document.getElementById('preview-line-link');
-        const lineEmpty = document.getElementById('preview-line-empty');
-        const igLink = document.getElementById('preview-ig-link');
-        const igEmpty = document.getElementById('preview-ig-empty');
-        const lUrl = buildLineUrl(draftStudio);
-        const iUrl = buildIgUrl(draftStudio);
+        const lineLink = document.getElementById('preview-line-link'), lineEmpty = document.getElementById('preview-line-empty');
+        const igLink = document.getElementById('preview-ig-link'), igEmpty = document.getElementById('preview-ig-empty');
+        const lUrl = buildLineUrl(draftStudio), iUrl = buildIgUrl(draftStudio);
         if (lineLink && lineEmpty) {
           if (lUrl) { lineLink.href = lUrl; lineLink.classList.remove('hidden'); lineEmpty.classList.add('hidden'); }
           else { lineLink.href = '#'; lineLink.classList.add('hidden'); lineEmpty.classList.remove('hidden'); }
@@ -4240,81 +4054,48 @@
       document.addEventListener('input', (e) => {
         const t = e.target;
         if (t.dataset.fsKey) {
-          const k = t.dataset.fsKey;
-          const val = Number(t.value);
-          state.fontSizes[k] = val;
-          saveState();
-          applyFontSettings();
-          const valEl = document.getElementById('fs-val-' + k);
-          if (valEl) valEl.textContent = val + ' px';
+          const k = t.dataset.fsKey, val = Number(t.value);
+          state.fontSizes[k] = val; saveState(); applyFontSettings();
+          const valEl = document.getElementById('fs-val-' + k); if (valEl) valEl.textContent = val + ' px';
         }
-        if (t.dataset.filter) {
-          filters[t.dataset.filter] = t.value;
-          if (t.dataset.filter === 'q') renderExploreResults();
-        }
-        if (t.dataset.collabFilter) {
-          collabFilters[t.dataset.collabFilter] = t.value;
-          if (t.dataset.collabFilter === 'q') renderCollabResults();
-        }
+        if (t.dataset.filter) { filters[t.dataset.filter] = t.value; if (t.dataset.filter === 'q') renderExploreResults(); }
+        if (t.dataset.collabFilter) { collabFilters[t.dataset.collabFilter] = t.value; if (t.dataset.collabFilter === 'q') renderCollabResults(); }
         if (draftStudio && t.dataset.draft) {
           draftStudio[t.dataset.draft] = t.dataset.draft === 'minPrice' ? Number(t.value) || 0 : t.value;
           if (['ig', 'line', 'igUrl', 'lineUrl'].includes(t.dataset.draft)) updateAdminSocialPreview();
         }
-        if (draftStudio && t.dataset.srvIdx !== undefined) {
-          draftStudio.services[Number(t.dataset.srvIdx)][t.dataset.srvField] = t.value;
-        }
+        if (draftStudio && t.dataset.srvIdx !== undefined) draftStudio.services[Number(t.dataset.srvIdx)][t.dataset.srvField] = t.value;
         if (draftCollab && t.dataset.collabDraft) {
           const k = t.dataset.collabDraft;
           draftCollab[k] = (k === 'origPrice' || k === 'comboPrice') ? Number(t.value) || 0 : t.value;
         }
-        if (draftCollab && t.dataset.incIdx !== undefined) {
-          draftCollab.includes[Number(t.dataset.incIdx)][t.dataset.incField] = t.value;
-        }
+        if (draftCollab && t.dataset.incIdx !== undefined) draftCollab.includes[Number(t.dataset.incIdx)][t.dataset.incField] = t.value;
       });
 
       document.addEventListener('change', (e) => {
         const t = e.target;
         if (t.hasAttribute('data-font-scale-select')) {
-          state.fontScale = Number(t.value) || 1;
-          saveState();
-          applyFontSettings();
-          showToast('已調整整體字體大小');
-          return;
+          state.fontScale = Number(t.value) || 1; saveState(); applyFontSettings(); showToast('已調整整體字體大小'); return;
         }
         if (t.id === 'global-discount-select') {
-          const rate = Number(t.value);
-          const opt = getDiscountOption(rate);
-          const promoInp = document.getElementById('global-promo-input');
+          const rate = Number(t.value), opt = getDiscountOption(rate), promoInp = document.getElementById('global-promo-input');
           if (promoInp && rate < 0.999) {
             if (/[\d.]+\s*折/.test(promoInp.value)) promoInp.value = promoInp.value.replace(/[\d.]+\s*折/, opt.label);
             else if (!promoInp.value.trim()) promoInp.value = `透過「${state.site.brandName}」完成預約並消費，結帳即享 ${opt.label} 專屬優惠`;
           }
           return;
         }
-        if (t.dataset.filter && t.dataset.filter !== 'q') {
-          filters[t.dataset.filter] = t.value;
-          renderExploreResults();
-        }
-        if (t.dataset.collabFilter && t.dataset.collabFilter !== 'q') {
-          collabFilters[t.dataset.collabFilter] = t.value;
-          renderCollabResults();
-        }
-        if (draftStudio && t.dataset.draft) {
-          draftStudio[t.dataset.draft] = t.dataset.draft === 'minPrice' ? Number(t.value) || 0 : t.value;
-        }
-        if (draftStudio && t.dataset.draftCheck) {
-          draftStudio[t.dataset.draftCheck] = t.checked;
-        }
+        if (t.dataset.filter && t.dataset.filter !== 'q') { filters[t.dataset.filter] = t.value; renderExploreResults(); }
+        if (t.dataset.collabFilter && t.dataset.collabFilter !== 'q') { collabFilters[t.dataset.collabFilter] = t.value; renderCollabResults(); }
+        if (draftStudio && t.dataset.draft) draftStudio[t.dataset.draft] = t.dataset.draft === 'minPrice' ? Number(t.value) || 0 : t.value;
+        if (draftStudio && t.dataset.draftCheck) draftStudio[t.dataset.draftCheck] = t.checked;
         if (draftCollab && t.dataset.collabDraft) {
           const k = t.dataset.collabDraft;
           draftCollab[k] = (k === 'origPrice' || k === 'comboPrice') ? Number(t.value) || 0 : t.value;
         }
-        if (draftCollab && t.dataset.collabDraftCheck) {
-          draftCollab[t.dataset.collabDraftCheck] = t.checked;
-        }
+        if (draftCollab && t.dataset.collabDraftCheck) draftCollab[t.dataset.collabDraftCheck] = t.checked;
         if (draftCollab && t.dataset.collabStudioId) {
-          const sid = t.dataset.collabStudioId;
-          const ids = Array.isArray(draftCollab.studioIds) ? draftCollab.studioIds : [];
+          const sid = t.dataset.collabStudioId, ids = Array.isArray(draftCollab.studioIds) ? draftCollab.studioIds : [];
           if (t.checked && !ids.includes(sid)) { ids.push(sid); draftCollab.studioIds = ids; }
           else if (!t.checked) draftCollab.studioIds = ids.filter(x => x !== sid);
           else draftCollab.studioIds = ids;
@@ -4325,27 +4106,15 @@
         }
         if (t.id === 'import-json-input' && t.files && t.files[0]) {
           const file = t.files[0];
-          if (file.size > MAX_IMPORT_BYTES) {
-            alert('備份檔案過大，大小上限為 2MB');
-            t.value = '';
-            return;
-          }
+          if (file.size > MAX_IMPORT_BYTES) { alert('備份檔案過大，大小上限為 2MB'); t.value = ''; return; }
           const reader = new FileReader();
           reader.onload = (ev) => {
             try {
               const parsed = JSON.parse(ev.target.result, safeJsonReviver);
               const sanitized = sanitizeImportedData(parsed);
-              if (sanitized) {
-                state = sanitized;
-                saveState();
-                renderAll();
-                showToast('匯入還原成功（已通過安全清洗）！');
-              } else {
-                alert('備份檔格式不正確');
-              }
-            } catch (err) {
-              alert('讀取檔案失敗');
-            }
+              if (sanitized) { state = sanitized; saveState(); renderAll(); showToast('匯入還原成功（已通過安全清洗）！'); }
+              else alert('備份檔格式不正確');
+            } catch (err) { alert('讀取檔案失敗'); }
             t.value = '';
           };
           reader.readAsText(file);
@@ -4358,15 +4127,11 @@
 
         if (form.id === 'admin-login-form') {
           if (applyAdminLockCountdownUI()) return;
-
-          const fd = new FormData(form);
-          const mode = form.dataset.authMode;
-          const errEl = document.getElementById('admin-pw-error');
-          const submitBtn = document.getElementById('admin-login-submit');
+          const fd = new FormData(form), mode = form.dataset.authMode;
+          const errEl = document.getElementById('admin-pw-error'), submitBtn = document.getElementById('admin-login-submit');
 
           if (mode === 'supabase') {
-            const email = cleanText(fd.get('email'), 120);
-            const password = String(fd.get('password') || '');
+            const email = cleanText(fd.get('email'), 120), password = String(fd.get('password') || '');
             const client = getSupabaseClient();
             if (!client || !email || !password) return;
             if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '驗證中...'; }
@@ -4374,101 +4139,56 @@
             let authOk = false;
             try {
               const { data, error } = await client.auth.signInWithPassword({ email, password });
-              if (!error && data && data.session) {
-                authOk = await verifyAdminAuthSession();
-              }
+              if (!error && data && data.session) authOk = await verifyAdminAuthSession();
             } catch (err) { authOk = false; }
 
             if (authOk) {
-              resetLoginFailures();
-              clearAdminLockTimer();
-              closeModal(false);
-              viewMode = 'admin';
-              editingStudioId = null;
-              editingCollabId = null;
-              syncHash('#admin');
-              renderAll();
-              showToast('驗證成功，歡迎進入管理後台');
+              resetLoginFailures(); clearAdminLockTimer(); closeModal(false);
+              viewMode = 'admin'; editingStudioId = null; editingCollabId = null;
+              syncHash('#admin'); renderAll(); showToast('驗證成功，歡迎進入管理後台');
             } else {
               const failRes = registerLoginFailure();
               if (failRes.locked) {
                 applyAdminLockCountdownUI();
-                adminLockTimer = setInterval(() => {
-                  if (!applyAdminLockCountdownUI()) clearAdminLockTimer();
-                }, 1000);
+                adminLockTimer = setInterval(() => { if (!applyAdminLockCountdownUI()) clearAdminLockTimer(); }, 1000);
               } else {
-                if (submitBtn) {
-                  submitBtn.disabled = false;
-                  submitBtn.textContent = submitBtn.dataset.defaultLabel || '登入管理後台';
-                }
-                if (errEl) {
-                  errEl.textContent = `帳號或密碼錯誤（剩餘 ${5 - failRes.fails} 次嘗試機會）`;
-                  errEl.classList.remove('hidden');
-                }
+                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = submitBtn.dataset.defaultLabel || '登入管理後台'; }
+                if (errEl) { errEl.textContent = `帳號或密碼錯誤（剩餘 ${5 - failRes.fails} 次嘗試機會）`; errEl.classList.remove('hidden'); }
               }
             }
           } else if (mode === 'local-setup' && isLocalTestEnv()) {
-            const pw = String(fd.get('password') || '');
-            const cpw = String(fd.get('confirmPassword') || '');
-            if (pw.length < 6) {
-              if (errEl) { errEl.textContent = '密碼長度至少需 6 字元'; errEl.classList.remove('hidden'); }
-              return;
-            }
-            if (pw !== cpw) {
-              if (errEl) { errEl.textContent = '兩次輸入的密碼不一致'; errEl.classList.remove('hidden'); }
-              return;
-            }
-            const h = await hashLocalPasscode(pw);
-            setLocalAdminHash(h);
-            setLocalSessionAuth(true);
-            resetLoginFailures();
-            clearAdminLockTimer();
-            closeModal(false);
-            viewMode = 'admin';
-            editingStudioId = null;
-            editingCollabId = null;
-            syncHash('#admin');
-            renderAll();
-            showToast('本機管理密碼設定完成，已進入後台');
+            const pw = String(fd.get('password') || ''), cpw = String(fd.get('confirmPassword') || '');
+            if (pw.length < 6) { if (errEl) { errEl.textContent = '密碼長度至少需 6 字元'; errEl.classList.remove('hidden'); } return; }
+            if (pw !== cpw) { if (errEl) { errEl.textContent = '兩次輸入的密碼不一致'; errEl.classList.remove('hidden'); } return; }
+            setLocalAdminHash(await hashLocalPasscode(pw));
+            setLocalSessionAuth(true); resetLoginFailures(); clearAdminLockTimer(); closeModal(false);
+            viewMode = 'admin'; editingStudioId = null; editingCollabId = null;
+            syncHash('#admin'); renderAll(); showToast('本機管理密碼設定完成，已進入後台');
           } else if (mode === 'local-login' && isLocalTestEnv()) {
-            const pw = String(fd.get('password') || '');
-            const inputHash = await hashLocalPasscode(pw);
-            const savedHash = getLocalAdminHash();
-            if (savedHash && inputHash === savedHash) {
-              setLocalSessionAuth(true);
-              resetLoginFailures();
-              clearAdminLockTimer();
-              closeModal(false);
-              viewMode = 'admin';
-              editingStudioId = null;
-              editingCollabId = null;
-              syncHash('#admin');
-              renderAll();
-              showToast('驗證成功，歡迎進入管理後台');
+            const inputHash = await hashLocalPasscode(String(fd.get('password') || ''));
+            if (getLocalAdminHash() && inputHash === getLocalAdminHash()) {
+              setLocalSessionAuth(true); resetLoginFailures(); clearAdminLockTimer(); closeModal(false);
+              viewMode = 'admin'; editingStudioId = null; editingCollabId = null;
+              syncHash('#admin'); renderAll(); showToast('驗證成功，歡迎進入管理後台');
             } else {
               const failRes = registerLoginFailure();
               if (failRes.locked) {
                 applyAdminLockCountdownUI();
-                adminLockTimer = setInterval(() => {
-                  if (!applyAdminLockCountdownUI()) clearAdminLockTimer();
-                }, 1000);
+                adminLockTimer = setInterval(() => { if (!applyAdminLockCountdownUI()) clearAdminLockTimer(); }, 1000);
               } else if (errEl) {
-                errEl.textContent = `密碼錯誤（剩餘 ${5 - failRes.fails} 次嘗試機會）`;
-                errEl.classList.remove('hidden');
+                errEl.textContent = `密碼錯誤（剩餘 ${5 - failRes.fails} 次嘗試機會）`; errEl.classList.remove('hidden');
               }
             }
           }
         } else if (form.id === 'change-pw-form') {
           if (!isLocalTestEnv() || isSupabaseConfigured()) return;
-          const fd = new FormData(form);
-          const curPw = String(fd.get('currentPassword') || '');
-          const newPw = String(fd.get('newPassword') || '').trim();
+          const fd = new FormData(form), newPw = String(fd.get('newPassword') || '').trim();
           if (newPw.length < 6) { showToast('新密碼長度至少需 6 字元'); return; }
-          const curHash = await hashLocalPasscode(curPw);
-          if (curHash !== getLocalAdminHash()) { showToast('目前密碼驗證錯誤'); return; }
+          if (await hashLocalPasscode(String(fd.get('currentPassword') || '')) !== getLocalAdminHash()) {
+            showToast('目前密碼驗證錯誤'); return;
+          }
           setLocalAdminHash(await hashLocalPasscode(newPw));
-          form.reset();
-          showToast('已更新本機管理密碼！');
+          form.reset(); showToast('已更新本機管理密碼！');
         } else if (form.id === 'studio-edit-form' && draftStudio) {
           draftStudio.name = cleanText(draftStudio.name, 40) || '未命名工作室';
           draftStudio.location = cleanText(draftStudio.location, 40);
@@ -4483,15 +4203,9 @@
           draftStudio.coverImage = safeUrl(draftStudio.coverImage, '');
           draftStudio.minPrice = Math.min(1000000, Math.max(0, Number(draftStudio.minPrice) || 0));
           draftStudio.status = draftStudio.status === 'pending' ? 'pending' : 'approved';
-
           const idx = state.studios.findIndex(x => x.id === draftStudio.id);
-          if (idx >= 0) state.studios[idx] = draftStudio;
-          else state.studios.unshift(draftStudio);
-          saveState();
-          editingStudioId = null; draftStudio = null;
-          renderAdmin();
-          renderFooter();
-          showToast('已儲存工作室資料！');
+          if (idx >= 0) state.studios[idx] = draftStudio; else state.studios.unshift(draftStudio);
+          saveState(); editingStudioId = null; draftStudio = null; renderAdmin(); renderFooter(); showToast('已儲存工作室資料！');
         } else if (form.id === 'collab-edit-form' && draftCollab) {
           draftCollab.title = cleanText(draftCollab.title, 80) || '跨店聯名組合';
           draftCollab.tag = cleanText(draftCollab.tag, 30);
@@ -4501,35 +4215,24 @@
           draftCollab.bookingInfo = cleanText(draftCollab.bookingInfo, 150);
           draftCollab.coverImage = safeUrl(draftCollab.coverImage, '');
           draftCollab.status = draftCollab.status === 'pending' ? 'pending' : 'approved';
-
           const idx = state.collaborations.findIndex(x => x.id === draftCollab.id);
-          if (idx >= 0) state.collaborations[idx] = draftCollab;
-          else state.collaborations.unshift(draftCollab);
-          saveState();
-          editingCollabId = null; draftCollab = null;
-          renderAdmin();
-          showToast('已儲存跨店合作套餐！');
+          if (idx >= 0) state.collaborations[idx] = draftCollab; else state.collaborations.unshift(draftCollab);
+          saveState(); editingCollabId = null; draftCollab = null; renderAdmin(); showToast('已儲存跨店合作套餐！');
         } else if (form.id === 'site-edit-form') {
           const fd = new FormData(form);
           const simpleKeys = [
-            'brandName',
-            'navHome', 'navExplore', 'navCollab', 'navSaved', 'navProfile',
+            'brandName', 'navHome', 'navExplore', 'navCollab', 'navSaved', 'navProfile',
             'exploreTitle', 'exploreSub', 'collabTitle', 'collabSub',
             'savedTitle', 'savedSub', 'profileBadge', 'profileTitle', 'profileSub', 'inquiriesTitle',
-            'promoBannerText', 'heroLine1', 'heroLine2', 'heroBadge',
-            'heroImg1', 'heroImg2', 'heroImg3',
-            'nameOriginBadge', 'nameOriginTitle', 'nameOriginDesc',
-            'whyTitle', 'whyDesc1', 'whyDesc2',
+            'promoBannerText', 'heroLine1', 'heroLine2', 'heroBadge', 'heroImg1', 'heroImg2', 'heroImg3',
+            'nameOriginBadge', 'nameOriginTitle', 'nameOriginDesc', 'whyTitle', 'whyDesc1', 'whyDesc2',
             'helpSectionTitle', 'helpSectionSub', 'helpCustomerTitle', 'helpCustomerBefore',
             'helpStudioTitle', 'helpStudioBefore', 'quote', 'quoteAuthor'
           ];
           simpleKeys.forEach((k) => {
             if (!fd.has(k)) return;
-            if (k === 'heroImg1' || k === 'heroImg2' || k === 'heroImg3') {
-              state.site[k] = safeUrl(fd.get(k), DEFAULT_DATA.site[k]);
-            } else {
-              state.site[k] = cleanText(fd.get(k), 300);
-            }
+            if (k === 'heroImg1' || k === 'heroImg2' || k === 'heroImg3') state.site[k] = safeUrl(fd.get(k), DEFAULT_DATA.site[k]);
+            else state.site[k] = cleanText(fd.get(k), 300);
           });
           if (fd.has('defaultDiscountRate')) state.site.defaultDiscountRate = Number(fd.get('defaultDiscountRate'));
           state.site.helpCustomerItems = (state.site.helpCustomerItems || []).map((it, idx) => ({
@@ -4540,144 +4243,70 @@
             title: fd.has('s_title_' + idx) ? cleanText(fd.get('s_title_' + idx), 120) : it.title,
             desc: fd.has('s_desc_' + idx) ? cleanText(fd.get('s_desc_' + idx), 300) : it.desc
           }));
-          if (!state.stats || typeof state.stats !== 'object') {
-            state.stats = { totalViews: 0, todayViews: 0, todayDate: getTodayDateStr(), showPublic: true };
-          }
+          if (!state.stats || typeof state.stats !== 'object') state.stats = { totalViews: 0, todayViews: 0, todayDate: getTodayDateStr(), showPublic: true };
           if (fd.has('statTotalViews')) state.stats.totalViews = Math.max(0, parseInt(fd.get('statTotalViews'), 10) || 0);
           if (fd.has('statTodayViews')) state.stats.todayViews = Math.max(0, parseInt(fd.get('statTodayViews'), 10) || 0);
           state.stats.todayDate = getTodayDateStr();
-
-          saveState();
-          renderHeader();
-          renderFooter();
+          saveState(); renderHeader(); renderFooter();
           const adminStatsEl = document.getElementById('admin-stats-summary');
-          if (adminStatsEl) {
-            adminStatsEl.textContent = `👁️ 今日瀏覽：${Number(state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats.totalViews || 0).toLocaleString()} 人`;
-          }
+          if (adminStatsEl) adminStatsEl.textContent = `👁️ 今日瀏覽：${Number(state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats.totalViews || 0).toLocaleString()} 人`;
           showToast('已儲存全站標題、文案與統計設定！');
         } else if (form.id === 'apply-form') {
           const rlCheck = checkRateLimit('apply', 20000, false);
-          if (!rlCheck.allowed) {
-            showToast(`申請送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`);
-            return;
-          }
+          if (!rlCheck.allowed) { showToast(`申請送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
           const fd = new FormData(form);
-          const name = cleanText(fd.get('name'), 40);
-          const district = cleanText(fd.get('district'), 20);
-          const ig = cleanText(fd.get('ig'), 80);
-          const line = cleanText(fd.get('line'), 80);
-          const tagline = cleanText(fd.get('tagline'), 150);
-          const rawPrice = Number(fd.get('minPrice'));
-
-          if (!name || !ig) {
-            showToast('請完整填寫工作室名稱與 Instagram');
-            return;
-          }
-          if (!Number.isFinite(rawPrice) || rawPrice < 0 || rawPrice > 1000000) {
-            showToast('最低起價須介於 0 至 1,000,000 之間');
-            return;
-          }
-
+          const name = cleanText(fd.get('name'), 40), district = cleanText(fd.get('district'), 20);
+          const ig = cleanText(fd.get('ig'), 80), line = cleanText(fd.get('line'), 80);
+          const tagline = cleanText(fd.get('tagline'), 150), rawPrice = Number(fd.get('minPrice'));
+          if (!name || !ig) { showToast('請完整填寫工作室名稱與 Instagram'); return; }
+          if (!Number.isFinite(rawPrice) || rawPrice < 0 || rawPrice > 1000000) { showToast('最低起價須介於 0 至 1,000,000 之間'); return; }
           checkRateLimit('apply', 20000, true);
-
-          const city = normalizeCity(fd.get('city'), district);
-          const priceVal = Math.round(rawPrice);
+          const city = normalizeCity(fd.get('city'), district), priceVal = Math.round(rawPrice);
           const newStudio = {
-            id: 'studio-' + Date.now(),
-            name: name,
+            id: 'studio-' + Date.now(), name: name,
             category: CATEGORIES.includes(fd.get('category')) ? fd.get('category') : CATEGORIES[0],
-            city: city,
-            location: city + district,
-            address: '新進駐審核中（全預約制）',
-            style: '法式簡約',
-            minPrice: priceVal,
-            baseSavedCount: 0,
-            certified: false,
-            status: 'pending',
-            discountRate: 'default',
-            tagline: tagline || '新申請加入之獨立創作者。',
-            story: tagline || '歡迎預約體驗。',
+            city: city, location: city + district, address: '新進駐審核中（全預約制）', style: '法式簡約',
+            minPrice: priceVal, baseSavedCount: 0, certified: false, status: 'pending', discountRate: 'default',
+            tagline: tagline || '新申請加入之獨立創作者。', story: tagline || '歡迎預約體驗。',
             coverImage: 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
-            bookingInfo: '採預約制',
-            ig: ig,
-            igUrl: '',
-            line: line,
-            lineUrl: '',
+            bookingInfo: '採預約制', ig: ig, igUrl: '', line: line, lineUrl: '',
             services: [{ name: '基礎體驗項目', price: '$' + priceVal.toLocaleString(), duration: '90 分鐘' }]
           };
-          state.studios.unshift(newStudio);
-          saveState();
-          applySubmittedStudioName = newStudio.name;
-          renderAll();
+          state.studios.unshift(newStudio); saveState();
+          applySubmittedStudioName = newStudio.name; renderAll();
           showToast(`已送出「${newStudio.name}」進駐申請，待管理員核准後上架！`);
         } else if (form.id === 'studio-comment-form') {
           const rlCheck = checkRateLimit('comment', 10000, false);
-          if (!rlCheck.allowed) {
-            showToast(`留言過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`);
-            return;
-          }
-          const fd = new FormData(form);
-          const studioId = form.dataset.studioId;
-          const author = cleanText(fd.get('author'), 30);
-          const text = cleanText(fd.get('text'), 300);
-          if (!author || !text) {
-            showToast('請輸入稱呼與留言內容');
-            return;
-          }
+          if (!rlCheck.allowed) { showToast(`留言過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
+          const fd = new FormData(form), studioId = form.dataset.studioId;
+          const author = cleanText(fd.get('author'), 30), text = cleanText(fd.get('text'), 300);
+          if (!author || !text) { showToast('請輸入稱呼與留言內容'); return; }
           const st = getApprovedStudios().find(x => x.id === studioId);
           if (!st) return;
-
           checkRateLimit('comment', 10000, true);
           if (!Array.isArray(state.comments)) state.comments = [];
-          state.comments.unshift({
-            id: 'cmt-' + Date.now(),
-            studioId: studioId,
-            studioName: st.name,
-            author: author,
-            text: text,
-            createdAt: new Date().toLocaleDateString('zh-TW')
-          });
+          state.comments.unshift({ id: 'cmt-' + Date.now(), studioId: studioId, studioName: st.name, author: author, text: text, createdAt: new Date().toLocaleDateString('zh-TW') });
           saveState();
           const cmtSec = document.getElementById('studio-comments-section');
-          if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(studioId);
-          else openStudioModal(studioId, false, true);
-          if (frontTab === 'explore') renderExploreResults();
-          else if (frontTab === 'saved') renderFront();
+          if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(studioId); else openStudioModal(studioId, false, true);
+          if (frontTab === 'explore') renderExploreResults(); else if (frontTab === 'saved') renderFront();
           showToast('已發布留言！');
         } else if (form.id === 'inquiry-form') {
           const rlCheck = checkRateLimit('inquiry', 15000, false);
-          if (!rlCheck.allowed) {
-            showToast(`詢問送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`);
-            return;
-          }
+          if (!rlCheck.allowed) { showToast(`詢問送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
           const fd = new FormData(form);
-          const customerName = cleanText(fd.get('customerName'), 30);
-          const rawContact = cleanText(fd.get('contact'), 20);
-          const note = cleanText(fd.get('note'), 300);
-          const datePref = cleanText(fd.get('datePref') || '未指定日期', 20);
-
+          const customerName = cleanText(fd.get('customerName'), 30), rawContact = cleanText(fd.get('contact'), 20);
+          const note = cleanText(fd.get('note'), 300), datePref = cleanText(fd.get('datePref') || '未指定日期', 20);
           if (!customerName) { showToast('請輸入您的稱呼'); return; }
-          if (!isValidTwPhone(rawContact)) {
-            showToast('請輸入正確的台灣手機號碼（09 開頭共 10 碼）');
-            return;
-          }
-
+          if (!isValidTwPhone(rawContact)) { showToast('請輸入正確的台灣手機號碼（09 開頭共 10 碼）'); return; }
           const st = getApprovedStudios().find(x => x.id === form.dataset.studioId);
           if (!st) return;
-
           checkRateLimit('inquiry', 15000, true);
-          const normalizedPhone = rawContact.replace(/[\s-]+/g, '');
           const rateLabel = form.dataset.rateLabel || '';
           state.inquiries.unshift({
-            id: 'inq-' + Date.now(),
-            studioName: st.name,
-            service: cleanText(form.dataset.service, 120),
-            customerName: customerName,
-            contact: normalizedPhone,
-            datePref: datePref || '未指定日期',
-            note: note,
-            createdAt: new Date().toLocaleDateString('zh-TW'),
-            status: '待回覆'
+            id: 'inq-' + Date.now(), studioName: st.name, service: cleanText(form.dataset.service, 120),
+            customerName: customerName, contact: rawContact.replace(/[\s-]+/g, ''),
+            datePref: datePref || '未指定日期', note: note, createdAt: new Date().toLocaleDateString('zh-TW'), status: '待回覆'
           });
           saveState();
           const confirmMsg = rateLabel
@@ -4687,34 +4316,18 @@
           showToast('預約詢問已送出');
         } else if (form.id === 'collab-inquiry-form') {
           const rlCheck = checkRateLimit('inquiry', 15000, false);
-          if (!rlCheck.allowed) {
-            showToast(`詢問送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`);
-            return;
-          }
+          if (!rlCheck.allowed) { showToast(`詢問送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
           const fd = new FormData(form);
-          const customerName = cleanText(fd.get('customerName'), 30);
-          const rawContact = cleanText(fd.get('contact'), 20);
-          const note = cleanText(fd.get('note'), 300);
-          const datePref = cleanText(fd.get('datePref') || '未指定日期', 20);
-
+          const customerName = cleanText(fd.get('customerName'), 30), rawContact = cleanText(fd.get('contact'), 20);
+          const note = cleanText(fd.get('note'), 300), datePref = cleanText(fd.get('datePref') || '未指定日期', 20);
           if (!customerName) { showToast('請輸入您的稱呼'); return; }
-          if (!isValidTwPhone(rawContact)) {
-            showToast('請輸入正確的台灣手機號碼（09 開頭共 10 碼）');
-            return;
-          }
-
+          if (!isValidTwPhone(rawContact)) { showToast('請輸入正確的台灣手機號碼（09 開頭共 10 碼）'); return; }
           checkRateLimit('inquiry', 15000, true);
-          const normalizedPhone = rawContact.replace(/[\s-]+/g, '');
           state.inquiries.unshift({
-            id: 'inq-' + Date.now(),
-            studioName: '[跨店聯名] ' + cleanText(form.dataset.partners || '', 80),
-            service: cleanText(form.dataset.service || '跨店聯名套餐', 120),
-            customerName: customerName,
-            contact: normalizedPhone,
-            datePref: datePref || '未指定日期',
-            note: note,
-            createdAt: new Date().toLocaleDateString('zh-TW'),
-            status: '待回覆'
+            id: 'inq-' + Date.now(), studioName: '[跨店聯名] ' + cleanText(form.dataset.partners || '', 80),
+            service: cleanText(form.dataset.service || '跨店聯名套餐', 120), customerName: customerName,
+            contact: rawContact.replace(/[\s-]+/g, ''), datePref: datePref || '未指定日期',
+            note: note, createdAt: new Date().toLocaleDateString('zh-TW'), status: '待回覆'
           });
           saveState();
           document.getElementById('collab-inquiry-box').innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫（可於「${esc(state.site.navProfile)} / 紀錄」查看）。</div>`;
@@ -4728,14 +4341,9 @@
         lastHandledHash = window.location.hash;
         applyHashRoute();
         renderAll();
-        if (pendingAdminPrompt) {
-          pendingAdminPrompt = false;
-          openAdminLoginModal();
-        } else if (currentCollabId) {
-          openCollabModal(currentCollabId, false);
-        } else if (currentStudioId) {
-          openStudioModal(currentStudioId, false);
-        }
+        if (pendingAdminPrompt) { pendingAdminPrompt = false; openAdminLoginModal(); }
+        else if (currentCollabId) openCollabModal(currentCollabId, false);
+        else if (currentStudioId) openStudioModal(currentStudioId, false);
         syncFromSupabase();
       })();
     })();
