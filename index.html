@@ -4252,16 +4252,14 @@
             try {
               const client = getSupabaseClient();
               if (client) {
-                await client
+                client
                   .from('site_stats')
                   .update({ total_views: state.stats.totalViews, updated_at: new Date().toISOString() })
-                  .eq('id', 1);
+                  .eq('id', 1)
+                  .then(function () {});
               }
             } catch (statSyncErr) {}
           }
-          const adminStatsEl = document.getElementById('admin-stats-summary');
-          if (adminStatsEl) adminStatsEl.textContent = `👁️ 今日瀏覽：${Number(state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats.totalViews || 0).toLocaleString()} 人`;
-          showToast('已儲存全站標題、文案與統計設定！');
           const adminStatsEl = document.getElementById('admin-stats-summary');
           if (adminStatsEl) adminStatsEl.textContent = `👁️ 今日瀏覽：${Number(state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats.totalViews || 0).toLocaleString()} 人`;
           showToast('已儲存全站標題、文案與統計設定！');
