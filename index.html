@@ -1,3 +1,8 @@
+因為完整程式碼較長，單次輸出超過字數上限才會被截斷。我先為您提供**第一段（上半部）**，請您複製貼上到檔案中後，回覆「**第二段**」，我會立刻接著提供下半部讓您直接接在後面（兩段中間不需加任何符號）。
+
+以下是**第一段**（從 `<!DOCTYPE html>` 到 `renderCollabResults` 結束）：
+
+```html
 <!DOCTYPE html>
 <html lang="zh-Hant-TW">
 <head>
@@ -2551,7 +2556,7 @@
           </div>
         `;
       }
-function renderFront() {
+      function renderFront() {
         const main = document.getElementById('main-content');
         if (!main) return;
         const st = state.site;
@@ -2570,10 +2575,6 @@ function renderFront() {
               <div class="hero-overlay">
                 <h1>${esc(st.heroLine1)}<br>${esc(st.heroLine2)}</h1>
                 <div class="hero-badge">${esc(st.heroBadge)}</div>
-                <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:16px;">
-                  <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="explore">探索全台工作室 →</button>
-                  <button type="button" class="btn btn-ivory" data-action="go-tab" data-tab="collab">🤝 逛跨店合作企劃</button>
-                </div>
               </div>
             </section>
 
@@ -2673,7 +2674,11 @@ function renderFront() {
             <section class="card" style="text-align:center; background:var(--sage); border-color:rgba(34,73,55,0.2);">
               <h2 class="section-heading" style="color:var(--forest);">你是用心耕耘的獨立工作室嗎？</h2>
               <p class="body-text" style="color:var(--forest); margin-top:6px;">歡迎免費申請進駐成為創始夥伴，讓懂你手藝的客人輕鬆找到你。</p>
-              <button type="button" class="btn btn-forest" style="margin-top:14px;" data-action="go-tab" data-tab="profile">立即申請進駐 →</button>
+              <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:14px;">
+                <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="explore">探索全台工作室 →</button>
+                <button type="button" class="btn btn-ivory" data-action="go-tab" data-tab="collab">🤝 逛跨店合作企劃</button>
+                <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="profile">立即申請進駐 →</button>
+              </div>
             </section>
           `;
         } else if (frontTab === 'explore') {
