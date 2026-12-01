@@ -861,7 +861,7 @@
   <!-- 頂部導覽列（僅顯示上傳之 Logo 圖片，不重複顯示文字標題） -->
   <header class="topbar">
     <div class="topbar-inner">
-      <button class="brand" id="brand-trigger" data-action="go-tab" data-tab="home" aria-label="室嶼 SHIYU 首頁">
+      <button class="brand" data-action="go-tab" data-tab="home" aria-label="室嶼 SHIYU 首頁">
         <img src="logo.png" alt="室嶼 SHIYU" class="brand-logo-img" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
         <svg class="brand-logo-svg hidden" viewBox="0 0 220 176" aria-label="室嶼 SHIYU" role="img">
           <path d="M98 46 C110 24, 120 14, 130 16 C142 18, 164 46, 194 68 C166 68, 138 64, 114 55 Z" fill="#B6864E"/>
@@ -2668,7 +2668,7 @@
 
             <section class="card" style="text-align:center; background:var(--sage); border-color:rgba(34,73,55,0.2);">
               <h2 class="section-heading" style="color:var(--forest);">你是用心耕耘的獨立工作室嗎？</h2>
-              <p class="body-text" style="color:var(--forest); margin-top:6px;">歡迎免費申請進駐成為創始夥伴，讓懂你手藝的客人輕鬆找到你。</p>
+              <p class="body-text" style="color:var(--forest); margin-top:6px;">歡迎申請進駐成為夥伴，讓懂你手藝的客人輕鬆找到你。</p>
               <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:14px;">
                 <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="explore">探索全台工作室 →</button>
                 <button type="button" class="btn btn-ivory" data-action="go-tab" data-tab="collab">🤝 逛跨店合作企劃</button>
@@ -3256,6 +3256,7 @@
         if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = submitBtn.dataset.defaultLabel || '登入管理後台'; }
         return false;
       }
+
       function openAdminLoginModal() {
         clearAdminLockTimer();
         currentStudioId = null;
