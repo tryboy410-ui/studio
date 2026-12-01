@@ -1764,6 +1764,27 @@
         const client = getSupabaseClient();
         if (!client) return null;
         try {
+          const safeDelta = delta >= 0 ? 1 : -1;
+          const { data, error } = await client.rpc('adjust_studio_save_count', {
+            p_studio_id: studioId,
+            p_delta: safeDelta
+          });
+          if (error) {
+            console.warn('雲端收藏數同步失敗：', error);
+            return null;
+          }
+          if (typeof data === 'number' && !isNaN(data)) {
+            return Math.max(0, data);
+          }
+          return null;
+        } catch (err) {
+          console.warn('同步收藏數例外：', err);
+          return null;
+        }
+      }
+        const client = getSupabaseClient();
+        if (!client) return null;
+        try {
           const { data: row, error: readErr } = await client
             .from('studios')
             .select('base_saved_count')
