@@ -2557,7 +2557,6 @@
         const st = state.site;
 
         if (frontTab === 'home') {
-          const featuredStudios = getApprovedStudios().slice(0, 3);
           main.innerHTML = `
             <section class="hero">
               <div class="hero-grid">
@@ -2653,26 +2652,27 @@
               </div>
             </section>
 
-            ${featuredStudios.length > 0 ? `
-              <section class="stack" style="gap:12px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                  <div>
-                    <h2 class="section-heading">精選認證工作室</h2>
-                    <p class="sub-text" style="color:var(--muted);">點擊卡片即可查看服務明細、預約優惠與顧客評價</p>
-                  </div>
-                  <button type="button" class="btn btn-sage btn-sm" data-action="go-tab" data-tab="explore">查看全部 (${getApprovedStudios().length}) →</button>
+            <section class="grid-2">
+              <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+                <div>
+                  <span class="pill pill-peach">給正在尋找好手藝的你</span>
+                  <h2 class="section-heading" style="margin-top:10px;">準備好尋找契合的工作室了嗎？</h2>
+                  <p class="body-text" style="color:var(--muted); margin-top:6px;">依地區、預算與風格篩選全台獨立工作室，或逛逛雙店聯名限定企劃。</p>
                 </div>
-                <div class="studio-grid">${featuredStudios.map(renderStudioCardHTML).join('')}</div>
-              </section>
-            ` : ''}
-
-            <section class="card" style="text-align:center; background:var(--sage); border-color:rgba(34,73,55,0.2);">
-              <h2 class="section-heading" style="color:var(--forest);">你是用心耕耘的獨立工作室嗎？</h2>
-              <p class="body-text" style="color:var(--forest); margin-top:6px;">歡迎申請進駐成為夥伴，讓懂你手藝的客人輕鬆找到你。</p>
-              <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:14px;">
-                <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="explore">探索全台工作室 →</button>
-                <button type="button" class="btn btn-ivory" data-action="go-tab" data-tab="collab">🤝 逛跨店合作企劃</button>
-                <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="profile">立即申請進駐 →</button>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="explore">探索全台工作室 →</button>
+                  <button type="button" class="btn btn-ivory" data-action="go-tab" data-tab="collab">🤝 逛跨店合作企劃</button>
+                </div>
+              </div>
+              <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.2); display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+                <div>
+                  <span class="pill pill-sage" style="background:rgba(255,254,250,0.75);">給獨立創作者與工作室</span>
+                  <h2 class="section-heading" style="color:var(--forest); margin-top:10px;">你是用心耕耘的獨立工作室嗎？</h2>
+                  <p class="body-text" style="color:var(--forest); margin-top:6px;">歡迎申請進駐成為夥伴，讓懂你手藝的客人輕鬆找到你。</p>
+                </div>
+                <div>
+                  <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="profile">立即申請進駐 →</button>
+                </div>
               </div>
             </section>
           `;
