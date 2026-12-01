@@ -45,6 +45,16 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { max-width: 100%; overflow-x: hidden; }
+    html.modal-open,
+    body.modal-open {
+      overflow: hidden;
+    }
+    body.modal-open {
+      position: fixed;
+      left: 0;
+      right: 0;
+      width: 100%;
+    }
     body {
       background: var(--linen);
       color: var(--ink);
@@ -765,11 +775,14 @@
       position: fixed; inset: 0; z-index: 50;
       background: rgba(40, 38, 35, 0.5); backdrop-filter: blur(2px);
       display: flex; align-items: center; justify-content: center; padding: 12px;
+      overscroll-behavior: contain;
     }
     .modal-box {
       background: var(--linen); width: 100%; max-width: 680px; max-height: 90vh;
       border-radius: 24px; border: 1px solid var(--hairline);
       overflow-y: auto; overflow-x: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.2);
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
     }
     .modal-box-sm { max-width: 400px; }
     .modal-box.modal-box-lg { max-width: min(1380px, calc(100vw - 24px)); }
@@ -926,7 +939,6 @@
 
   <!-- 提示訊息 -->
   <div class="toast hidden" id="toast"></div>
-
   <script>
     const SUPABASE_URL = 'https://mkpqgqswvfocwtfrqmwk.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_TuML5B1VYW8KfXWmZqsnxg_gn1t0hiZ';
@@ -1473,7 +1485,23 @@
       let toastTimer = null;
       let supabaseClientCache = null;
       let siteSettingsSyncTimer = null;
+      let lockedScrollY = 0;
 
+      function lockBodyScroll() {
+        if (document.body.classList.contains('modal-open')) return;
+        lockedScrollY = window.scrollY || window.pageYOffset || 0;
+        document.documentElement.classList.add('modal-open');
+        document.body.classList.add('modal-open');
+        document.body.style.top = `-${lockedScrollY}px`;
+      }
+
+      function unlockBodyScroll() {
+        if (!document.body.classList.contains('modal-open')) return;
+        document.documentElement.classList.remove('modal-open');
+        document.body.classList.remove('modal-open');
+        document.body.style.top = '';
+        window.scrollTo(0, lockedScrollY);
+      }
       function isSupabaseConfigured() {
         return (
           typeof SUPABASE_URL === 'string' && typeof SUPABASE_KEY === 'string' &&
@@ -3390,6 +3418,8 @@
 
         box.innerHTML = `<div class="modal-head"><strong style="font-size:16px;">管理員驗證</strong><button class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button></div><div class="modal-body">${formHTML}</div>`;
         document.getElementById('modal-backdrop').classList.remove('hidden');
+        box.scrollTop = 0;
+        lockBodyScroll();
 
         if (applyAdminLockCountdownUI()) {
           adminLockTimer = setInterval(() => { if (!applyAdminLockCountdownUI()) clearAdminLockTimer(); }, 1000);
@@ -3430,6 +3460,7 @@
         if (shouldSyncHash === undefined) shouldSyncHash = true;
         const s = getApprovedStudios().find((x) => x.id === id);
         if (!s) return;
+        const isSameModal = currentStudioId === s.id;
         currentCollabId = null; currentStudioId = s.id;
         if (shouldSyncHash) syncHash('#' + (frontTab === 'collab' ? 'explore' : frontTab) + '/' + encodeURIComponent(s.id));
 
@@ -3525,6 +3556,8 @@
           </div>
         `;
         document.getElementById('modal-backdrop').classList.remove('hidden');
+        if (!isSameModal) box.scrollTop = 0;
+        lockBodyScroll();
         if (scrollToComments) {
           setTimeout(() => {
             const cmtSec = document.getElementById('studio-comments-section');
@@ -3532,7 +3565,6 @@
           }, 60);
         }
       }
-
       function openCompareModal() {
         const items = getCompareStudios();
         if (items.length === 0) { closeModal(false); return; }
@@ -3624,12 +3656,15 @@
           </div>
         `;
         document.getElementById('modal-backdrop').classList.remove('hidden');
+        box.scrollTop = 0;
+        lockBodyScroll();
       }
 
       function openCollabModal(id, shouldSyncHash) {
         if (shouldSyncHash === undefined) shouldSyncHash = true;
         const c = getApprovedCollabs().find((x) => x.id === id);
         if (!c) return;
+        const isSameModal = currentCollabId === c.id;
         currentStudioId = null; currentCollabId = c.id;
         if (shouldSyncHash) syncHash('#collab/' + encodeURIComponent(c.id));
 
@@ -3700,6 +3735,8 @@
           </div>
         `;
         document.getElementById('modal-backdrop').classList.remove('hidden');
+        if (!isSameModal) box.scrollTop = 0;
+        lockBodyScroll();
       }
 
       function openCertModal() {
@@ -3719,12 +3756,15 @@
           </div>
         `;
         document.getElementById('modal-backdrop').classList.remove('hidden');
+        box.scrollTop = 0;
+        lockBodyScroll();
       }
 
       function closeModal(shouldSyncHash) {
         if (shouldSyncHash === undefined) shouldSyncHash = true;
         clearAdminLockTimer();
         document.getElementById('modal-backdrop').classList.add('hidden');
+        unlockBodyScroll();
         if (currentStudioId || currentCollabId) {
           currentStudioId = null; currentCollabId = null;
           if (shouldSyncHash && viewMode === 'front') syncHash('#' + frontTab);
