@@ -3256,30 +3256,6 @@
         if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = submitBtn.dataset.defaultLabel || '登入管理後台'; }
         return false;
       }
-
-      (function bindSecretAdminTrigger() {
-        let tapCount = 0;
-        let tapTimer = null;
-        const trigger = document.getElementById('brand-trigger');
-        if (!trigger) return;
-        trigger.addEventListener('click', (e) => {
-          tapCount += 1;
-          clearTimeout(tapTimer);
-          if (tapCount >= 5) {
-            tapCount = 0;
-            e.stopPropagation();
-            if (isAdminAuthed) {
-              viewMode = 'admin'; editingStudioId = null; editingCollabId = null;
-              syncHash('#admin'); renderAll();
-            } else {
-              openAdminLoginModal();
-            }
-          } else {
-            tapTimer = setTimeout(() => { tapCount = 0; }, 2200);
-          }
-        });
-      })();
-
       function openAdminLoginModal() {
         clearAdminLockTimer();
         currentStudioId = null;
