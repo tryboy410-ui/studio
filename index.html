@@ -1782,31 +1782,6 @@
           return null;
         }
       }
-        const client = getSupabaseClient();
-        if (!client) return null;
-        try {
-          const { data: row, error: readErr } = await client
-            .from('studios')
-            .select('base_saved_count')
-            .eq('id', studioId)
-            .maybeSingle();
-          if (readErr || !row) return null;
-          const nextCount = Math.max(0, (Number(row.base_saved_count) || 0) + delta);
-          const { data: updated, error: updErr } = await client
-            .from('studios')
-            .update({ base_saved_count: nextCount })
-            .eq('id', studioId)
-            .select('base_saved_count');
-          if (updErr || !Array.isArray(updated) || updated.length === 0) {
-            console.warn('無法更新雲端收藏數（請確認 Supabase studios 資料表是否允許 UPDATE base_saved_count）：', updErr || '0 rows updated');
-            return null;
-          }
-          return Math.max(0, Number(updated[0].base_saved_count) || 0);
-        } catch (err) {
-          console.warn('同步收藏數例外：', err);
-          return null;
-        }
-      }
 
       async function pushAllStateToSupabase(showMessage) {
         const client = getSupabaseClient();
