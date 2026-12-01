@@ -928,9 +928,6 @@
   <div class="toast hidden" id="toast"></div>
 
   <script>
-    // =====================================================
-    // Supabase 雲端資料庫連線設定（已填入您的專案網址與公開金鑰）
-    // =====================================================
     const SUPABASE_URL = 'https://mkpqgqswvfocwtfrqmwk.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_TuML5B1VYW8KfXWmZqsnxg_gn1t0hiZ';
 
@@ -1038,6 +1035,10 @@
         return String(str == null ? '' : str)
           .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
+      function esc(str) {
+        return escXml(str);
       }
 
       function makeCoverSvg(bg1, bg2, accent, title, sub) {
@@ -1462,6 +1463,7 @@
       let backdropMouseDownOnSelf = false;
       let applySubmittedStudioName = '';
       let adminLockTimer = null;
+      let toastTimer = null;
       let supabaseClientCache = null;
       let siteSettingsSyncTimer = null;
 
@@ -1506,12 +1508,8 @@
         return 'fnv:' + (h1 >>> 0).toString(16) + ':' + (h2 >>> 0).toString(16);
       }
 
-      function getLocalAdminHash() {
-        try { return localStorage.getItem(LOCAL_ADMIN_HASH_KEY) || ''; } catch (e) { return ''; }
-      }
-      function setLocalAdminHash(h) {
-        try { localStorage.setItem(LOCAL_ADMIN_HASH_KEY, String(h || '')); } catch (e) {}
-      }
+      function getLocalAdminHash() { try { return localStorage.getItem(LOCAL_ADMIN_HASH_KEY) || ''; } catch (e) { return ''; } }
+      function setLocalAdminHash(h) { try { localStorage.setItem(LOCAL_ADMIN_HASH_KEY, String(h || '')); } catch (e) {} }
       function getLocalSessionAuth() {
         if (isSupabaseConfigured()) return false;
         try { return sessionStorage.getItem(SESSION_LOCAL_AUTH_KEY) === '1'; } catch (e) { return false; }
@@ -1551,7 +1549,6 @@
       }
       function resetLoginFailures() { setLoginLockState(0, 0); }
 
-      // === Supabase 欄位轉換器（JS <-> Postgres） ===
       function normalizeSupabaseStudio(row) {
         if (!row || typeof row !== 'object') return null;
         let parsedServices = row.services;
@@ -1798,7 +1795,6 @@
         try {
           const authed = await verifyAdminAuthSession();
 
-          // 1. 同步 studios（若為管理員登入且雲端尚無任何資料，自動初始化寫入預設資料）
           const { data: sbStudios, error: stErr } = await client
             .from('studios').select('*').order('created_at', { ascending: false });
 
@@ -1814,7 +1810,6 @@
             }
           }
 
-          // 2. 同步跨店合作 collaborations
           const { data: sbCollabs, error: colErr } = await client
             .from('collaborations').select('*').order('created_at', { ascending: false });
           if (colErr) {
@@ -1824,7 +1819,6 @@
             if (mappedCol.length > 0) state.collaborations = mappedCol;
           }
 
-          // 3. 同步公開留言 comments
           const { data: sbComments, error: cmtErr } = await client
             .from('comments').select('*').order('created_at', { ascending: false });
           if (cmtErr) {
@@ -1834,7 +1828,6 @@
             if (mappedCmt.length > 0) state.comments = mappedCmt;
           }
 
-          // 4. 同步全站設定 site_settings
           const { data: sbSite, error: siteErr } = await client
             .from('site_settings').select('*').eq('id', 1).maybeSingle();
           if (siteErr) {
@@ -1852,7 +1845,6 @@
             }
           }
 
-          // 5. 若為已登入管理員，同步所有顧客預約詢問 inquiries
           if (authed) {
             const { data: sbInq, error: inqErr } = await client
               .from('inquiries').select('*').order('created_at', { ascending: false });
@@ -1864,7 +1856,6 @@
             }
           }
 
-          // 6. 累加與讀取雲端瀏覽人數（同一分頁僅累加 1 次）
           let cloudViews = null;
           let sbCounted = false;
           try { sbCounted = sessionStorage.getItem(SESSION_SB_VIEW_KEY) === '1'; } catch (e) {}
@@ -2148,7 +2139,1154 @@
           Object.keys(DEFAULT_FONT_SIZES).forEach((k) => {
             const cfg = FONT_CONFIG_MAP[k];
             const val = Number(raw.fontSizes[k]);
-');
+            if (cfg && Number.isFinite(val)) {
+              cleanFontSizes[k] = Math.min(cfg.max, Math.max(cfg.min, Math.round(val)));
+            }
+          });
+        }
+
+        const rawScale = Number(raw.fontScale);
+        const cleanFontScale = [0.9, 1, 1.15, 1.3].includes(rawScale) ? rawScale : 1;
+        const cleanSavedIds = Array.isArray(raw.savedIds) ? raw.savedIds.map(id => cleanText(id, 80)).filter(id => studioIdSet.has(id)) : [];
+        const cleanCompareIds = Array.isArray(raw.compareIds) ? raw.compareIds.map(id => cleanText(id, 80)).filter(id => studioIdSet.has(id)).slice(0, MAX_COMPARE) : [];
+        const cleanInquiries = Array.isArray(raw.inquiries)
+          ? raw.inquiries.filter(inq => inq && typeof inq === 'object').map((inq, idx) => ({
+              id: cleanText(inq.id || ('inq-imp-' + idx), 80),
+              studioName: cleanText(inq.studioName || '', 80),
+              service: cleanText(inq.service || '', 120),
+              customerName: cleanText(inq.customerName || '', 30),
+              contact: cleanText(inq.contact || '', 40),
+              datePref: cleanText(inq.datePref || '未指定日期', 30),
+              note: cleanText(inq.note || '', 300),
+              createdAt: cleanText(inq.createdAt || '', 30),
+              status: ['待回覆', '已聯繫確認', '已完成'].includes(inq.status) ? inq.status : '待回覆'
+            }))
+          : [];
+        const cleanComments = Array.isArray(raw.comments)
+          ? raw.comments.filter(cmt => cmt && typeof cmt === 'object').map((cmt, idx) => ({
+              id: cleanText(cmt.id || ('cmt-imp-' + idx), 80),
+              studioId: cleanText(cmt.studioId || '', 80),
+              studioName: cleanText(cmt.studioName || '', 60),
+              author: cleanText(cmt.author || '', 30),
+              text: cleanText(cmt.text || '', 300),
+              createdAt: cleanText(cmt.createdAt || '', 30)
+            })).filter(cmt => cmt.author && cmt.text)
+          : [];
+
+        return {
+          fontScale: cleanFontScale,
+          fontSizes: cleanFontSizes,
+          stats: buildStatsState(raw.stats),
+          site: cleanSite,
+          studios: cleanStudios,
+          collaborations: cleanCollabs,
+          savedIds: cleanSavedIds,
+          compareIds: cleanCompareIds,
+          inquiries: cleanInquiries,
+          comments: cleanComments
+        };
+      }
+
+      function loadState() {
+        const fallback = JSON.parse(JSON.stringify(DEFAULT_DATA));
+        let rawText = null;
+        let isLegacy = false;
+        try {
+          rawText = localStorage.getItem(STORAGE_KEY);
+          if (!rawText) {
+            for (let i = 0; i < LEGACY_KEYS.length; i++) {
+              const leg = localStorage.getItem(LEGACY_KEYS[i]);
+              if (leg) { rawText = leg; isLegacy = true; break; }
+            }
+          }
+        } catch (e) { return fallback; }
+        if (!rawText) return fallback;
+
+        try {
+          const parsed = JSON.parse(rawText, safeJsonReviver);
+          if (!parsed || typeof parsed !== 'object') return fallback;
+          const rawScale = Number(parsed.fontScale);
+          const fontSizes = { ...DEFAULT_FONT_SIZES };
+          if (parsed.fontSizes && typeof parsed.fontSizes === 'object') {
+            Object.keys(DEFAULT_FONT_SIZES).forEach((k) => {
+              const cfg = FONT_CONFIG_MAP[k];
+              const v = Number(parsed.fontSizes[k]);
+              if (cfg && Number.isFinite(v)) fontSizes[k] = Math.min(cfg.max, Math.max(cfg.min, Math.round(v)));
+            });
+          }
+          return {
+            fontScale: [0.9, 1, 1.15, 1.3].includes(rawScale) ? rawScale : 1,
+            fontSizes: fontSizes,
+            stats: buildStatsState(parsed.stats),
+            site: buildSiteState(parsed.site, isLegacy),
+            studios: Array.isArray(parsed.studios) && parsed.studios.length > 0 ? normalizeListCities(parsed.studios) : fallback.studios,
+            collaborations: Array.isArray(parsed.collaborations) ? normalizeListCities(parsed.collaborations) : fallback.collaborations,
+            savedIds: Array.isArray(parsed.savedIds) ? parsed.savedIds : fallback.savedIds,
+            compareIds: Array.isArray(parsed.compareIds) ? parsed.compareIds.slice(0, MAX_COMPARE) : [],
+            inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
+            comments: Array.isArray(parsed.comments) ? parsed.comments : fallback.comments
+          };
+        } catch (e) { return fallback; }
+      }
+
+      function saveState() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = String(msg || '');
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.classList.add('hidden'); }, 2600);
+      }
+
+      function applyFontSettings() {
+        const root = document.documentElement;
+        const scale = [0.9, 1, 1.15, 1.3].includes(Number(state.fontScale)) ? Number(state.fontScale) : 1;
+        root.style.setProperty('--font-scale', String(scale));
+        const sizes = state.fontSizes || DEFAULT_FONT_SIZES;
+        Object.keys(FONT_CONFIG_MAP).forEach((k) => {
+          const cfg = FONT_CONFIG_MAP[k];
+          const val = Number(sizes[k] !== undefined ? sizes[k] : DEFAULT_FONT_SIZES[k]);
+          root.style.setProperty(cfg.cssVar, val + 'px');
+        });
+        document.querySelectorAll('[data-font-scale-select]').forEach((sel) => { sel.value = String(scale); });
+      }
+
+      function fontSelectHTML(id) {
+        const cur = String(state.fontScale || 1);
+        return `
+          <select class="font-select" id="${esc(id)}" data-font-scale-select title="調整整體閱讀字體大小" aria-label="調整字體大小">
+            <option value="0.9" ${cur === '0.9' ? 'selected' : ''}>字體：較小</option>
+            <option value="1" ${cur === '1' ? 'selected' : ''}>字體：標準</option>
+            <option value="1.15" ${cur === '1.15' ? 'selected' : ''}>字體：偏大</option>
+            <option value="1.3" ${cur === '1.3' ? 'selected' : ''}>字體：特大</option>
+          </select>
+        `;
+      }
+
+      function getDiscountOption(rate) {
+        const r = Number(rate);
+        if (!Number.isFinite(r) || r >= 0.999) return DISCOUNT_OPTIONS[0];
+        const found = DISCOUNT_OPTIONS.find(o => Math.abs(o.rate - r) < 0.005);
+        if (found) return found;
+        const fold = Math.round(r * 100) / 10;
+        const txt = (Number.isInteger(fold) ? fold : fold.toFixed(1)) + '折';
+        return { rate: r, label: txt, short: txt };
+      }
+
+      function getStudioDiscountRate(studio) {
+        if (!studio || studio.discountRate === 'default' || studio.discountRate === '' || studio.discountRate == null) {
+          const def = Number(state.site && state.site.defaultDiscountRate);
+          return Number.isFinite(def) ? def : 0.9;
+        }
+        const r = Number(studio.discountRate);
+        return Number.isFinite(r) ? r : 0.9;
+      }
+
+      function getStudioPromoBannerText(studio, rate) {
+        if (rate >= 0.999) return '';
+        const isDefault = !studio || studio.discountRate === 'default' || studio.discountRate === '' || studio.discountRate == null || Math.abs(Number(studio.discountRate) - Number(state.site.defaultDiscountRate)) < 0.005;
+        if (isDefault && state.site.promoBannerText) return state.site.promoBannerText;
+        const opt = getDiscountOption(rate);
+        return `透過「${state.site.brandName}」完成預約並消費，結帳即享 ${opt.label} 專屬優惠`;
+      }
+
+      function calcDiscountPrice(priceStr, rate) {
+        if (!priceStr || rate >= 0.999) return '';
+        const s = String(priceStr);
+        const match = s.match(/[\d,]+/);
+        if (!match) return '';
+        const num = Number(match[0].replace(/,/g, ''));
+        if (!Number.isFinite(num) || num <= 0) return '';
+        const discounted = Math.round(num * rate);
+        const suffix = s.includes('起') ? '起' : '';
+        return '$' + discounted.toLocaleString() + suffix;
+      }
+
+      function getCollabStudios(collab) {
+        const ids = Array.isArray(collab && collab.studioIds) ? collab.studioIds : [];
+        const approved = getApprovedStudios();
+        return ids.map(id => approved.find(s => s.id === id)).filter(Boolean);
+      }
+
+      function getCollabPartnerTitle(collab) {
+        const names = getCollabStudios(collab).map(s => s.name);
+        if (names.length > 0) return names.join(' × ');
+        const incNames = Array.isArray(collab && collab.includes) ? collab.includes.map(x => x.studioName).filter(Boolean) : [];
+        return incNames.join(' × ') || '獨立工作室聯合企劃';
+      }
+
+      function syncHash(hash) {
+        lastHandledHash = hash;
+        if (window.location.hash !== hash) window.location.hash = hash;
+      }
+
+      function applyHashRoute() {
+        const raw = (window.location.hash || '').replace(/^#/, '');
+        if (!raw) {
+          viewMode = 'front'; frontTab = 'home'; currentStudioId = null; currentCollabId = null;
+          return;
+        }
+        if (raw === 'admin') {
+          currentStudioId = null; currentCollabId = null;
+          if (isAdminAuthed) { viewMode = 'admin'; }
+          else { viewMode = 'front'; pendingAdminPrompt = true; }
+          return;
+        }
+        viewMode = 'front';
+        const parts = raw.split('/');
+        const tab = parts[0];
+        const validTabs = ['home', 'explore', 'collab', 'saved', 'profile'];
+        frontTab = validTabs.includes(tab) ? tab : 'home';
+        const targetId = parts[1] ? decodeURIComponent(parts[1]) : '';
+        if (targetId) {
+          if (frontTab === 'collab') { currentCollabId = targetId; currentStudioId = null; }
+          else { currentStudioId = targetId; currentCollabId = null; }
+        } else {
+          currentStudioId = null; currentCollabId = null;
+        }
+      }
+
+      function renderHeader() {
+        document.querySelectorAll('[data-nav-key]').forEach((el) => {
+          const k = el.dataset.navKey;
+          if (state.site[k]) el.textContent = state.site[k];
+        });
+        document.querySelectorAll('#desktop-nav .nav-btn, #mobile-nav button').forEach((btn) => {
+          btn.classList.toggle('active', viewMode === 'front' && btn.dataset.tab === frontTab);
+        });
+        const modeBtn = document.getElementById('toggle-mode-btn');
+        if (modeBtn) {
+          if (viewMode === 'admin') {
+            modeBtn.classList.remove('hidden');
+            modeBtn.textContent = '回到前台';
+          } else if (isAdminAuthed) {
+            modeBtn.classList.remove('hidden');
+            modeBtn.textContent = '管理後台';
+          } else {
+            modeBtn.classList.add('hidden');
+          }
+        }
+      }
+
+      function renderFooter() {
+        const statsEl = document.getElementById('footer-stats');
+        if (!statsEl) return;
+        const count = getApprovedStudios().length;
+        const views = Math.max(1, Number(state.stats && state.stats.totalViews) || 1);
+        if (state.stats && state.stats.showPublic === false) {
+          statsEl.textContent = `嚴選收錄 ${count} 間獨立工作室`;
+        } else {
+          statsEl.textContent = `嚴選收錄 ${count} 間獨立工作室 ｜ 累計探索瀏覽 ${views.toLocaleString()} 人次`;
+        }
+      }
+
+      function renderCompareDock() {
+        const dock = document.getElementById('compare-dock');
+        if (!dock) return;
+        const items = viewMode === 'front' ? getCompareStudios() : [];
+        document.body.classList.toggle('has-compare-dock', items.length > 0);
+        if (items.length === 0) {
+          dock.classList.add('hidden');
+          dock.innerHTML = '';
+          return;
+        }
+        dock.classList.remove('hidden');
+        dock.innerHTML = `
+          <span class="compare-dock-title">⚖️ 並排對照 (${items.length}/${MAX_COMPARE})</span>
+          <div class="compare-dock-chips">
+            ${items.map(s => `
+              <span class="compare-dock-chip">
+                <span>${esc(s.name)}</span>
+                <button type="button" class="compare-dock-remove" data-action="toggle-compare" data-id="${esc(s.id)}" title="移除 ${esc(s.name)}">✕</button>
+              </span>
+            `).join('')}
+          </div>
+          <div class="compare-dock-actions">
+            <button type="button" class="compare-dock-clear" data-action="clear-compare" title="清空比較列表">
+              <span class="hide-mobile">清空</span><span class="show-mobile">✕</span>
+            </button>
+            <button type="button" class="compare-dock-go" data-action="open-compare">
+              <span class="hide-mobile">開始對照 (${items.length})</span><span class="show-mobile">⚖️ 比較 (${items.length})</span>
+            </button>
+          </div>
+        `;
+      }
+
+      function renderStudioCardHTML(s) {
+        const isSaved = state.savedIds.indexOf(s.id) !== -1;
+        const isCompared = (state.compareIds || []).indexOf(s.id) !== -1;
+        const saveCount = getStudioSaveCount(s);
+        const commentCount = getStudioComments(s.id).length;
+        const coverSrc = safeUrl(s.coverImage, '');
+        return `
+          <article class="studio-card" data-action="open-studio" data-id="${esc(s.id)}">
+            <div class="studio-thumb">
+              <img src="${esc(coverSrc)}" alt="${esc(s.name)}" loading="lazy" onerror="this.style.display='none'" />
+              ${s.certified ? '<span class="studio-cert-tag">✓ 優質認證</span>' : ''}
+              <button type="button" class="studio-compare-btn ${isCompared ? 'active' : ''}" data-action="toggle-compare" data-id="${esc(s.id)}">${isCompared ? '✓ 比較中' : '+ 比較'}</button>
+            </div>
+            <div class="studio-body">
+              <div class="studio-name">${esc(s.name)}</div>
+              <div class="studio-meta">
+                <span class="studio-loc">${esc(s.category)} ・ ${esc(s.location)}</span>
+                <span class="studio-price">$${Number(s.minPrice || 0).toLocaleString()}起</span>
+              </div>
+              <p class="sub-text" style="color:var(--muted); margin-top:6px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${esc(s.tagline)}</p>
+              <div class="studio-saved-row ${isSaved ? 'is-saved' : ''}">
+                <span class="studio-saved-count">${isSaved ? '♥' : '♡'} ${saveCount.toLocaleString()} 人收藏</span>
+                <button type="button" class="studio-comment-btn" data-action="open-studio-comments" data-id="${esc(s.id)}">💬 ${commentCount} 則留言</button>
+              </div>
+            </div>
+          </article>
+        `;
+      }
+
+      function renderExploreResults() {
+        const container = document.getElementById('explore-results');
+        if (!container) return;
+        const q = (filters.q || '').trim().toLowerCase();
+        const list = getApprovedStudios().filter((s) => {
+          if (q) {
+            const hay = `${s.name} ${s.category} ${s.location} ${s.style} ${s.tagline} ${(s.services || []).map(x => x.name).join(' ')}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          if (filters.city !== '全部' && normalizeCity(s.city, s.location) !== filters.city) return false;
+          if (filters.category !== '全部' && s.category !== filters.category) return false;
+          if (filters.style !== '全部' && s.style !== filters.style) return false;
+          const p = Number(s.minPrice || 0);
+          if (filters.budget === 'under-1000' && p >= 1000) return false;
+          if (filters.budget === '1000-2500' && (p < 1000 || p > 2500)) return false;
+          if (filters.budget === '2500-5000' && (p < 2500 || p > 5000)) return false;
+          if (filters.budget === 'above-5000' && p <= 5000) return false;
+          return true;
+        });
+
+        if (list.length === 0) {
+          container.innerHTML = `
+            <div class="card" style="text-align:center; padding:32px;">
+              <p class="body-text" style="font-weight:700;">找不到符合條件的工作室</p>
+              <p class="sub-text" style="color:var(--muted); margin-top:6px;">試著放寬地區、分類或預算條件看看！</p>
+              <button type="button" class="btn btn-sage btn-sm" style="margin-top:12px;" data-action="reset-filters">清除所有篩選條件</button>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = `
+          <div class="sub-text" style="color:var(--muted); margin-bottom:10px;">共找到 <strong>${list.length}</strong> 間符合條件的獨立工作室（點擊卡片「+ 比較」可並排對照最多 ${MAX_COMPARE} 間）</div>
+          <div class="studio-grid">${list.map(renderStudioCardHTML).join('')}</div>
+        `;
+      }
+
+      function renderCollabResults() {
+        const container = document.getElementById('collab-results');
+        if (!container) return;
+        const q = (collabFilters.q || '').trim().toLowerCase();
+        const list = getApprovedCollabs().filter((c) => {
+          const partners = getCollabPartnerTitle(c);
+          if (q) {
+            const hay = `${c.title} ${c.tag} ${c.location} ${c.tagline} ${partners} ${(c.includes || []).map(x => x.item).join(' ')}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          if (collabFilters.city !== '全部' && normalizeCity(c.city, c.location) !== collabFilters.city) return false;
+          if (collabFilters.tag !== '全部' && c.tag !== collabFilters.tag) return false;
+          return true;
+        });
+
+        if (list.length === 0) {
+          container.innerHTML = `
+            <div class="card" style="text-align:center; padding:32px;">
+              <p class="body-text" style="font-weight:700;">目前沒有符合條件的跨店聯名企劃</p>
+              <button type="button" class="btn btn-sage btn-sm" style="margin-top:12px;" data-action="reset-collab-filters">顯示全部企劃</button>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = `
+          <div class="collab-grid">
+            ${list.map((c) => {
+              const partners = getCollabPartnerTitle(c);
+              const orig = Number(c.origPrice || 0), combo = Number(c.comboPrice || 0);
+              const diff = orig > combo ? orig - combo : 0;
+              return `
+                <article class="collab-card" data-action="open-collab" data-id="${esc(c.id)}">
+                  <div class="collab-thumb">
+                    <img src="${esc(safeUrl(c.coverImage, ''))}" alt="${esc(c.title)}" loading="lazy" onerror="this.style.display='none'" />
+                    <span class="collab-tag-badge">🤝 ${esc(c.tag || '跨店聯名')}</span>
+                    ${diff > 0 ? `<span class="collab-save-badge">聯名現省 $${diff.toLocaleString()}</span>` : ''}
+                  </div>
+                  <div class="collab-body">
+                    <div>
+                      <div class="studio-name" style="white-space:normal;">${esc(c.title)}</div>
+                      <div class="collab-partners-line" style="margin-top:6px;">
+                        <span class="pill pill-sage">${esc(partners)}</span>
+                        <span class="pill pill-peach">${esc(c.location || c.city)}</span>
+                      </div>
+                    </div>
+                    <p class="sub-text" style="color:var(--muted);">${esc(c.tagline)}</p>
+                    <div class="collab-includes-preview">
+                      ${(c.includes || []).map(inc => `
+                        <div class="collab-include-bullet">
+                          <span>•</span>
+                          <span><strong>${esc(inc.studioName)}：</strong>${esc(inc.item)}</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                    <div class="collab-footer">
+                      <div>
+                        ${orig > combo ? `<span class="price-orig">原價 $${orig.toLocaleString()}</span>` : ''}
+                        <strong class="price-deal" style="font-size:calc(16px * var(--font-scale));">聯名價 $${combo.toLocaleString()}</strong>
+                      </div>
+                      <span class="btn btn-forest btn-sm">查看方案 →</span>
+                    </div>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+function renderFront() {
+        const main = document.getElementById('main-content');
+        if (!main) return;
+        const st = state.site;
+
+        if (frontTab === 'home') {
+          const featuredStudios = getApprovedStudios().slice(0, 3);
+          main.innerHTML = `
+            <section class="hero">
+              <div class="hero-grid">
+                <img src="${esc(safeUrl(st.heroImg1, ''))}" alt="獨立創作作品 1" onerror="this.style.display='none'" />
+                <div class="hero-right">
+                  <img src="${esc(safeUrl(st.heroImg2, ''))}" alt="獨立創作作品 2" onerror="this.style.display='none'" />
+                  <img src="${esc(safeUrl(st.heroImg3, ''))}" alt="獨立創作作品 3" onerror="this.style.display='none'" />
+                </div>
+              </div>
+              <div class="hero-overlay">
+                <h1>${esc(st.heroLine1)}<br>${esc(st.heroLine2)}</h1>
+                <div class="hero-badge">${esc(st.heroBadge)}</div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin-top:16px;">
+                  <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="explore">探索全台工作室 →</button>
+                  <button type="button" class="btn btn-ivory" data-action="go-tab" data-tab="collab">🤝 逛跨店合作企劃</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="card origin-card">
+              <span class="pill pill-peach">${esc(st.nameOriginBadge)}</span>
+              <h2 class="section-heading" style="margin-top:10px;">${esc(st.nameOriginTitle)}</h2>
+              <p class="body-text" style="color:var(--muted); margin-top:8px;">${esc(st.nameOriginDesc)}</p>
+            </section>
+
+            <section class="card stack" style="gap:16px;">
+              <div>
+                <span class="pill pill-sage">為什麼創立這個平台</span>
+                <h2 class="section-heading" style="margin-top:10px;">${esc(st.whyTitle)}</h2>
+                <p class="body-text" style="color:var(--muted); margin-top:8px;">${esc(st.whyDesc1)}</p>
+                <p class="body-text" style="color:var(--muted); margin-top:8px;">${esc(st.whyDesc2)}</p>
+              </div>
+              <div class="grid-3">
+                <div class="card" style="background:var(--linen); padding:16px;">
+                  <div class="sub-text" style="font-weight:700; color:var(--forest);">01 只收錄獨立創作者</div>
+                  <p class="principle-text" style="color:var(--muted); margin-top:6px;">不收大型連鎖品牌，保留每一份親手製作與一對一接案的溫度。</p>
+                </div>
+                <div class="card" style="background:var(--linen); padding:16px;">
+                  <div class="sub-text" style="font-weight:700; color:var(--forest);">02 人工審核優質認證</div>
+                  <p class="principle-text" style="color:var(--muted); margin-top:6px;">標章絕不販售，確認實拍作品、價格透明與用料品質才授予。</p>
+                </div>
+                <div class="card" style="background:var(--linen); padding:16px;">
+                  <div class="sub-text" style="font-weight:700; color:var(--forest);">03 不畫大餅，誠實陪伴</div>
+                  <p class="principle-text" style="color:var(--muted); margin-top:6px;">不向店家收高額廣告抽成，把好作品與對的客人安心連在一起。</p>
+                </div>
+              </div>
+              <div style="background:var(--sand); border-left:4px solid var(--forest); border-radius:12px; padding:14px 18px;">
+                <p class="quote-text" style="color:var(--forest);">${esc(st.quote)}</p>
+                <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.quoteAuthor)}</p>
+              </div>
+            </section>
+
+            <section id="help-compare-section" class="stack" style="gap:14px;">
+              <div style="text-align:center;">
+                <h2 class="section-heading">${esc(st.helpSectionTitle)}</h2>
+                <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.helpSectionSub)}</p>
+                <div class="help-toggle-bar">
+                  <button type="button" class="help-toggle-btn ${homeHelpRole === 'customer' ? 'active' : ''}" data-action="switch-help-role" data-role="customer">我是預約客人</button>
+                  <button type="button" class="help-toggle-btn ${homeHelpRole === 'studio' ? 'active' : ''}" data-action="switch-help-role" data-role="studio">我是獨立工作室</button>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div class="help-card ${homeHelpRole !== 'customer' ? 'help-mobile-hidden' : ''}" data-help-card="customer">
+                  <div class="help-card-head">
+                    <div class="help-card-title"><span class="help-dot"></span><span class="help-card-title-text">${esc(st.helpCustomerTitle)}</span></div>
+                    <p class="help-item-desc-text" style="color:var(--muted);">${esc(st.helpCustomerBefore)}</p>
+                  </div>
+                  <div>
+                    ${(st.helpCustomerItems || []).map((it, i) => `
+                      <div class="help-item">
+                        <span class="help-num">${i + 1}</span>
+                        <div>
+                          <div class="help-item-title-text">${esc(it.title)}</div>
+                          <div class="help-item-desc-text" style="color:var(--muted); margin-top:2px;">${esc(it.desc)}</div>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+                <div class="help-card ${homeHelpRole !== 'studio' ? 'help-mobile-hidden' : ''}" data-help-card="studio">
+                  <div class="help-card-head">
+                    <div class="help-card-title"><span class="help-dot"></span><span class="help-card-title-text">${esc(st.helpStudioTitle)}</span></div>
+                    <p class="help-item-desc-text" style="color:var(--muted);">${esc(st.helpStudioBefore)}</p>
+                  </div>
+                  <div>
+                    ${(st.helpStudioItems || []).map((it, i) => `
+                      <div class="help-item">
+                        <span class="help-num">${i + 1}</span>
+                        <div>
+                          <div class="help-item-title-text">${esc(it.title)}</div>
+                          <div class="help-item-desc-text" style="color:var(--muted); margin-top:2px;">${esc(it.desc)}</div>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            ${featuredStudios.length > 0 ? `
+              <section class="stack" style="gap:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                  <div>
+                    <h2 class="section-heading">精選認證工作室</h2>
+                    <p class="sub-text" style="color:var(--muted);">點擊卡片即可查看服務明細、預約優惠與顧客評價</p>
+                  </div>
+                  <button type="button" class="btn btn-sage btn-sm" data-action="go-tab" data-tab="explore">查看全部 (${getApprovedStudios().length}) →</button>
+                </div>
+                <div class="studio-grid">${featuredStudios.map(renderStudioCardHTML).join('')}</div>
+              </section>
+            ` : ''}
+
+            <section class="card" style="text-align:center; background:var(--sage); border-color:rgba(34,73,55,0.2);">
+              <h2 class="section-heading" style="color:var(--forest);">你是用心耕耘的獨立工作室嗎？</h2>
+              <p class="body-text" style="color:var(--forest); margin-top:6px;">歡迎免費申請進駐成為創始夥伴，讓懂你手藝的客人輕鬆找到你。</p>
+              <button type="button" class="btn btn-forest" style="margin-top:14px;" data-action="go-tab" data-tab="profile">立即申請進駐 →</button>
+            </section>
+          `;
+        } else if (frontTab === 'explore') {
+          main.innerHTML = `
+            <section>
+              <h1 class="section-heading">${esc(st.exploreTitle)}</h1>
+              <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.exploreSub)}</p>
+              <div class="filter-bar">
+                <div class="filter-search-wrap">
+                  <input class="input" type="search" data-filter="q" value="${esc(filters.q)}" placeholder="🔍 搜尋工作室名稱、服務項目、地區或關鍵字..." />
+                </div>
+                <div class="filter-scroll-row">
+                  <select class="select" data-filter="city" aria-label="篩選地區">${cityOptionsHTML(filters.city, true)}</select>
+                  <select class="select" data-filter="category" aria-label="篩選分類">
+                    <option value="全部" ${filters.category === '全部' ? 'selected' : ''}>全部分類</option>
+                    ${CATEGORIES.map(c => `<option value="${esc(c)}" ${filters.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                  </select>
+                  <select class="select" data-filter="style" aria-label="篩選風格">
+                    <option value="全部" ${filters.style === '全部' ? 'selected' : ''}>全部風格</option>
+                    ${STYLES.map(s => `<option value="${esc(s)}" ${filters.style === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+                  </select>
+                  <select class="select" data-filter="budget" aria-label="篩選預算">
+                    ${BUDGET_OPTIONS.map(b => `<option value="${esc(b.value)}" ${filters.budget === b.value ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}
+                  </select>
+                  <button type="button" class="btn btn-ivory btn-sm" data-action="reset-filters">重設</button>
+                </div>
+              </div>
+              <div id="explore-results"></div>
+            </section>
+          `;
+          renderExploreResults();
+        } else if (frontTab === 'collab') {
+          main.innerHTML = `
+            <section>
+              <h1 class="section-heading">${esc(st.collabTitle)}</h1>
+              <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.collabSub)}</p>
+              <div class="filter-bar">
+                <div class="filter-search-wrap">
+                  <input class="input" type="search" data-collab-filter="q" value="${esc(collabFilters.q)}" placeholder="🔍 搜尋聯名套餐、合作工作室或贈禮關鍵字..." />
+                </div>
+                <div class="filter-scroll-row">
+                  <select class="select" data-collab-filter="city" aria-label="篩選地區">${cityOptionsHTML(collabFilters.city, true)}</select>
+                  <select class="select" data-collab-filter="tag" aria-label="篩選企劃類型">
+                    <option value="全部" ${collabFilters.tag === '全部' ? 'selected' : ''}>全部類型</option>
+                    ${COLLAB_TAGS.map(t => `<option value="${esc(t)}" ${collabFilters.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+                  </select>
+                  <button type="button" class="btn btn-ivory btn-sm" data-action="reset-collab-filters">重設</button>
+                </div>
+              </div>
+              <div id="collab-results"></div>
+            </section>
+          `;
+          renderCollabResults();
+        } else if (frontTab === 'saved') {
+          const savedStudios = getApprovedStudios().filter(s => state.savedIds.indexOf(s.id) !== -1);
+          main.innerHTML = `
+            <section class="stack">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div>
+                  <h1 class="section-heading">${esc(st.savedTitle)} (${savedStudios.length})</h1>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.savedSub)}</p>
+                </div>
+                ${savedStudios.length > 0 ? `<button type="button" class="btn btn-forest btn-sm" data-action="compare-saved">⚖️ 一鍵並排比較已收藏工作室</button>` : ''}
+              </div>
+              ${savedStudios.length === 0
+                ? `<div class="card" style="text-align:center; padding:36px;">
+                     <p class="body-text" style="font-weight:700;">目前還沒有收藏任何工作室</p>
+                     <p class="sub-text" style="color:var(--muted); margin-top:6px;">先去探索全台獨立工作室，把喜歡的店家收進清單吧！</p>
+                     <button type="button" class="btn btn-forest" style="margin-top:14px;" data-action="go-tab" data-tab="explore">前往探索 →</button>
+                   </div>`
+                : `<div class="studio-grid">${savedStudios.map(renderStudioCardHTML).join('')}</div>`
+              }
+            </section>
+          `;
+        } else if (frontTab === 'profile') {
+          main.innerHTML = `
+            <section class="stack">
+              <div class="card stack" style="gap:14px;">
+                <div>
+                  <span class="pill pill-sage">${esc(st.profileBadge)}</span>
+                  <h1 class="section-heading" style="margin-top:10px;">${esc(st.profileTitle)}</h1>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.profileSub)}</p>
+                </div>
+                ${applySubmittedStudioName ? `
+                  <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
+                    <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applySubmittedStudioName)}」的進駐申請！</p>
+                    <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的 Instagram / LINE 與您確認實拍作品與服務資訊，審核通過後即會公開上架。</p>
+                  </div>
+                ` : ''}
+                <form id="apply-form" class="stack" style="gap:12px;">
+                  <div class="grid-2">
+                    <div><label class="label">工作室名稱 *</label><input class="input" name="name" required maxlength="40" placeholder="例如：暮色花藝工作室" /></div>
+                    <div>
+                      <label class="label">服務分類 *</label>
+                      <select class="select" name="category">${CATEGORIES.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
+                    </div>
+                  </div>
+                  <div class="grid-3">
+                    <div><label class="label">所在縣市 *</label><select class="select" name="city">${cityOptionsHTML('台北', false)}</select></div>
+                    <div><label class="label">區域／捷運周邊</label><input class="input" name="district" maxlength="20" placeholder="例如：大安、西區" /></div>
+                    <div><label class="label">最低起價（新台幣）*</label><input class="input" type="number" name="minPrice" required min="0" max="1000000" value="1000" /></div>
+                  </div>
+                  <div class="grid-2">
+                    <div><label class="label">Instagram 帳號或連結 *</label><input class="input" name="ig" required maxlength="80" placeholder="例如：@your.studio" /></div>
+                    <div><label class="label">官方 LINE ID 或連結（選填）</label><input class="input" name="line" maxlength="80" placeholder="例如：@yourline" /></div>
+                  </div>
+                  <div><label class="label">一句話介紹與創作理念（上限 150 字）</label><textarea class="textarea" name="tagline" rows="2" maxlength="150" placeholder="分享你們的風格特色、客製服務或擅長項目..."></textarea></div>
+                  <button type="submit" class="btn btn-forest">送出創始工作室進駐申請</button>
+                </form>
+              </div>
+
+              <div class="card stack" style="gap:12px;">
+                <h2 class="section-heading">${esc(st.inquiriesTitle)} (${state.inquiries.length})</h2>
+                ${state.inquiries.length === 0
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無預約詢問紀錄。點擊任一工作室的服務項目即可送出預約詢問。</p>`
+                  : `<div style="display:flex; flex-direction:column; gap:10px;">
+                       ${state.inquiries.map(inq => `
+                         <div class="comment-item">
+                           <div class="comment-item-head">
+                             <strong class="body-text">${esc(inq.studioName)}</strong>
+                             <span class="pill ${inq.status === '已完成' ? 'pill-sage' : 'pill-peach'}">${esc(inq.status)}</span>
+                           </div>
+                           <div class="sub-text" style="font-weight:600;">詢問項目：${esc(inq.service)}</div>
+                           <div class="sub-text" style="color:var(--muted); margin-top:4px;">期望日期：${esc(inq.datePref)} ｜ 送出日期：${esc(inq.createdAt)}</div>
+                           ${inq.note ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">備註：${esc(inq.note)}</div>` : ''}
+                         </div>
+                       `).join('')}
+                     </div>`
+                }
+              </div>
+            </section>
+          `;
+        }
+      }
+
+      function renderAdminStudioForm() {
+        const d = draftStudio;
+        const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
+        return `
+          <div class="card stack" style="gap:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <h2 class="section-heading">${state.studios.some(x => x.id === d.id) ? '編輯工作室' : '新增工作室'}：${esc(d.name)}</h2>
+              <button type="button" class="btn btn-ivory btn-sm" data-action="admin-cancel-edit">取消返回列表</button>
+            </div>
+            <form id="studio-edit-form" class="stack" style="gap:12px;">
+              <div class="grid-3">
+                <div><label class="label">工作室名稱 *</label><input class="input" data-draft="name" value="${esc(d.name)}" required maxlength="40" /></div>
+                <div><label class="label">分類</label><select class="select" data-draft="category">${CATEGORIES.map(c => `<option value="${esc(c)}" ${d.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+                <div><label class="label">風格</label><select class="select" data-draft="style">${STYLES.map(s => `<option value="${esc(s)}" ${d.style === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
+              </div>
+              <div class="grid-3">
+                <div><label class="label">縣市</label><select class="select" data-draft="city">${cityOptionsHTML(d.city, false)}</select></div>
+                <div><label class="label">顯示地區（如：台北大安）</label><input class="input" data-draft="location" value="${esc(d.location)}" maxlength="40" /></div>
+                <div><label class="label">最低起價</label><input class="input" type="number" data-draft="minPrice" value="${Number(d.minPrice || 0)}" min="0" max="1000000" /></div>
+              </div>
+              <div class="grid-3">
+                <div>
+                  <label class="label">上架狀態</label>
+                  <select class="select" data-draft="status">
+                    <option value="approved" ${d.status !== 'pending' ? 'selected' : ''}>已核准上架</option>
+                    <option value="pending" ${d.status === 'pending' ? 'selected' : ''}>待審核（前台隱藏）</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="label">平台預約優惠</label>
+                  <select class="select" data-draft="discountRate">
+                    <option value="default" ${d.discountRate === 'default' ? 'selected' : ''}>跟隨全站預設</option>
+                    ${DISCOUNT_OPTIONS.map(o => `<option value="${o.rate}" ${String(d.discountRate) === String(o.rate) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+                  </select>
+                </div>
+                <div style="display:flex; align-items:flex-end; padding-bottom:6px;">
+                  <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:700;">
+                    <input type="checkbox" data-draft-check="certified" ${d.certified ? 'checked' : ''} /> 授予「✓ 優質認證」
+                  </label>
+                </div>
+              </div>
+              <div><label class="label">詳細地址／交通說明</label><input class="input" data-draft="address" value="${esc(d.address)}" maxlength="150" /></div>
+              <div><label class="label">預約規則說明</label><input class="input" data-draft="bookingInfo" value="${esc(d.bookingInfo)}" maxlength="150" /></div>
+              <div><label class="label">封面圖片網址（支援 https://）</label><input class="input" data-draft="coverImage" value="${esc(d.coverImage)}" /></div>
+              <div><label class="label">一句話理念</label><input class="input" data-draft="tagline" value="${esc(d.tagline)}" maxlength="180" /></div>
+              <div><label class="label">品牌故事</label><textarea class="textarea" data-draft="story" rows="3" maxlength="1000">${esc(d.story)}</textarea></div>
+              <div class="grid-2">
+                <div><label class="label">LINE ID / 顯示名稱</label><input class="input" data-draft="line" value="${esc(d.line)}" maxlength="100" /></div>
+                <div><label class="label">自訂 LINE 連結網址（選填）</label><input class="input" data-draft="lineUrl" value="${esc(d.lineUrl || '')}" placeholder="https://lin.ee/..." /></div>
+              </div>
+              <div class="grid-2">
+                <div><label class="label">Instagram 帳號</label><input class="input" data-draft="ig" value="${esc(d.ig)}" maxlength="100" /></div>
+                <div><label class="label">自訂 IG 連結網址（選填）</label><input class="input" data-draft="igUrl" value="${esc(d.igUrl || '')}" placeholder="https://www.instagram.com/..." /></div>
+              </div>
+              <div class="social-preview-bar">
+                <span style="font-weight:700;">連線預覽：</span>
+                <a id="preview-line-link" class="btn btn-sage btn-sm ${lUrl ? '' : 'hidden'}" href="${esc(lUrl || '#')}" target="_blank" rel="noopener noreferrer">💬 測試 LINE</a>
+                <span id="preview-line-empty" class="${lUrl ? 'hidden' : ''}" style="color:var(--muted);">LINE 未設定</span>
+                <a id="preview-ig-link" class="btn btn-ivory btn-sm ${iUrl ? '' : 'hidden'}" href="${esc(iUrl || '#')}" target="_blank" rel="noopener noreferrer">📷 測試 IG</a>
+                <span id="preview-ig-empty" class="${iUrl ? 'hidden' : ''}" style="color:var(--muted);">IG 未設定</span>
+              </div>
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <span class="label" style="margin:0;">服務項目與價格</span>
+                  <button type="button" class="btn btn-sage btn-sm" data-action="draft-add-service">+ 新增服務項目</button>
+                </div>
+                ${(d.services || []).map((srv, idx) => `
+                  <div class="service-edit-row">
+                    <input class="input" data-srv-idx="${idx}" data-srv-field="name" value="${esc(srv.name)}" placeholder="項目名稱" />
+                    <input class="input" data-srv-idx="${idx}" data-srv-field="price" value="${esc(srv.price)}" placeholder="價格（如 $1,200）" />
+                    <input class="input" data-srv-idx="${idx}" data-srv-field="duration" value="${esc(srv.duration)}" placeholder="時長或備註" />
+                    <button type="button" class="btn btn-danger btn-sm" data-action="draft-del-service" data-idx="${idx}">刪除</button>
+                  </div>
+                `).join('')}
+              </div>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" class="btn btn-ivory" data-action="admin-cancel-edit">取消</button>
+                <button type="submit" class="btn btn-forest">儲存工作室資料</button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+
+      function renderAdminCollabForm() {
+        const d = draftCollab;
+        return `
+          <div class="card stack" style="gap:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <h2 class="section-heading">${state.collaborations.some(x => x.id === d.id) ? '編輯跨店合作' : '新增跨店合作'}</h2>
+              <button type="button" class="btn btn-ivory btn-sm" data-action="admin-cancel-collab">取消返回</button>
+            </div>
+            <form id="collab-edit-form" class="stack" style="gap:12px;">
+              <div class="grid-2">
+                <div><label class="label">企劃標題 *</label><input class="input" data-collab-draft="title" value="${esc(d.title)}" required maxlength="80" /></div>
+                <div><label class="label">企劃標籤</label><select class="select" data-collab-draft="tag">${COLLAB_TAGS.map(t => `<option value="${esc(t)}" ${d.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+              </div>
+              <div class="grid-3">
+                <div><label class="label">縣市</label><select class="select" data-collab-draft="city">${cityOptionsHTML(d.city, false)}</select></div>
+                <div><label class="label">合作地區說明</label><input class="input" data-collab-draft="location" value="${esc(d.location)}" maxlength="50" /></div>
+                <div style="display:flex; align-items:flex-end; padding-bottom:6px;">
+                  <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:700;">
+                    <input type="checkbox" data-collab-draft-check="certified" ${d.certified ? 'checked' : ''} /> 平台聯合推薦
+                  </label>
+                </div>
+              </div>
+              <div class="grid-3">
+                <div><label class="label">原價合計</label><input class="input" type="number" data-collab-draft="origPrice" value="${Number(d.origPrice || 0)}" min="0" /></div>
+                <div><label class="label">聯名優惠價</label><input class="input" type="number" data-collab-draft="comboPrice" value="${Number(d.comboPrice || 0)}" min="0" /></div>
+                <div>
+                  <label class="label">上架狀態</label>
+                  <select class="select" data-collab-draft="status">
+                    <option value="approved" ${d.status !== 'pending' ? 'selected' : ''}>已核准上架</option>
+                    <option value="pending" ${d.status === 'pending' ? 'selected' : ''}>隱藏草稿</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="label">勾選參與合作的工作室</label>
+                <div class="studio-check-grid">
+                  ${state.studios.map(s => `
+                    <label class="studio-check-item">
+                      <input type="checkbox" data-collab-studio-id="${esc(s.id)}" ${(d.studioIds || []).includes(s.id) ? 'checked' : ''} />
+                      <span>${esc(s.name)}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+              <div><label class="label">封面圖片網址</label><input class="input" data-collab-draft="coverImage" value="${esc(d.coverImage)}" /></div>
+              <div><label class="label">預約須知</label><input class="input" data-collab-draft="bookingInfo" value="${esc(d.bookingInfo)}" maxlength="150" /></div>
+              <div><label class="label">一句話亮點</label><input class="input" data-collab-draft="tagline" value="${esc(d.tagline)}" maxlength="180" /></div>
+              <div><label class="label">企劃詳細說明</label><textarea class="textarea" data-collab-draft="description" rows="3" maxlength="1000">${esc(d.description)}</textarea></div>
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <span class="label" style="margin:0;">套餐包含明細</span>
+                  <button type="button" class="btn btn-sage btn-sm" data-action="collab-add-inc">+ 新增包含項目</button>
+                </div>
+                ${(d.includes || []).map((inc, idx) => `
+                  <div class="collab-inc-edit-row">
+                    <input class="input" data-inc-idx="${idx}" data-inc-field="studioName" value="${esc(inc.studioName)}" placeholder="提供店家名稱" />
+                    <input class="input" data-inc-idx="${idx}" data-inc-field="item" value="${esc(inc.item)}" placeholder="提供項目內容" />
+                    <button type="button" class="btn btn-danger btn-sm" data-action="collab-del-inc" data-idx="${idx}">刪除</button>
+                  </div>
+                `).join('')}
+              </div>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" class="btn btn-ivory" data-action="admin-cancel-collab">取消</button>
+                <button type="submit" class="btn btn-forest">儲存跨店合作</button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+
+      function renderAdmin() {
+        const main = document.getElementById('main-content');
+        if (!main) return;
+        const pendingCount = state.studios.filter(s => s.status === 'pending').length;
+        const useCloud = isSupabaseConfigured();
+
+        let bodyHTML = '';
+        if (editingStudioId && draftStudio) {
+          bodyHTML = renderAdminStudioForm();
+        } else if (editingCollabId && draftCollab) {
+          bodyHTML = renderAdminCollabForm();
+        } else if (adminTab === 'studios') {
+          const pending = state.studios.filter(s => s.status === 'pending');
+          const approved = state.studios.filter(s => s.status !== 'pending');
+          bodyHTML = `
+            ${pending.length > 0 ? `
+              <div class="card" style="border-color:var(--bronze); background:#FFF9F2;">
+                <h2 class="section-heading" style="color:var(--bronze); margin-bottom:10px;">⏳ 待審核進駐申請 (${pending.length})</h2>
+                ${pending.map(s => `
+                  <div class="admin-row">
+                    <div>
+                      <strong>${esc(s.name)}</strong> <span class="pill pill-peach">${esc(s.category)}・${esc(s.location)}</span>
+                      <div class="sub-text" style="color:var(--muted);">IG: ${esc(s.ig)} ｜ LINE: ${esc(s.line || '無')} ｜ 起價 $${Number(s.minPrice || 0).toLocaleString()}</div>
+                      <div class="sub-text">${esc(s.tagline)}</div>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" class="btn btn-forest btn-sm" data-action="admin-approve-studio" data-id="${esc(s.id)}">✓ 核准上架</button>
+                      <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+            <div class="card">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <h2 class="section-heading">已上架工作室 (${approved.length})</h2>
+                <button type="button" class="btn btn-forest btn-sm" data-action="admin-new-studio">+ 新增工作室</button>
+              </div>
+              ${approved.map(s => `
+                <div class="admin-row">
+                  <div>
+                    <strong>${esc(s.name)}</strong>
+                    ${s.certified ? '<span class="admin-badge">✓ 優質認證</span>' : ''}
+                    <div class="sub-text" style="color:var(--muted);">${esc(s.category)} ・ ${esc(s.location)} ・ $${Number(s.minPrice || 0).toLocaleString()}起</div>
+                  </div>
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-sage btn-sm" data-action="admin-toggle-cert" data-id="${esc(s.id)}">${s.certified ? '取消認證' : '授予認證'}</button>
+                    <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `;
+        } else if (adminTab === 'collabs') {
+          bodyHTML = `
+            <div class="card">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <h2 class="section-heading">跨店合作企劃 (${state.collaborations.length})</h2>
+                <button type="button" class="btn btn-forest btn-sm" data-action="admin-new-collab">+ 新增跨店合作</button>
+              </div>
+              ${state.collaborations.map(c => `
+                <div class="admin-row">
+                  <div>
+                    <strong>${esc(c.title)}</strong> <span class="pill pill-sage">${esc(c.tag)}</span>
+                    <div class="sub-text" style="color:var(--muted);">${esc(getCollabPartnerTitle(c))} ・ 聯名價 $${Number(c.comboPrice || 0).toLocaleString()}</div>
+                  </div>
+                  <div style="display:flex; gap:6px;">
+                    <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-collab" data-id="${esc(c.id)}">編輯</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-collab" data-id="${esc(c.id)}">刪除</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          `;
+        } else if (adminTab === 'comments') {
+          bodyHTML = `
+            <div class="card">
+              <h2 class="section-heading" style="margin-bottom:10px;">公開留言管理 (${(state.comments || []).length})</h2>
+              ${(state.comments || []).length === 0
+                ? `<p class="sub-text" style="color:var(--muted);">目前尚無留言。</p>`
+                : (state.comments || []).map(c => `
+                    <div class="admin-row">
+                      <div>
+                        <strong>${esc(c.author)}</strong> <span class="sub-text" style="color:var(--muted);">於「${esc(c.studioName)}」・${esc(c.createdAt)}</span>
+                        <div class="body-text" style="margin-top:4px;">${esc(c.text)}</div>
+                      </div>
+                      <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-comment" data-id="${esc(c.id)}">刪除</button>
+                    </div>
+                  `).join('')
+              }
+            </div>
+          `;
+        } else if (adminTab === 'inquiries') {
+          bodyHTML = `
+            <div class="card">
+              <h2 class="section-heading" style="margin-bottom:10px;">顧客預約詢問 (${state.inquiries.length})</h2>
+              ${state.inquiries.length === 0
+                ? `<p class="sub-text" style="color:var(--muted);">目前尚無預約詢問紀錄。</p>`
+                : state.inquiries.map(inq => `
+                    <div class="admin-row">
+                      <div>
+                        <strong>${esc(inq.customerName)}</strong>（${esc(inq.contact)}）→ <strong>${esc(inq.studioName)}</strong>
+                        <div class="sub-text" style="color:var(--muted);">項目：${esc(inq.service)} ｜ 日期：${esc(inq.datePref)} ｜ ${esc(inq.createdAt)}</div>
+                        ${inq.note ? `<div class="sub-text">備註：${esc(inq.note)}</div>` : ''}
+                      </div>
+                      <div style="display:flex; gap:8px; align-items:center;">
+                        <select class="select" style="width:auto;" data-inq-status="${esc(inq.id)}">
+                          ${['待回覆', '已聯繫確認', '已完成'].map(stOpt => `<option value="${stOpt}" ${inq.status === stOpt ? 'selected' : ''}>${stOpt}</option>`).join('')}
+                        </select>
+                        <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-inq" data-id="${esc(inq.id)}">刪除</button>
+                      </div>
+                    </div>
+                  `).join('')
+              }
+            </div>
+          `;
+        } else if (adminTab === 'site') {
+          const s = state.site;
+          bodyHTML = `
+            <form id="site-edit-form" class="card stack" style="gap:14px;">
+              <h2 class="section-heading">全站文案、優惠與統計設定</h2>
+              <div id="admin-stats-summary" class="pill pill-sage" style="align-self:flex-start;">
+                👁️ 今日瀏覽：${Number(state.stats && state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats && state.stats.totalViews || 0).toLocaleString()} 人
+              </div>
+              <div class="grid-2">
+                <div>
+                  <label class="label">全站預設預約優惠折扣</label>
+                  <select class="select" id="global-discount-select" name="defaultDiscountRate">
+                    ${DISCOUNT_OPTIONS.map(o => `<option value="${o.rate}" ${Math.abs(Number(s.defaultDiscountRate) - o.rate) < 0.005 ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+                  </select>
+                </div>
+                <div><label class="label">平台優惠橫幅文案</label><input class="input" id="global-promo-input" name="promoBannerText" value="${esc(s.promoBannerText)}" /></div>
+              </div>
+              <div class="grid-3">
+                <div><label class="label">品牌名稱</label><input class="input" name="brandName" value="${esc(s.brandName)}" /></div>
+                <div><label class="label">總瀏覽人次</label><input class="input" type="number" name="statTotalViews" value="${Number(state.stats && state.stats.totalViews || 0)}" min="0" /></div>
+                <div><label class="label">今日瀏覽人次</label><input class="input" type="number" name="statTodayViews" value="${Number(state.stats && state.stats.todayViews || 0)}" min="0" /></div>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px;">
+                <div><label class="label">導覽：首頁</label><input class="input" name="navHome" value="${esc(s.navHome)}" /></div>
+                <div><label class="label">導覽：探索</label><input class="input" name="navExplore" value="${esc(s.navExplore)}" /></div>
+                <div><label class="label">導覽：跨店合作</label><input class="input" name="navCollab" value="${esc(s.navCollab)}" /></div>
+                <div><label class="label">導覽：收藏</label><input class="input" name="navSaved" value="${esc(s.navSaved)}" /></div>
+                <div><label class="label">導覽：申請進駐</label><input class="input" name="navProfile" value="${esc(s.navProfile)}" /></div>
+              </div>
+              <div class="grid-2">
+                <div><label class="label">主視覺第一行</label><input class="input" name="heroLine1" value="${esc(s.heroLine1)}" /></div>
+                <div><label class="label">主視覺第二行</label><input class="input" name="heroLine2" value="${esc(s.heroLine2)}" /></div>
+              </div>
+              <div><label class="label">主視覺副標膠囊</label><input class="input" name="heroBadge" value="${esc(s.heroBadge)}" /></div>
+              <div class="grid-3">
+                <div><label class="label">主視覺圖片 1</label><input class="input" name="heroImg1" value="${esc(s.heroImg1)}" /></div>
+                <div><label class="label">主視覺圖片 2</label><input class="input" name="heroImg2" value="${esc(s.heroImg2)}" /></div>
+                <div><label class="label">主視覺圖片 3</label><input class="input" name="heroImg3" value="${esc(s.heroImg3)}" /></div>
+              </div>
+              <div class="grid-2">
+                <div><label class="label">探索頁標題</label><input class="input" name="exploreTitle" value="${esc(s.exploreTitle)}" /></div>
+                <div><label class="label">探索頁副標</label><input class="input" name="exploreSub" value="${esc(s.exploreSub)}" /></div>
+              </div>
+              <div class="grid-2">
+                <div><label class="label">跨店合作頁標題</label><input class="input" name="collabTitle" value="${esc(s.collabTitle)}" /></div>
+                <div><label class="label">跨店合作頁副標</label><input class="input" name="collabSub" value="${esc(s.collabSub)}" /></div>
+              </div>
+              <div class="grid-2">
+                <div><label class="label">創辦人承諾金句</label><input class="input" name="quote" value="${esc(s.quote)}" /></div>
+                <div><label class="label">署名</label><input class="input" name="quoteAuthor" value="${esc(s.quoteAuthor)}" /></div>
+              </div>
+              <button type="submit" class="btn btn-forest" style="align-self:flex-end;">儲存全部文案設定</button>
+            </form>
+          `;
+        } else if (adminTab === 'fonts') {
+          const sizes = state.fontSizes || DEFAULT_FONT_SIZES;
+          bodyHTML = `
+            <div class="card stack" style="gap:14px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                  <h2 class="section-heading">Logo 與各區塊字級微調</h2>
+                  <p class="sub-text" style="color:var(--muted);">拖曳滑桿或點擊 +/- 即時調整，所有變化會自動儲存</p>
+                </div>
+                <button type="button" class="btn btn-ivory btn-sm" data-action="reset-font-sizes">恢復全部預設大小</button>
+              </div>
+              <div class="grid-2">
+                ${Object.keys(FONT_CONFIG_MAP).map((k) => {
+                  const cfg = FONT_CONFIG_MAP[k];
+                  const val = Number(sizes[k] !== undefined ? sizes[k] : DEFAULT_FONT_SIZES[k]);
+                  return `
+                    <div class="fs-control-card">
+                      <div class="fs-control-top">
+                        <div><span class="fs-tag-badge">${esc(cfg.tag)}</span><strong class="sub-text">${esc(cfg.label)}</strong></div>
+                        <span id="fs-val-${esc(k)}" class="pill pill-sage">${val} px</span>
+                      </div>
+                      <div class="sub-text" style="color:var(--muted);">${esc(cfg.hint)}</div>
+                      <div class="fs-slider-row">
+                        <button type="button" class="fs-step-btn" data-action="step-fs" data-key="${esc(k)}" data-step="-1" data-min="${cfg.min}" data-max="${cfg.max}">-</button>
+                        <input class="fs-range" type="range" id="fs-range-${esc(k)}" data-fs-key="${esc(k)}" min="${cfg.min}" max="${cfg.max}" value="${val}" />
+                        <button type="button" class="fs-step-btn" data-action="step-fs" data-key="${esc(k)}" data-step="1" data-min="${cfg.min}" data-max="${cfg.max}">+</button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        } else if (adminTab === 'backup') {
+          bodyHTML = `
+            <div class="card stack" style="gap:16px;">
+              <h2 class="section-heading">資料備份與安全管理</h2>
+              <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                <button type="button" class="btn btn-forest" data-action="export-json">⬇ 匯出 JSON 完整備份</button>
+                <label class="btn btn-ivory" style="cursor:pointer;">
+                  ⬆ 匯入 JSON 還原（上限 2MB）
+                  <input type="file" id="import-json-input" accept="application/json,.json" class="hidden" />
+                </label>
+                <button type="button" class="btn btn-danger" data-action="reset-all-data">重置為系統預設資料</button>
+              </div>
+              ${!useCloud && isLocalTestEnv() ? `
+                <form id="change-pw-form" class="card stack" style="background:var(--linen); gap:10px;">
+                  <strong class="body-text">變更本機測試管理密碼</strong>
+                  <div class="grid-2">
+                    <div><label class="label">目前密碼</label><input class="input" type="password" name="currentPassword" required /></div>
+                    <div><label class="label">新密碼（至少 6 字元）</label><input class="input" type="password" name="newPassword" required minlength="6" /></div>
+                  </div>
+                  <button type="submit" class="btn btn-sage btn-sm" style="align-self:flex-start;">更新本機密碼</button>
+                </form>
+              ` : ''}
+            </div>
+          `;
+        }
+
+        main.innerHTML = `
+          <div class="admin-banner">
+            <div>
+              <strong style="font-size:16px;">🛠️ 室嶼 SHIYU 管理後台</strong>
+              <div style="font-size:12px; opacity:0.9;">${useCloud ? '☁️ Supabase 雲端連線模式' : '💻 本機儲存模式'}</div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              ${useCloud ? `<button type="button" class="btn btn-ivory btn-sm" data-action="admin-refresh-cloud">↻ 從雲端重新同步</button>` : ''}
+              ${useCloud ? `<button type="button" class="btn btn-sage btn-sm" data-action="admin-push-all">☁️ 整批上傳至雲端</button>` : ''}
+              <button type="button" class="btn btn-danger btn-sm" data-action="admin-logout">登出後台</button>
+            </div>
+          </div>
+
+          <div class="admin-tabs">
+            <button type="button" class="admin-tab-btn ${adminTab === 'studios' ? 'active' : ''}" data-action="admin-tab" data-tab="studios">工作室管理 ${pendingCount > 0 ? `(${pendingCount} 待審)` : ''}</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'collabs' ? 'active' : ''}" data-action="admin-tab" data-tab="collabs">跨店合作</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'comments' ? 'active' : ''}" data-action="admin-tab" data-tab="comments">留言管理</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'inquiries' ? 'active' : ''}" data-action="admin-tab" data-tab="inquiries">預約詢問 (${state.inquiries.length})</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'site' ? 'active' : ''}" data-action="admin-tab" data-tab="site">文案與優惠</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'fonts' ? 'active' : ''}" data-action="admin-tab" data-tab="fonts">字體與 Logo</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'backup' ? 'active' : ''}" data-action="admin-tab" data-tab="backup">備份與安全</button>
+          </div>
+
+          ${bodyHTML}
+        `;
+      }
+
+      function renderAll() {
+        applyFontSettings();
+        renderHeader();
+        renderFooter();
+        renderCompareDock();
+        if (viewMode === 'admin' && isAdminAuthed) {
+          renderAdmin();
+        } else {
+          viewMode = 'front';
+          renderFront();
+        }
+      }
+
+      function applyAdminLockCountdownUI() {
+        const lockState = getLoginLockState();
+        const now = Date.now();
+        const emailInp = document.getElementById('admin-email-input');
+        const pwInp = document.getElementById('admin-pw-input');
+        const submitBtn = document.getElementById('admin-login-submit');
+        const errEl = document.getElementById('admin-pw-error');
+
+        if (lockState.lockUntil > now) {
+          const remain = Math.ceil((lockState.lockUntil - now) / 1000);
+          if (emailInp) emailInp.disabled = true;
+          if (pwInp) pwInp.disabled = true;
+          if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = `已鎖定 (${remain}s)`; }
+          if (errEl) { errEl.textContent = `錯誤次數過多，請於 ${remain} 秒後再試`; errEl.classList.remove('hidden'); }
+          return true;
+        }
+        if (lockState.lockUntil > 0 && lockState.lockUntil <= now) resetLoginFailures();
+        if (emailInp) emailInp.disabled = false;
+        if (pwInp) pwInp.disabled = false;
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = submitBtn.dataset.defaultLabel || '登入管理後台'; }
+        return false;
+      }
+
+      (function bindSecretAdminTrigger() {
+        let tapCount = 0;
+        let tapTimer = null;
+        const trigger = document.getElementById('brand-trigger');
+        if (!trigger) return;
+        trigger.addEventListener('click', (e) => {
+          tapCount += 1;
+          clearTimeout(tapTimer);
+          if (tapCount >= 5) {
+            tapCount = 0;
+            e.stopPropagation();
+            if (isAdminAuthed) {
+              viewMode = 'admin'; editingStudioId = null; editingCollabId = null;
+              syncHash('#admin'); renderAll();
+            } else {
+              openAdminLoginModal();
+            }
+          } else {
+            tapTimer = setTimeout(() => { tapCount = 0; }, 2200);
+          }
+        });
+      })();
+
+      function openAdminLoginModal() {
+        clearAdminLockTimer();
+        currentStudioId = null;
+        currentCollabId = null;
+        const box = document.getElementById('modal-box');
+        box.classList.remove('modal-box-lg');
+        box.classList.add('modal-box-sm');
 
         const useSupabase = isSupabaseConfigured();
         const localEnv = isLocalTestEnv();
@@ -2753,19 +3891,10 @@
           if (approvedStudio && isSupabaseConfigured() && isAdminAuthed) {
             try {
               const { error } = await getSupabaseClient().from('studios').upsert(toSupabaseStudio(approvedStudio));
-              if (error) {
-                console.error('核准工作室同步失敗：', error);
-                showToast('雲端核准失敗：' + error.message);
-                return;
-              }
-            } catch (err) {
-              console.error('核准工作室連線異常：', err);
-              showToast('雲端連線失敗，請稍後再試');
-              return;
-            }
+              if (error) { showToast('雲端核准失敗：' + error.message); return; }
+            } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
-          saveState();
-          renderAdmin(); renderFooter(); showToast(`已核准「${approvedStudio ? approvedStudio.name : ''}」並上架至前台探索頁！`);
+          saveState(); renderAdmin(); renderFooter(); showToast(`已核准「${approvedStudio ? approvedStudio.name : ''}」並上架至前台探索頁！`);
         } else if (act === 'admin-new-studio') {
           const newId = 'studio-' + Date.now();
           draftStudio = {
@@ -2798,19 +3927,11 @@
           if (isSupabaseConfigured() && isAdminAuthed) {
             try {
               const { error } = await getSupabaseClient().from('studios').update({ certified: nextCert }).eq('id', el.dataset.id);
-              if (error) {
-                console.error('更新認證失敗：', error);
-                showToast('雲端更新失敗：' + error.message);
-                return;
-              }
-            } catch (err) {
-              showToast('雲端連線失敗，請稍後再試');
-              return;
-            }
+              if (error) { showToast('雲端更新失敗：' + error.message); return; }
+            } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
           state.studios = state.studios.map(s => s.id === el.dataset.id ? { ...s, certified: nextCert } : s);
-          saveState();
-          renderAdmin(); showToast('已更新認證狀態');
+          saveState(); renderAdmin(); showToast('已更新認證狀態');
         } else if (act === 'admin-del-studio') {
           if (confirm('確定要刪除這間工作室嗎？')) {
             const delId = el.dataset.id;
@@ -2818,24 +3939,16 @@
               try {
                 const c = getSupabaseClient();
                 const { error: delErr } = await c.from('studios').delete().eq('id', delId);
-                if (delErr) {
-                  console.error('刪除工作室失敗：', delErr);
-                  showToast('雲端刪除失敗：' + delErr.message);
-                  return;
-                }
+                if (delErr) { showToast('雲端刪除失敗：' + delErr.message); return; }
                 await c.from('comments').delete().eq('studio_id', delId);
-              } catch (err) {
-                showToast('雲端連線失敗，請稍後再試');
-                return;
-              }
+              } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
             }
             state.studios = state.studios.filter(s => s.id !== delId);
             state.savedIds = state.savedIds.filter(id => id !== delId);
             state.compareIds = (state.compareIds || []).filter(id => id !== delId);
             state.comments = (state.comments || []).filter(c => c.studioId !== delId);
             state.collaborations = state.collaborations.map(c => ({ ...c, studioIds: (c.studioIds || []).filter(sid => sid !== delId) }));
-            saveState();
-            renderAdmin(); renderFooter(); showToast('已刪除工作室');
+            saveState(); renderAdmin(); renderFooter(); showToast('已刪除工作室');
           }
         } else if (act === 'draft-add-service' && draftStudio) {
           if (!Array.isArray(draftStudio.services)) draftStudio.services = [];
@@ -2881,19 +3994,11 @@
             if (isSupabaseConfigured() && isAdminAuthed) {
               try {
                 const { error } = await getSupabaseClient().from('collaborations').delete().eq('id', delId);
-                if (error) {
-                  console.error('刪除跨店合作失敗：', error);
-                  showToast('雲端刪除失敗：' + error.message);
-                  return;
-                }
-              } catch (err) {
-                showToast('雲端連線失敗，請稍後再試');
-                return;
-              }
+                if (error) { showToast('雲端刪除失敗：' + error.message); return; }
+              } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
             }
             state.collaborations = state.collaborations.filter(c => c.id !== delId);
-            saveState();
-            renderAdmin(); showToast('已刪除跨店合作企劃');
+            saveState(); renderAdmin(); showToast('已刪除跨店合作企劃');
           }
         } else if (act === 'collab-add-inc' && draftCollab) {
           if (!Array.isArray(draftCollab.includes)) draftCollab.includes = [];
@@ -2907,37 +4012,21 @@
           if (isSupabaseConfigured() && isAdminAuthed) {
             try {
               const { error } = await getSupabaseClient().from('comments').delete().eq('id', delId);
-              if (error) {
-                console.error('刪除留言失敗：', error);
-                showToast('雲端刪除失敗：' + error.message);
-                return;
-              }
-            } catch (err) {
-              showToast('雲端連線失敗，請稍後再試');
-              return;
-            }
+              if (error) { showToast('雲端刪除失敗：' + error.message); return; }
+            } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
           state.comments = (state.comments || []).filter(c => c.id !== delId);
-          saveState();
-          renderAdmin(); showToast('已刪除留言');
+          saveState(); renderAdmin(); showToast('已刪除留言');
         } else if (act === 'admin-del-inq') {
           const delId = el.dataset.id;
           if (isSupabaseConfigured() && isAdminAuthed) {
             try {
               const { error } = await getSupabaseClient().from('inquiries').delete().eq('id', delId);
-              if (error) {
-                console.error('刪除預約詢問失敗：', error);
-                showToast('雲端刪除失敗：' + error.message);
-                return;
-              }
-            } catch (err) {
-              showToast('雲端連線失敗，請稍後再試');
-              return;
-            }
+              if (error) { showToast('雲端刪除失敗：' + error.message); return; }
+            } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
           state.inquiries = state.inquiries.filter(i => i.id !== delId);
-          saveState();
-          renderAdmin(); showToast('已刪除預約詢問紀錄');
+          saveState(); renderAdmin(); showToast('已刪除預約詢問紀錄');
         } else if (act === 'export-json') {
           const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
@@ -3026,19 +4115,11 @@
           if (isSupabaseConfigured() && isAdminAuthed) {
             try {
               const { error } = await getSupabaseClient().from('inquiries').update({ status: nextStatus }).eq('id', inqId);
-              if (error) {
-                console.error('更新詢問狀態失敗：', error);
-                showToast('雲端更新狀態失敗：' + error.message);
-                return;
-              }
-            } catch (err) {
-              showToast('雲端連線失敗，請稍後再試');
-              return;
-            }
+              if (error) { showToast('雲端更新狀態失敗：' + error.message); return; }
+            } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
           state.inquiries = state.inquiries.map(i => i.id === inqId ? { ...i, status: nextStatus } : i);
-          saveState();
-          showToast('已更新詢問狀態');
+          saveState(); showToast('已更新詢問狀態');
         }
         if (t.id === 'import-json-input' && t.files && t.files[0]) {
           const file = t.files[0];
@@ -3146,20 +4227,12 @@
           if (isSupabaseConfigured() && isAdminAuthed) {
             try {
               const { error } = await getSupabaseClient().from('studios').upsert(toSupabaseStudio(savedItem));
-              if (error) {
-                console.error('儲存工作室失敗：', error);
-                showToast('雲端儲存失敗：' + error.message);
-                return;
-              }
-            } catch (err) {
-              showToast('雲端連線失敗，請稍後再試');
-              return;
-            }
+              if (error) { showToast('雲端儲存失敗：' + error.message); return; }
+            } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
           const idx = state.studios.findIndex(x => x.id === savedItem.id);
           if (idx >= 0) state.studios[idx] = savedItem; else state.studios.unshift(savedItem);
-          saveState();
-          editingStudioId = null; draftStudio = null; renderAdmin(); renderFooter(); showToast('已儲存並同步工作室資料！');
+          saveState(); editingStudioId = null; draftStudio = null; renderAdmin(); renderFooter(); showToast('已儲存並同步工作室資料！');
         } else if (form.id === 'collab-edit-form' && draftCollab) {
           draftCollab.title = cleanText(draftCollab.title, 80) || '跨店聯名組合';
           draftCollab.tag = cleanText(draftCollab.tag, 30);
@@ -3173,20 +4246,12 @@
           if (isSupabaseConfigured() && isAdminAuthed) {
             try {
               const { error } = await getSupabaseClient().from('collaborations').upsert(toSupabaseCollab(savedCollab));
-              if (error) {
-                console.error('儲存跨店合作失敗：', error);
-                showToast('雲端儲存失敗：' + error.message);
-                return;
-              }
-            } catch (err) {
-              showToast('雲端連線失敗，請稍後再試');
-              return;
-            }
+              if (error) { showToast('雲端儲存失敗：' + error.message); return; }
+            } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
           const idx = state.collaborations.findIndex(x => x.id === savedCollab.id);
           if (idx >= 0) state.collaborations[idx] = savedCollab; else state.collaborations.unshift(savedCollab);
-          saveState();
-          editingCollabId = null; draftCollab = null; renderAdmin(); showToast('已儲存並同步跨店合作套餐！');
+          saveState(); editingCollabId = null; draftCollab = null; renderAdmin(); showToast('已儲存並同步跨店合作套餐！');
         } else if (form.id === 'site-edit-form') {
           const fd = new FormData(form);
           const simpleKeys = [
@@ -3256,16 +4321,12 @@
             try {
               const { error } = await getSupabaseClient().from('studios').insert(toSupabaseStudio(newStudio));
               if (error) {
-                console.error('進駐申請寫入雲端失敗：', error);
                 if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-                showToast('雲端送出失敗：' + error.message);
-                return;
+                showToast('雲端送出失敗：' + error.message); return;
               }
             } catch (err) {
-              console.error('進駐申請連線異常：', err);
               if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-              showToast('雲端連線失敗，請稍後再試');
-              return;
+              showToast('雲端連線失敗，請稍後再試'); return;
             }
           }
           checkRateLimit('apply', 20000, true);
@@ -3288,16 +4349,12 @@
             try {
               const { error } = await getSupabaseClient().from('comments').insert(toSupabaseComment(newCmt));
               if (error) {
-                console.error('留言寫入雲端失敗：', error);
                 if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-                showToast('雲端送出失敗：' + error.message);
-                return;
+                showToast('雲端送出失敗：' + error.message); return;
               }
             } catch (err) {
-              console.error('留言連線異常：', err);
               if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-              showToast('雲端連線失敗，請稍後再試');
-              return;
+              showToast('雲端連線失敗，請稍後再試'); return;
             }
           }
           checkRateLimit('comment', 10000, true);
@@ -3330,21 +4387,16 @@
             try {
               const { error } = await getSupabaseClient().from('inquiries').insert(toSupabaseInquiry(newInq));
               if (error) {
-                console.error('預約諮詢寫入雲端失敗：', error);
                 if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-                showToast('雲端送出失敗：' + error.message);
-                return;
+                showToast('雲端送出失敗：' + error.message); return;
               }
             } catch (err) {
-              console.error('預約諮詢連線異常：', err);
               if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-              showToast('雲端連線失敗，請稍後再試');
-              return;
+              showToast('雲端連線失敗，請稍後再試'); return;
             }
           }
           checkRateLimit('inquiry', 15000, true);
-          state.inquiries.unshift(newInq);
-          saveState();
+          state.inquiries.unshift(newInq); saveState();
           const rateLabel = form.dataset.rateLabel || '';
           const confirmMsg = rateLabel
             ? `✓ 已送出預約詢問！待工作室確認檔期並完成預約後，結帳即可享有平台 ${esc(rateLabel)} 優惠（可於「${esc(state.site.navProfile)} / 紀錄」查看）。`
@@ -3372,27 +4424,21 @@
             try {
               const { error } = await getSupabaseClient().from('inquiries').insert(toSupabaseInquiry(newInq));
               if (error) {
-                console.error('跨店聯名諮詢寫入雲端失敗：', error);
                 if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-                showToast('雲端送出失敗：' + error.message);
-                return;
+                showToast('雲端送出失敗：' + error.message); return;
               }
             } catch (err) {
-              console.error('跨店聯名諮詢連線異常：', err);
               if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-              showToast('雲端連線失敗，請稍後再試');
-              return;
+              showToast('雲端連線失敗，請稍後再試'); return;
             }
           }
           checkRateLimit('inquiry', 15000, true);
-          state.inquiries.unshift(newInq);
-          saveState();
+          state.inquiries.unshift(newInq); saveState();
           document.getElementById('collab-inquiry-box').innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫（可於「${esc(state.site.navProfile)} / 紀錄」查看）。</div>`;
           showToast('聯名套餐詢問已送出');
         }
       });
 
-      // 啟動初始化
       (async function bootstrap() {
         await verifyAdminAuthSession();
         lastHandledHash = window.location.hash;
