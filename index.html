@@ -1084,25 +1084,32 @@
       };
 
       const FONT_CONFIG_MAP = {
-        logoHeight: { key: 'logoHeight', tag: 'L', label: '頂部 Logo 圖片高度', hint: '調整左上角「室嶼 SHIYU」Logo 大小（預設 60 px）', min: 36, max: 110, cssVar: '--logo-height' },
-        nav: { key: 'nav', tag: 'N1', label: '電腦版導覽列標題大小', hint: '調整上方「首頁／探索／跨店合作／收藏／申請進駐」字級（預設 14 px）', min: 12, max: 24, cssVar: '--fs-nav' },
-        mobileNav: { key: 'mobileNav', tag: 'N2', label: '手機版底部導覽列標題大小', hint: '調整手機底部「首頁／探索／跨店合作／收藏／申請進駐」字級（預設 11 px）', min: 9, max: 18, cssVar: '--fs-mobile-nav' },
-        brand: { key: 'brand', tag: 'A', label: '品牌標題參考（網頁標籤）', hint: '部分文字標題字級參考', min: 14, max: 32, cssVar: '--fs-brand' },
-        hero: { key: 'hero', tag: 'B', label: '首頁主視覺大標題', hint: '「好作品值得被看見…」照片上的白色大字', min: 18, max: 46, cssVar: '--fs-hero' },
-        heroBadge: { key: 'heroBadge', tag: 'C', label: '首頁主視覺副標', hint: '白色大標題下方的深色膠囊小字', min: 10, max: 22, cssVar: '--fs-hero-badge' },
-        heading: { key: 'heading', tag: 'D', label: '各區塊與頁面大標題', hint: '如「探索工作室」「跨店合作企劃」', min: 16, max: 34, cssVar: '--fs-heading' },
-        body: { key: 'body', tag: 'E', label: '一般內文與故事文字', hint: '如「為什麼創立這個平台」「室嶼命名由來」段落', min: 12, max: 24, cssVar: '--fs-body' },
-        principle: { key: 'principle', tag: 'F', label: '三大堅持卡片文字', hint: '01 只收錄獨立創作者／02 優質認證／03 不畫大餅', min: 11, max: 22, cssVar: '--fs-principle' },
-        quote: { key: 'quote', tag: 'G', label: '創辦人承諾金句', hint: '「我們不保證訂單，只承諾認真審核每一間工作室。」', min: 13, max: 28, cssVar: '--fs-quote' },
-        helpCardTitle: { key: 'helpCardTitle', tag: '①', label: '上方色塊標題（幫助了誰）', hint: '卡片最上方淺米色框裡的綠色粗體字', min: 13, max: 26, cssVar: '--fs-help-card-title' },
-        helpItemTitle: { key: 'helpItemTitle', tag: '②', label: '第 1～4 點粗體小標題', hint: '如「價格與地區先看懂，不需反覆私訊試探」', min: 12, max: 24, cssVar: '--fs-help-item-title' },
-        helpItemDesc: { key: 'helpItemDesc', tag: '③', label: '痛點引言與第 1～4 點說明', hint: '「以前在社群找店…」及每點下方的灰色說明文字', min: 11, max: 20, cssVar: '--fs-help-item-desc' },
-        cardTitle: { key: 'cardTitle', tag: '1', label: '卡片主標題（店名／聯名名稱）', hint: '探索頁與跨店合作卡片上的粗體標題', min: 13, max: 26, cssVar: '--fs-card-title' },
-        cardMeta: { key: 'cardMeta', tag: '2', label: '卡片地區與起價', hint: '店名下方的地區、分類與價格數字', min: 10, max: 20, cssVar: '--fs-card-meta' },
-        pill: { key: 'pill', tag: '3', label: '膠囊標籤文字', hint: '如「客製化禮品・台北大安」「雙店聯名」', min: 10, max: 22, cssVar: '--fs-pill' },
-        subText: { key: 'subText', tag: '4', label: '補充小字（地址・時長・套餐內容）', hint: '詳情頁的交通位置、預約須知、服務時間與明細', min: 10, max: 20, cssVar: '--fs-sub' },
-        btn: { key: 'btn', tag: '5', label: '按鈕文字大小', hint: '全站按鈕文字（如：探索全台工作室、開啟 LINE 聯繫）', min: 11, max: 20, cssVar: '--fs-btn' }
+        logoHeight: { key: 'logoHeight', group: 'header', label: '頂部 LOGO 圖片高度', hint: '控制左上角「室嶼 SHIYU」Logo 圖示大小', min: 36, max: 110, cssVar: '--logo-height' },
+        nav: { key: 'nav', group: 'header', label: '電腦版頂部選單文字', hint: '「首頁／探索／跨店合作／收藏／申請進駐」字級', min: 12, max: 24, cssVar: '--fs-nav' },
+        mobileNav: { key: 'mobileNav', group: 'header', label: '手機版底部導覽文字', hint: '手機螢幕最下方 5 個分頁按鈕文字大小', min: 9, max: 18, cssVar: '--fs-mobile-nav' },
+        brand: { key: 'brand', group: 'header', label: '純文字品牌標題（備用）', hint: '未載入圖片時顯示之文字標題大小', min: 14, max: 32, cssVar: '--fs-brand' },
+        hero: { key: 'hero', group: 'home', label: '首頁主視覺大標題', hint: '照片中央的白色粗體大字「好作品值得被看見…」', min: 18, max: 46, cssVar: '--fs-hero' },
+        heroBadge: { key: 'heroBadge', group: 'home', label: '首頁主視覺副標膠囊', hint: '白色大標題下方的深色膠囊小字', min: 10, max: 22, cssVar: '--fs-hero-badge' },
+        heading: { key: 'heading', group: 'home', label: '各區塊與頁面大標題', hint: '如「為什麼會選用室嶼」「探索工作室」標題', min: 16, max: 34, cssVar: '--fs-heading' },
+        body: { key: 'body', group: 'home', label: '一般內文與故事段落', hint: '品牌故事、介紹與說明段落的基準字級', min: 12, max: 24, cssVar: '--fs-body' },
+        principle: { key: 'principle', group: 'home', label: '三大堅持小卡內文', hint: '首頁「01 只收錄獨立創作者…」3 張小卡文字', min: 11, max: 22, cssVar: '--fs-principle' },
+        quote: { key: 'quote', group: 'home', label: '創辦人承諾金句', hint: '「我們不保證訂單，只承諾認真審核每一間工作室。」', min: 13, max: 28, cssVar: '--fs-quote' },
+        helpCardTitle: { key: 'helpCardTitle', group: 'help', label: '對照卡上方綠色標題', hint: '「幫助了想找好工作室的你／用心創作的工作室」', min: 13, max: 26, cssVar: '--fs-help-card-title' },
+        helpItemTitle: { key: 'helpItemTitle', group: 'help', label: '第 1～4 點粗體小標題', hint: '對照卡中 1～4 項的粗體重點句', min: 12, max: 24, cssVar: '--fs-help-item-title' },
+        helpItemDesc: { key: 'helpItemDesc', group: 'help', label: '痛點引言與第 1～4 點說明', hint: '「以前在社群找店…」及各項下方灰色說明字', min: 11, max: 20, cssVar: '--fs-help-item-desc' },
+        cardTitle: { key: 'cardTitle', group: 'card', label: '工作室／聯名卡片名稱', hint: '探索頁與跨店合作卡片上的粗體店名', min: 13, max: 26, cssVar: '--fs-card-title' },
+        cardMeta: { key: 'cardMeta', group: 'card', label: '卡片分類、地區與起價', hint: '店名下方的地區標籤與價格數字', min: 10, max: 20, cssVar: '--fs-card-meta' },
+        pill: { key: 'pill', group: 'card', label: '彩色膠囊小標籤', hint: '如「法式簡約」「品牌命名由來」「雙店聯名」', min: 10, max: 22, cssVar: '--fs-pill' },
+        subText: { key: 'subText', group: 'card', label: '補充說明小字', hint: '卡片簡介、地址、時長、備註與頁尾文字', min: 10, max: 20, cssVar: '--fs-sub' },
+        btn: { key: 'btn', group: 'card', label: '全站按鈕文字', hint: '所有圓角按鈕內的文字大小（如：探索全台工作室）', min: 11, max: 20, cssVar: '--fs-btn' }
       };
+
+      const FONT_GROUPS = [
+        { id: 'header', title: '① 頂部 LOGO 與導覽列', desc: '調整最上方導覽列與手機底部選單' },
+        { id: 'home', title: '② 首頁主視覺與品牌故事', desc: '調整首頁大圖文字、標題、內文與金句' },
+        { id: 'help', title: '③ 首頁「幫助了誰」雙欄對照卡', desc: '調整預約客人與工作室對照卡片字級' },
+        { id: 'card', title: '④ 探索卡片、標籤與按鈕', desc: '調整工作室列表卡片、膠囊標籤與按鈕大小' }
+      ];
 
       const CATEGORIES = [
         '客製化禮品', '花藝設計', '手作香氛', '原創飾品', '親子用品',
@@ -1205,7 +1212,7 @@
           {
             id: 'shiguang-gift', name: '拾光禮研所', category: '客製化禮品', city: '台北', location: '台北大安',
             address: '捷運忠孝復興站步行 5 分鐘（提供禮盒選品諮詢與全台宅配）', style: '法式簡約',
-            minPrice: 980, baseSavedCount: 141, certified: true, status: 'approved', discountRate: 'default',
+            minPrice: 980, baseSavedCount: 142, certified: true, status: 'approved', discountRate: 'default',
             tagline: '替每個重要日子，打包只屬於收禮人的姓名溫度與儀式感。',
             story: '專注於企業贈禮、婚禮伴手禮與生日紀念禮盒設計，可自由搭配雷射雕刻、燙金卡片與跨店聯名選物。',
             coverImage: makeCoverSvg('#F3E6D8', '#EFEAE0', '#9A5B2C', '拾光禮研所', '客製化禮品 ・ 台北大安'),
@@ -1219,7 +1226,7 @@
           {
             id: 'chuzhi-floral', name: '初枝花藝', category: '花藝設計', city: '台中', location: '台中西區',
             address: '審計新村旁靜巷老宅二樓（提供預約自取與專車配送）', style: '森系自然',
-            minPrice: 800, baseSavedCount: 185, certified: true, status: 'approved', discountRate: 'default',
+            minPrice: 800, baseSavedCount: 186, certified: true, status: 'approved', discountRate: 'default',
             tagline: '順應四季花期，把晨露與枝葉線條綁進每一束溫柔裡。',
             story: '不刻意追求工整對稱，而是留下花草自然舒展的呼吸感。每週精選台灣當令切花，為您的贈禮時刻設計花禮。',
             coverImage: 'https://images.unsplash.com/photo-1683606960654-5a71f2015dec?auto=format&fit=crop&w=900&q=80',
@@ -1753,6 +1760,33 @@
         siteSettingsSyncTimer = setTimeout(() => { syncSiteSettingsToSupabase(); }, 600);
       }
 
+      async function syncStudioSaveCountToSupabase(studioId, delta) {
+        const client = getSupabaseClient();
+        if (!client) return null;
+        try {
+          const { data: row, error: readErr } = await client
+            .from('studios')
+            .select('base_saved_count')
+            .eq('id', studioId)
+            .maybeSingle();
+          if (readErr || !row) return null;
+          const nextCount = Math.max(0, (Number(row.base_saved_count) || 0) + delta);
+          const { data: updated, error: updErr } = await client
+            .from('studios')
+            .update({ base_saved_count: nextCount })
+            .eq('id', studioId)
+            .select('base_saved_count');
+          if (updErr || !Array.isArray(updated) || updated.length === 0) {
+            console.warn('無法更新雲端收藏數（請確認 Supabase studios 資料表是否允許 UPDATE base_saved_count）：', updErr || '0 rows updated');
+            return null;
+          }
+          return Math.max(0, Number(updated[0].base_saved_count) || 0);
+        } catch (err) {
+          console.warn('同步收藏數例外：', err);
+          return null;
+        }
+      }
+
       async function pushAllStateToSupabase(showMessage) {
         const client = getSupabaseClient();
         if (!client || !isAdminAuthed) return false;
@@ -1958,7 +1992,7 @@
 
       function getStudioSaveCount(s) {
         if (!s) return 0;
-        return Number(s.baseSavedCount || 0) + (state.savedIds.indexOf(s.id) !== -1 ? 1 : 0);
+        return Math.max(0, Number(s.baseSavedCount || 0));
       }
 
       function getStudioComments(studioId) {
@@ -3138,34 +3172,83 @@
         } else if (adminTab === 'fonts') {
           const sizes = state.fontSizes || DEFAULT_FONT_SIZES;
           bodyHTML = `
-            <div class="card stack" style="gap:14px;">
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <div class="card stack" style="gap:16px;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
                 <div>
-                  <h2 class="section-heading">Logo 與各區塊字級微調</h2>
-                  <p class="sub-text" style="color:var(--muted);">拖曳滑桿或點擊 +/- 即時調整，所有變化會自動儲存</p>
+                  <h2 class="section-heading">Logo 與各區塊字體微調</h2>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">拖曳下方滑桿或點擊 +/-，上方預覽區與整個網站會<strong>即時同步變化並自動儲存</strong>。<br>（註：右上角「字體：標準」為訪客個人閱讀縮放倍率；此處設定的是全站預設基準大小）</p>
                 </div>
-                <button type="button" class="btn btn-ivory btn-sm" data-action="reset-font-sizes">恢復全部預設大小</button>
+                <button type="button" class="btn btn-ivory btn-sm" data-action="reset-font-sizes">↺ 恢復全部預設大小</button>
               </div>
-              <div class="grid-2">
-                ${Object.keys(FONT_CONFIG_MAP).map((k) => {
-                  const cfg = FONT_CONFIG_MAP[k];
-                  const val = Number(sizes[k] !== undefined ? sizes[k] : DEFAULT_FONT_SIZES[k]);
-                  return `
-                    <div class="fs-control-card">
-                      <div class="fs-control-top">
-                        <div><span class="fs-tag-badge">${esc(cfg.tag)}</span><strong class="sub-text">${esc(cfg.label)}</strong></div>
-                        <span id="fs-val-${esc(k)}" class="pill pill-sage">${val} px</span>
-                      </div>
-                      <div class="sub-text" style="color:var(--muted);">${esc(cfg.hint)}</div>
-                      <div class="fs-slider-row">
-                        <button type="button" class="fs-step-btn" data-action="step-fs" data-key="${esc(k)}" data-step="-1" data-min="${cfg.min}" data-max="${cfg.max}">-</button>
-                        <input class="fs-range" type="range" id="fs-range-${esc(k)}" data-fs-key="${esc(k)}" min="${cfg.min}" max="${cfg.max}" value="${val}" />
-                        <button type="button" class="fs-step-btn" data-action="step-fs" data-key="${esc(k)}" data-step="1" data-min="${cfg.min}" data-max="${cfg.max}">+</button>
-                      </div>
+
+              <!-- 即時效果預覽區 -->
+              <div class="card" style="background:var(--linen); border:1.5px solid var(--forest); padding:16px;">
+                <div class="preview-pane-label">👁️ 即時效果預覽區（調整下方任一滑桿，此區會立刻跟著變大變小）</div>
+                <div style="display:flex; flex-direction:column; gap:12px;">
+                  <div style="background:rgba(246,242,234,0.95); border:1px solid var(--hairline); border-radius:12px; padding:8px 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                    <div style="display:inline-flex; align-items:center;">
+                      <img src="logo.png" alt="室嶼 SHIYU" class="brand-logo-img" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
+                      <svg class="brand-logo-svg hidden" viewBox="0 0 220 176" aria-label="室嶼 SHIYU"><path d="M98 46 C110 24, 120 14, 130 16 C142 18, 164 46, 194 68 C166 68, 138 64, 114 55 Z" fill="#B6864E"/><path d="M18 74 C46 52, 64 30, 78 30 C92 30, 114 54, 146 64 C166 70, 182 72, 196 72 C168 78, 134 76, 98 70 C66 64, 40 68, 18 74 Z" fill="#232220"/><path d="M26 86 C64 76, 94 78, 126 84 C154 89, 174 84, 188 78 C172 90, 148 96, 118 92 C88 88, 60 82, 26 86 Z" fill="#232220"/><text x="110" y="136" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="36" font-weight="700" letter-spacing="8" fill="#232220">室嶼</text><text x="110" y="164" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="18" font-weight="700" letter-spacing="5" fill="#232220">SHIYU</text></svg>
                     </div>
-                  `;
-                }).join('')}
+                    <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+                      <span class="nav-btn active">首頁</span>
+                      <span class="nav-btn">探索</span>
+                      <span class="nav-btn">跨店合作</span>
+                    </div>
+                  </div>
+
+                  <div class="grid-2">
+                    <div style="background:rgba(40,38,35,0.78); color:#fff; border-radius:14px; padding:16px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
+                      <div style="font-size:calc(var(--fs-hero) * var(--font-scale)); font-weight:700; line-height:1.35;">好作品值得被看見</div>
+                      <div class="hero-badge" style="margin-top:8px;">主視覺副標膠囊預覽</div>
+                    </div>
+                    <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:6px;">
+                      <div style="display:flex; gap:6px; flex-wrap:wrap;"><span class="pill pill-sage">膠囊標籤</span><span class="pill pill-peach">法式簡約</span></div>
+                      <div class="section-heading">區塊大標題預覽</div>
+                      <div class="studio-name">卡片店名・拾光禮研所</div>
+                      <div class="studio-meta" style="margin-top:0;"><span class="studio-loc">客製化禮品・台北大安</span><span class="studio-price">$980起</span></div>
+                      <p class="body-text" style="color:var(--muted);">這是一般內文與故事段落的預覽文字。</p>
+                      <p class="sub-text" style="color:var(--muted);">補充小字預覽：全預約制・含包裝</p>
+                      <div><span class="btn btn-forest">按鈕文字預覽 →</span></div>
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              ${FONT_GROUPS.map((grp) => {
+                const groupItems = Object.keys(FONT_CONFIG_MAP).map(k => FONT_CONFIG_MAP[k]).filter(cfg => cfg.group === grp.id);
+                return `
+                  <div class="card" style="padding:16px; background:var(--ivory);">
+                    <div style="margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid var(--hairline);">
+                      <strong class="body-text" style="color:var(--forest); font-weight:700;">${esc(grp.title)}</strong>
+                      <div class="sub-text" style="color:var(--muted);">${esc(grp.desc)}</div>
+                    </div>
+                    <div class="grid-2">
+                      ${groupItems.map((cfg) => {
+                        const val = Number(sizes[cfg.key] !== undefined ? sizes[cfg.key] : DEFAULT_FONT_SIZES[cfg.key]);
+                        const defVal = DEFAULT_FONT_SIZES[cfg.key];
+                        return `
+                          <div class="fs-control-card">
+                            <div class="fs-control-top">
+                              <strong class="sub-text">${esc(cfg.label)}</strong>
+                              <div style="display:flex; align-items:center; gap:6px;">
+                                <span style="font-size:11px; color:var(--muted);">預設 ${defVal}px</span>
+                                <span id="fs-val-${esc(cfg.key)}" class="pill pill-sage">${val} px</span>
+                              </div>
+                            </div>
+                            <div class="sub-text" style="color:var(--muted);">${esc(cfg.hint)}</div>
+                            <div class="fs-slider-row">
+                              <button type="button" class="fs-step-btn" data-action="step-fs" data-key="${esc(cfg.key)}" data-step="-1" data-min="${cfg.min}" data-max="${cfg.max}">-</button>
+                              <input class="fs-range" type="range" id="fs-range-${esc(cfg.key)}" data-fs-key="${esc(cfg.key)}" min="${cfg.min}" max="${cfg.max}" value="${val}" />
+                              <button type="button" class="fs-step-btn" data-action="step-fs" data-key="${esc(cfg.key)}" data-step="1" data-min="${cfg.min}" data-max="${cfg.max}">+</button>
+                            </div>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
             </div>
           `;
         } else if (adminTab === 'backup') {
@@ -3796,15 +3879,32 @@
           closeModal(false); viewMode = 'front'; frontTab = 'profile'; syncHash('#profile'); renderAll();
         } else if (act === 'toggle-save') {
           const id = el.dataset.id;
-          if (state.savedIds.indexOf(id) !== -1) state.savedIds = state.savedIds.filter(x => x !== id);
+          const wasSaved = state.savedIds.indexOf(id) !== -1;
+          const delta = wasSaved ? -1 : 1;
+          if (wasSaved) state.savedIds = state.savedIds.filter(x => x !== id);
           else state.savedIds.push(id);
+          const targetStudio = getApprovedStudios().find(x => x.id === id);
+          if (targetStudio) {
+            targetStudio.baseSavedCount = Math.max(0, Number(targetStudio.baseSavedCount || 0) + delta);
+          }
           saveState();
-          const st = getApprovedStudios().find(x => x.id === id);
-          const isSavedNow = state.savedIds.indexOf(id) !== -1;
+          const isSavedNow = !wasSaved;
           el.classList.toggle('btn-forest', isSavedNow); el.classList.toggle('btn-ivory', !isSavedNow);
-          el.textContent = `${isSavedNow ? '♥ 已收藏' : '♡ 收藏'} (${getStudioSaveCount(st).toLocaleString()})`;
+          el.textContent = `${isSavedNow ? '♥ 已收藏' : '♡ 收藏'} (${getStudioSaveCount(targetStudio).toLocaleString()})`;
           if (frontTab === 'saved') renderFront(); else if (frontTab === 'explore') renderExploreResults();
           showToast(isSavedNow ? '已加入收藏' : '已取消收藏');
+
+          if (isSupabaseConfigured()) {
+            const cloudCount = await syncStudioSaveCountToSupabase(id, delta);
+            if (cloudCount !== null && targetStudio) {
+              targetStudio.baseSavedCount = cloudCount;
+              saveState();
+              if (currentStudioId === id) {
+                el.textContent = `${isSavedNow ? '♥ 已收藏' : '♡ 收藏'} (${cloudCount.toLocaleString()})`;
+              }
+              if (frontTab === 'saved') renderFront(); else if (frontTab === 'explore') renderExploreResults();
+            }
+          }
         } else if (act === 'copy-text') {
           copyToClipboard(el.dataset.val); showToast(`已複製 ${el.dataset.label}：${el.dataset.val}`);
         } else if (act === 'pick-service') {
