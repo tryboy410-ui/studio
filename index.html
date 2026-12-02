@@ -1512,10 +1512,45 @@
         );
       }
 
+      function clearLegacySupabaseLocalAuth() {
+        try {
+          for (let i = localStorage.length - 1; i >= 0; i--) {
+            const k = localStorage.key(i);
+            if (k && /^sb-.*-auth-token/i.test(k)) {
+              localStorage.removeItem(k);
+            }
+          }
+        } catch (e) {}
+      }
+
+      function getSessionAuthStorage() {
+        try {
+          const testKey = '__shiyu_ss_test__';
+          window.sessionStorage.setItem(testKey, '1');
+          window.sessionStorage.removeItem(testKey);
+          return window.sessionStorage;
+        } catch (e) {
+          const mem = {};
+          return {
+            getItem: (k) => (Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null),
+            setItem: (k, v) => { mem[k] = String(v); },
+            removeItem: (k) => { delete mem[k]; }
+          };
+        }
+      }
+
       function getSupabaseClient() {
         if (!isSupabaseConfigured()) return null;
         if (!supabaseClientCache) {
-          supabaseClientCache = window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_KEY.trim());
+          clearLegacySupabaseLocalAuth();
+          supabaseClientCache = window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_KEY.trim(), {
+            auth: {
+              storage: getSessionAuthStorage(),
+              persistSession: true,
+              autoRefreshToken: true,
+              detectSessionInUrl: false
+            }
+          });
         }
         return supabaseClientCache;
       }
@@ -1963,8 +1998,7 @@
           if (showDoneToast) showToast('雲端同步連線失敗，請檢查網路或控制台錯誤');
         }
       }
-
-      function buildLineUrl(studio) {
+function buildLineUrl(studio) {
         const custom = studio && studio.lineUrl ? String(studio.lineUrl).trim() : '';
         if (custom) return safeHrefUrl(/^https?:\/\//i.test(custom) ? custom : 'https://' + custom);
         const raw = studio && studio.line ? String(studio.line).trim() : '';
@@ -3340,7 +3374,6 @@
           renderFront();
         }
       }
-
       function applyAdminLockCountdownUI() {
         const lockState = getLoginLockState();
         const now = Date.now();
@@ -3864,6 +3897,7 @@
           if (isSupabaseConfigured()) {
             try { const client = getSupabaseClient(); if (client) await client.auth.signOut(); } catch (err) {}
           }
+          clearLegacySupabaseLocalAuth();
           setLocalSessionAuth(false);
           viewMode = 'front'; editingStudioId = null; editingCollabId = null;
           syncHash('#' + frontTab); renderAll(); showToast('已登出並鎖定管理後台');
