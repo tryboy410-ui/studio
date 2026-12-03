@@ -864,6 +864,15 @@
       font-size: 11px; font-weight: 700; color: var(--forest);
       margin-bottom: 8px; display: flex; align-items: center; gap: 6px;
     }
+    .admin-site-group {
+      background: var(--linen); border: 1px solid var(--hairline);
+      border-radius: 16px; padding: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .admin-site-group-title {
+      font-size: 15px; font-weight: 700; color: var(--forest);
+      padding-bottom: 8px; border-bottom: 1px solid var(--hairline);
+    }
 
     .error-text { color: var(--danger); font-size: 13px; font-weight: 600; margin-top: 6px; }
     .toast {
@@ -923,7 +932,7 @@
   <!-- 頁面底部極簡統計與版權宣告 -->
   <footer class="site-footer" id="site-footer">
     <div class="footer-stats" id="footer-stats">嚴選收錄 13 間獨立工作室 ｜ 累計探索瀏覽 1 人次</div>
-    <div class="footer-copy">© 2026 室嶼 SHIYU · 陪你找尋契合的獨立工作室</div>
+    <div class="footer-copy" id="footer-copy">© 2026 室嶼 SHIYU · 陪你找尋契合的獨立工作室</div>
   </footer>
 
   <!-- 底部懸浮對照列 -->
@@ -1203,11 +1212,19 @@
           nameOriginBadge: '品牌命名由來',
           nameOriginTitle: '為什麼會選用「室嶼」這個名稱？',
           nameOriginDesc: '每一間獨立工作室，都是一座自成風格的創作島嶼；而這個平台，就是連結這些美好島嶼的海洋。',
+          whyBadge: '為什麼創立這個平台',
           whyTitle: '真正動人的風格，不僅僅只存在於連鎖店，也會藏在每一間獨立工作室裡。',
           whyDesc1: '台灣許多獨立工作室，可能藏在巷弄老宅裡，沒有大集團的行銷預算，卻獨自撐起整間店的品質與靈魂。',
           whyDesc2: '我們創立「室嶼 SHIYU」，拒絕千篇一律的連鎖複製，也不為商業流量灌水；只為台灣每一份專注而用心的創作，能在這裡被看見、被信任。',
+          principles: [
+            { title: '01 只收錄獨立創作者', desc: '不收大型連鎖品牌，保留每一份親手製作與一對一接案的溫度。' },
+            { title: '02 人工審核優質認證', desc: '標章絕不販售，確認實拍作品、價格透明與用料品質才授予。' },
+            { title: '03 不畫大餅，誠實陪伴', desc: '不向店家收高額廣告抽成，把好作品與對的客人安心連在一起。' }
+          ],
           helpSectionTitle: '室嶼 SHIYU 幫你解決了什麼問題？',
           helpSectionSub: '不論是在尋找好工作室的你，還是正在尋找舞台的創作者',
+          helpRoleCustomerLabel: '我是預約客人',
+          helpRoleStudioLabel: '我是獨立工作室',
           helpCustomerTitle: '幫助了「想找好工作室的你」',
           helpCustomerBefore: '以前在社群找工作室：滑遍限動、截圖比對，還得一間間私訊問價錢、問地點⋯⋯',
           helpCustomerItems: [
@@ -1225,7 +1242,17 @@
             { title: '無痛延續原本的 IG 與 LINE 接單', desc: '不需要重新學複雜的系統，這裡是替你的好作品多開一扇被看見、被信任的窗。' }
           ],
           quote: '「我們不保證訂單，只承諾認真審核每一間工作室。」',
-          quoteAuthor: '— 創辦人夫妻'
+          quoteAuthor: '— 創辦人夫妻',
+          ctaCustomerBadge: '給正在尋找好手藝的你',
+          ctaCustomerTitle: '準備好尋找契合的工作室了嗎？',
+          ctaCustomerDesc: '依地區、預算與風格篩選全台獨立工作室，或逛逛雙店聯名限定企劃。',
+          ctaCustomerBtnExplore: '探索全台工作室 →',
+          ctaCustomerBtnCollab: '🤝 逛跨店合作企劃',
+          ctaStudioBadge: '給獨立創作者與工作室',
+          ctaStudioTitle: '你是用心耕耘的獨立工作室嗎？',
+          ctaStudioDesc: '歡迎申請進駐成為夥伴，讓懂你手藝的客人輕鬆找到你。',
+          ctaStudioBtn: '立即申請進駐 →',
+          footerCopy: '© 2026 室嶼 SHIYU · 陪你找尋契合的獨立工作室'
         },
         studios: [
           {
@@ -1625,7 +1652,6 @@
         return { locked: false, remainSec: 0, fails: nextFails };
       }
       function resetLoginFailures() { setLoginLockState(0, 0); }
-
       function normalizeSupabaseStudio(row) {
         if (!row || typeof row !== 'object') return null;
         let parsedServices = row.services;
@@ -2086,6 +2112,7 @@
           heroImg3: safeUrl(ps.heroImg3 !== undefined ? ps.heroImg3 : DEFAULT_DATA.site.heroImg3, DEFAULT_DATA.site.heroImg3),
           defaultDiscountRate: ps.defaultDiscountRate !== undefined ? Number(ps.defaultDiscountRate) : DEFAULT_DATA.site.defaultDiscountRate,
           promoBannerText: ps.promoBannerText !== undefined ? ps.promoBannerText : DEFAULT_DATA.site.promoBannerText,
+          principles: Array.isArray(ps.principles) && ps.principles.length > 0 ? ps.principles : DEFAULT_DATA.site.principles,
           helpCustomerItems: Array.isArray(ps.helpCustomerItems) ? ps.helpCustomerItems : DEFAULT_DATA.site.helpCustomerItems,
           helpStudioItems: Array.isArray(ps.helpStudioItems) ? ps.helpStudioItems : DEFAULT_DATA.site.helpStudioItems
         };
@@ -2473,13 +2500,18 @@
 
       function renderFooter() {
         const statsEl = document.getElementById('footer-stats');
-        if (!statsEl) return;
-        const count = getApprovedStudios().length;
-        const views = Math.max(1, Number(state.stats && state.stats.totalViews) || 1);
-        if (state.stats && state.stats.showPublic === false) {
-          statsEl.textContent = `嚴選收錄 ${count} 間獨立工作室`;
-        } else {
-          statsEl.textContent = `嚴選收錄 ${count} 間獨立工作室 ｜ 累計探索瀏覽 ${views.toLocaleString()} 人次`;
+        if (statsEl) {
+          const count = getApprovedStudios().length;
+          const views = Math.max(1, Number(state.stats && state.stats.totalViews) || 1);
+          if (state.stats && state.stats.showPublic === false) {
+            statsEl.textContent = `嚴選收錄 ${count} 間獨立工作室`;
+          } else {
+            statsEl.textContent = `嚴選收錄 ${count} 間獨立工作室 ｜ 累計探索瀏覽 ${views.toLocaleString()} 人次`;
+          }
+        }
+        const copyEl = document.getElementById('footer-copy');
+        if (copyEl && state.site && state.site.footerCopy) {
+          copyEl.textContent = state.site.footerCopy;
         }
       }
 
@@ -2650,10 +2682,12 @@
           </div>
         `;
       }
+
       function renderFront() {
         const main = document.getElementById('main-content');
         if (!main) return;
         const st = state.site;
+        const principles = Array.isArray(st.principles) && st.principles.length > 0 ? st.principles : DEFAULT_DATA.site.principles;
 
         if (frontTab === 'home') {
           main.innerHTML = `
@@ -2679,24 +2713,18 @@
 
             <section class="card stack" style="gap:16px;">
               <div>
-                <span class="pill pill-sage">為什麼創立這個平台</span>
+                <span class="pill pill-sage">${esc(st.whyBadge)}</span>
                 <h2 class="section-heading" style="margin-top:10px;">${esc(st.whyTitle)}</h2>
                 <p class="body-text" style="color:var(--muted); margin-top:8px;">${esc(st.whyDesc1)}</p>
                 <p class="body-text" style="color:var(--muted); margin-top:8px;">${esc(st.whyDesc2)}</p>
               </div>
               <div class="grid-3">
-                <div class="card" style="background:var(--linen); padding:16px;">
-                  <div class="principle-title-text" style="color:var(--forest);">01 只收錄獨立創作者</div>
-                  <p class="principle-text" style="color:var(--muted); margin-top:6px;">不收大型連鎖品牌，保留每一份親手製作與一對一接案的溫度。</p>
-                </div>
-                <div class="card" style="background:var(--linen); padding:16px;">
-                  <div class="principle-title-text" style="color:var(--forest);">02 人工審核優質認證</div>
-                  <p class="principle-text" style="color:var(--muted); margin-top:6px;">標章絕不販售，確認實拍作品、價格透明與用料品質才授予。</p>
-                </div>
-                <div class="card" style="background:var(--linen); padding:16px;">
-                  <div class="principle-title-text" style="color:var(--forest);">03 不畫大餅，誠實陪伴</div>
-                  <p class="principle-text" style="color:var(--muted); margin-top:6px;">不向店家收高額廣告抽成，把好作品與對的客人安心連在一起。</p>
-                </div>
+                ${principles.map((p) => `
+                  <div class="card" style="background:var(--linen); padding:16px;">
+                    <div class="principle-title-text" style="color:var(--forest);">${esc(p.title)}</div>
+                    <p class="principle-text" style="color:var(--muted); margin-top:6px;">${esc(p.desc)}</p>
+                  </div>
+                `).join('')}
               </div>
               <div style="background:var(--sand); border-left:4px solid var(--forest); border-radius:12px; padding:14px 18px;">
                 <p class="quote-text" style="color:var(--forest);">${esc(st.quote)}</p>
@@ -2709,8 +2737,8 @@
                 <h2 class="section-heading">${esc(st.helpSectionTitle)}</h2>
                 <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.helpSectionSub)}</p>
                 <div class="help-toggle-bar">
-                  <button type="button" class="help-toggle-btn ${homeHelpRole === 'customer' ? 'active' : ''}" data-action="switch-help-role" data-role="customer">我是預約客人</button>
-                  <button type="button" class="help-toggle-btn ${homeHelpRole === 'studio' ? 'active' : ''}" data-action="switch-help-role" data-role="studio">我是獨立工作室</button>
+                  <button type="button" class="help-toggle-btn ${homeHelpRole === 'customer' ? 'active' : ''}" data-action="switch-help-role" data-role="customer">${esc(st.helpRoleCustomerLabel)}</button>
+                  <button type="button" class="help-toggle-btn ${homeHelpRole === 'studio' ? 'active' : ''}" data-action="switch-help-role" data-role="studio">${esc(st.helpRoleStudioLabel)}</button>
                 </div>
               </div>
               <div class="grid-2">
@@ -2754,23 +2782,23 @@
             <section class="grid-2">
               <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
                 <div>
-                  <span class="pill pill-peach">給正在尋找好手藝的你</span>
-                  <h2 class="section-heading" style="margin-top:10px;">準備好尋找契合的工作室了嗎？</h2>
-                  <p class="body-text" style="color:var(--muted); margin-top:6px;">依地區、預算與風格篩選全台獨立工作室，或逛逛雙店聯名限定企劃。</p>
+                  <span class="pill pill-peach">${esc(st.ctaCustomerBadge)}</span>
+                  <h2 class="section-heading" style="margin-top:10px;">${esc(st.ctaCustomerTitle)}</h2>
+                  <p class="body-text" style="color:var(--muted); margin-top:6px;">${esc(st.ctaCustomerDesc)}</p>
                 </div>
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                  <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="explore">探索全台工作室 →</button>
-                  <button type="button" class="btn btn-ivory" data-action="go-tab" data-tab="collab">🤝 逛跨店合作企劃</button>
+                  <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="explore">${esc(st.ctaCustomerBtnExplore)}</button>
+                  <button type="button" class="btn btn-ivory" data-action="go-tab" data-tab="collab">${esc(st.ctaCustomerBtnCollab)}</button>
                 </div>
               </div>
               <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.2); display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
                 <div>
-                  <span class="pill pill-sage" style="background:rgba(255,254,250,0.75);">給獨立創作者與工作室</span>
-                  <h2 class="section-heading" style="color:var(--forest); margin-top:10px;">你是用心耕耘的獨立工作室嗎？</h2>
-                  <p class="body-text" style="color:var(--forest); margin-top:6px;">歡迎申請進駐成為夥伴，讓懂你手藝的客人輕鬆找到你。</p>
+                  <span class="pill pill-sage" style="background:rgba(255,254,250,0.75);">${esc(st.ctaStudioBadge)}</span>
+                  <h2 class="section-heading" style="color:var(--forest); margin-top:10px;">${esc(st.ctaStudioTitle)}</h2>
+                  <p class="body-text" style="color:var(--forest); margin-top:6px;">${esc(st.ctaStudioDesc)}</p>
                 </div>
                 <div>
-                  <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="profile">立即申請進駐 →</button>
+                  <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="profile">${esc(st.ctaStudioBtn)}</button>
                 </div>
               </div>
             </section>
@@ -2907,7 +2935,6 @@
           `;
         }
       }
-
       function renderAdminStudioForm() {
         const d = draftStudio;
         const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
@@ -3182,55 +3209,184 @@
           `;
         } else if (adminTab === 'site') {
           const s = state.site;
+          const principles = Array.isArray(s.principles) && s.principles.length > 0 ? s.principles : DEFAULT_DATA.site.principles;
+          const helpCust = Array.isArray(s.helpCustomerItems) && s.helpCustomerItems.length > 0 ? s.helpCustomerItems : DEFAULT_DATA.site.helpCustomerItems;
+          const helpStud = Array.isArray(s.helpStudioItems) && s.helpStudioItems.length > 0 ? s.helpStudioItems : DEFAULT_DATA.site.helpStudioItems;
           bodyHTML = `
-            <form id="site-edit-form" class="card stack" style="gap:14px;">
-              <h2 class="section-heading">全站文案、優惠與統計設定</h2>
+            <form id="site-edit-form" class="card stack" style="gap:16px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <h2 class="section-heading">全站與首頁文案、優惠與統計設定</h2>
+                <button type="submit" class="btn btn-forest btn-sm">儲存全部文案設定</button>
+              </div>
               <div id="admin-stats-summary" class="pill pill-sage" style="align-self:flex-start;">
                 👁️ 今日瀏覽：${Number(state.stats && state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats && state.stats.totalViews || 0).toLocaleString()} 人
               </div>
-              <div class="grid-2">
-                <div>
-                  <label class="label">全站預設預約優惠折扣</label>
-                  <select class="select" id="global-discount-select" name="defaultDiscountRate">
-                    ${DISCOUNT_OPTIONS.map(o => `<option value="${o.rate}" ${Math.abs(Number(s.defaultDiscountRate) - o.rate) < 0.005 ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
-                  </select>
+
+              <!-- 全站導覽與優惠 -->
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">🌐 全站導覽列、優惠與統計</div>
+                <div class="grid-2">
+                  <div>
+                    <label class="label">全站預設預約優惠折扣</label>
+                    <select class="select" id="global-discount-select" name="defaultDiscountRate">
+                      ${DISCOUNT_OPTIONS.map(o => `<option value="${o.rate}" ${Math.abs(Number(s.defaultDiscountRate) - o.rate) < 0.005 ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div><label class="label">平台優惠橫幅文案</label><input class="input" id="global-promo-input" name="promoBannerText" value="${esc(s.promoBannerText)}" /></div>
                 </div>
-                <div><label class="label">平台優惠橫幅文案</label><input class="input" id="global-promo-input" name="promoBannerText" value="${esc(s.promoBannerText)}" /></div>
+                <div class="grid-3">
+                  <div><label class="label">品牌名稱</label><input class="input" name="brandName" value="${esc(s.brandName)}" /></div>
+                  <div><label class="label">總瀏覽人次</label><input class="input" type="number" name="statTotalViews" value="${Number(state.stats && state.stats.totalViews || 0)}" min="0" /></div>
+                  <div><label class="label">今日瀏覽人次</label><input class="input" type="number" name="statTodayViews" value="${Number(state.stats && state.stats.todayViews || 0)}" min="0" /></div>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px;">
+                  <div><label class="label">導覽：首頁</label><input class="input" name="navHome" value="${esc(s.navHome)}" /></div>
+                  <div><label class="label">導覽：探索</label><input class="input" name="navExplore" value="${esc(s.navExplore)}" /></div>
+                  <div><label class="label">導覽：跨店合作</label><input class="input" name="navCollab" value="${esc(s.navCollab)}" /></div>
+                  <div><label class="label">導覽：收藏</label><input class="input" name="navSaved" value="${esc(s.navSaved)}" /></div>
+                  <div><label class="label">導覽：申請進駐</label><input class="input" name="navProfile" value="${esc(s.navProfile)}" /></div>
+                </div>
               </div>
-              <div class="grid-3">
-                <div><label class="label">品牌名稱</label><input class="input" name="brandName" value="${esc(s.brandName)}" /></div>
-                <div><label class="label">總瀏覽人次</label><input class="input" type="number" name="statTotalViews" value="${Number(state.stats && state.stats.totalViews || 0)}" min="0" /></div>
-                <div><label class="label">今日瀏覽人次</label><input class="input" type="number" name="statTodayViews" value="${Number(state.stats && state.stats.todayViews || 0)}" min="0" /></div>
+
+              <!-- 首頁 ① 主視覺 -->
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">🏠 首頁 ① 主視覺大圖與標語</div>
+                <div class="grid-2">
+                  <div><label class="label">主視覺第一行</label><input class="input" name="heroLine1" value="${esc(s.heroLine1)}" /></div>
+                  <div><label class="label">主視覺第二行</label><input class="input" name="heroLine2" value="${esc(s.heroLine2)}" /></div>
+                </div>
+                <div><label class="label">主視覺副標膠囊</label><input class="input" name="heroBadge" value="${esc(s.heroBadge)}" /></div>
+                <div class="grid-3">
+                  <div><label class="label">主視覺圖片 1</label><input class="input" name="heroImg1" value="${esc(s.heroImg1)}" /></div>
+                  <div><label class="label">主視覺圖片 2</label><input class="input" name="heroImg2" value="${esc(s.heroImg2)}" /></div>
+                  <div><label class="label">主視覺圖片 3</label><input class="input" name="heroImg3" value="${esc(s.heroImg3)}" /></div>
+                </div>
               </div>
-              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px;">
-                <div><label class="label">導覽：首頁</label><input class="input" name="navHome" value="${esc(s.navHome)}" /></div>
-                <div><label class="label">導覽：探索</label><input class="input" name="navExplore" value="${esc(s.navExplore)}" /></div>
-                <div><label class="label">導覽：跨店合作</label><input class="input" name="navCollab" value="${esc(s.navCollab)}" /></div>
-                <div><label class="label">導覽：收藏</label><input class="input" name="navSaved" value="${esc(s.navSaved)}" /></div>
-                <div><label class="label">導覽：申請進駐</label><input class="input" name="navProfile" value="${esc(s.navProfile)}" /></div>
+
+              <!-- 首頁 ② 品牌命名由來 -->
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">🏝️ 首頁 ② 品牌命名由來區塊</div>
+                <div class="grid-2">
+                  <div><label class="label">命名由來小標籤</label><input class="input" name="nameOriginBadge" value="${esc(s.nameOriginBadge)}" /></div>
+                  <div><label class="label">命名由來大標題</label><input class="input" name="nameOriginTitle" value="${esc(s.nameOriginTitle)}" /></div>
+                </div>
+                <div><label class="label">命名由來說明內容</label><textarea class="textarea" name="nameOriginDesc" rows="2">${esc(s.nameOriginDesc)}</textarea></div>
               </div>
-              <div class="grid-2">
-                <div><label class="label">主視覺第一行</label><input class="input" name="heroLine1" value="${esc(s.heroLine1)}" /></div>
-                <div><label class="label">主視覺第二行</label><input class="input" name="heroLine2" value="${esc(s.heroLine2)}" /></div>
+
+              <!-- 首頁 ③ 為什麼創立 & 三大堅持 & 金句 -->
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">💚 首頁 ③ 創立初衷、三大堅持與承諾金句</div>
+                <div class="grid-2">
+                  <div><label class="label">區塊小標籤</label><input class="input" name="whyBadge" value="${esc(s.whyBadge)}" /></div>
+                  <div><label class="label">創立初衷大標題</label><input class="input" name="whyTitle" value="${esc(s.whyTitle)}" /></div>
+                </div>
+                <div><label class="label">創立初衷第一段</label><textarea class="textarea" name="whyDesc1" rows="2">${esc(s.whyDesc1)}</textarea></div>
+                <div><label class="label">創立初衷第二段</label><textarea class="textarea" name="whyDesc2" rows="2">${esc(s.whyDesc2)}</textarea></div>
+                <div class="grid-3">
+                  ${principles.map((p, idx) => `
+                    <div class="card" style="padding:12px; background:var(--ivory);">
+                      <label class="label">堅持卡片 ${idx + 1} 標題</label>
+                      <input class="input" name="p_title_${idx}" value="${esc(p.title)}" style="margin-bottom:8px;" />
+                      <label class="label">堅持卡片 ${idx + 1} 內文</label>
+                      <textarea class="textarea" name="p_desc_${idx}" rows="3">${esc(p.desc)}</textarea>
+                    </div>
+                  `).join('')}
+                </div>
+                <div class="grid-2">
+                  <div><label class="label">創辦人承諾金句</label><input class="input" name="quote" value="${esc(s.quote)}" /></div>
+                  <div><label class="label">金句署名</label><input class="input" name="quoteAuthor" value="${esc(s.quoteAuthor)}" /></div>
+                </div>
               </div>
-              <div><label class="label">主視覺副標膠囊</label><input class="input" name="heroBadge" value="${esc(s.heroBadge)}" /></div>
-              <div class="grid-3">
-                <div><label class="label">主視覺圖片 1</label><input class="input" name="heroImg1" value="${esc(s.heroImg1)}" /></div>
-                <div><label class="label">主視覺圖片 2</label><input class="input" name="heroImg2" value="${esc(s.heroImg2)}" /></div>
-                <div><label class="label">主視覺圖片 3</label><input class="input" name="heroImg3" value="${esc(s.heroImg3)}" /></div>
+
+              <!-- 首頁 ④ 幫你解決了什麼問題 -->
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">🤝 首頁 ④ 「幫你解決了什麼問題」雙欄對照區</div>
+                <div class="grid-2">
+                  <div><label class="label">區塊大標題</label><input class="input" name="helpSectionTitle" value="${esc(s.helpSectionTitle)}" /></div>
+                  <div><label class="label">區塊副標題</label><input class="input" name="helpSectionSub" value="${esc(s.helpSectionSub)}" /></div>
+                </div>
+                <div class="grid-2">
+                  <div><label class="label">手機切換按鈕（左側文字）</label><input class="input" name="helpRoleCustomerLabel" value="${esc(s.helpRoleCustomerLabel)}" /></div>
+                  <div><label class="label">手機切換按鈕（右側文字）</label><input class="input" name="helpRoleStudioLabel" value="${esc(s.helpRoleStudioLabel)}" /></div>
+                </div>
+                <div class="grid-2">
+                  <div class="card" style="padding:14px; background:var(--ivory); display:flex; flex-direction:column; gap:10px;">
+                    <strong class="sub-text" style="color:var(--forest);">左欄：預約客人卡片</strong>
+                    <div><label class="label">左欄標題</label><input class="input" name="helpCustomerTitle" value="${esc(s.helpCustomerTitle)}" /></div>
+                    <div><label class="label">左欄痛點引言</label><textarea class="textarea" name="helpCustomerBefore" rows="2">${esc(s.helpCustomerBefore)}</textarea></div>
+                    ${helpCust.map((it, idx) => `
+                      <div style="border-top:1px dashed var(--hairline); padding-top:8px;">
+                        <label class="label">第 ${idx + 1} 點標題</label>
+                        <input class="input" name="c_title_${idx}" value="${esc(it.title)}" style="margin-bottom:6px;" />
+                        <label class="label">第 ${idx + 1} 點說明</label>
+                        <textarea class="textarea" name="c_desc_${idx}" rows="2">${esc(it.desc)}</textarea>
+                      </div>
+                    `).join('')}
+                  </div>
+                  <div class="card" style="padding:14px; background:var(--ivory); display:flex; flex-direction:column; gap:10px;">
+                    <strong class="sub-text" style="color:var(--forest);">右欄：獨立工作室卡片</strong>
+                    <div><label class="label">右欄標題</label><input class="input" name="helpStudioTitle" value="${esc(s.helpStudioTitle)}" /></div>
+                    <div><label class="label">右欄痛點引言</label><textarea class="textarea" name="helpStudioBefore" rows="2">${esc(s.helpStudioBefore)}</textarea></div>
+                    ${helpStud.map((it, idx) => `
+                      <div style="border-top:1px dashed var(--hairline); padding-top:8px;">
+                        <label class="label">第 ${idx + 1} 點標題</label>
+                        <input class="input" name="s_title_${idx}" value="${esc(it.title)}" style="margin-bottom:6px;" />
+                        <label class="label">第 ${idx + 1} 點說明</label>
+                        <textarea class="textarea" name="s_desc_${idx}" rows="2">${esc(it.desc)}</textarea>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
               </div>
-              <div class="grid-2">
-                <div><label class="label">探索頁標題</label><input class="input" name="exploreTitle" value="${esc(s.exploreTitle)}" /></div>
-                <div><label class="label">探索頁副標</label><input class="input" name="exploreSub" value="${esc(s.exploreSub)}" /></div>
+
+              <!-- 首頁 ⑤ 底部行動呼籲卡片與頁尾 -->
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">📣 首頁 ⑤ 底部行動卡片與頁尾版權</div>
+                <div class="grid-2">
+                  <div class="card" style="padding:14px; background:var(--ivory); display:flex; flex-direction:column; gap:8px;">
+                    <strong class="sub-text" style="color:var(--bronze);">左下卡片（給預約客）</strong>
+                    <div><label class="label">小標籤</label><input class="input" name="ctaCustomerBadge" value="${esc(s.ctaCustomerBadge)}" /></div>
+                    <div><label class="label">主標題</label><input class="input" name="ctaCustomerTitle" value="${esc(s.ctaCustomerTitle)}" /></div>
+                    <div><label class="label">說明內容</label><textarea class="textarea" name="ctaCustomerDesc" rows="2">${esc(s.ctaCustomerDesc)}</textarea></div>
+                    <div class="grid-2">
+                      <div><label class="label">按鈕 1 文字</label><input class="input" name="ctaCustomerBtnExplore" value="${esc(s.ctaCustomerBtnExplore)}" /></div>
+                      <div><label class="label">按鈕 2 文字</label><input class="input" name="ctaCustomerBtnCollab" value="${esc(s.ctaCustomerBtnCollab)}" /></div>
+                    </div>
+                  </div>
+                  <div class="card" style="padding:14px; background:var(--ivory); display:flex; flex-direction:column; gap:8px;">
+                    <strong class="sub-text" style="color:var(--forest);">右下卡片（給工作室）</strong>
+                    <div><label class="label">小標籤</label><input class="input" name="ctaStudioBadge" value="${esc(s.ctaStudioBadge)}" /></div>
+                    <div><label class="label">主標題</label><input class="input" name="ctaStudioTitle" value="${esc(s.ctaStudioTitle)}" /></div>
+                    <div><label class="label">說明內容</label><textarea class="textarea" name="ctaStudioDesc" rows="2">${esc(s.ctaStudioDesc)}</textarea></div>
+                    <div><label class="label">按鈕文字</label><input class="input" name="ctaStudioBtn" value="${esc(s.ctaStudioBtn)}" /></div>
+                  </div>
+                </div>
+                <div><label class="label">網站最底部版權文字</label><input class="input" name="footerCopy" value="${esc(s.footerCopy)}" /></div>
               </div>
-              <div class="grid-2">
-                <div><label class="label">跨店合作頁標題</label><input class="input" name="collabTitle" value="${esc(s.collabTitle)}" /></div>
-                <div><label class="label">跨店合作頁副標</label><input class="input" name="collabSub" value="${esc(s.collabSub)}" /></div>
+
+              <!-- 其他分頁標題 -->
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">📄 其他分頁標題與副標</div>
+                <div class="grid-2">
+                  <div><label class="label">探索頁標題</label><input class="input" name="exploreTitle" value="${esc(s.exploreTitle)}" /></div>
+                  <div><label class="label">探索頁副標</label><input class="input" name="exploreSub" value="${esc(s.exploreSub)}" /></div>
+                </div>
+                <div class="grid-2">
+                  <div><label class="label">跨店合作頁標題</label><input class="input" name="collabTitle" value="${esc(s.collabTitle)}" /></div>
+                  <div><label class="label">跨店合作頁副標</label><input class="input" name="collabSub" value="${esc(s.collabSub)}" /></div>
+                </div>
+                <div class="grid-2">
+                  <div><label class="label">收藏頁標題</label><input class="input" name="savedTitle" value="${esc(s.savedTitle)}" /></div>
+                  <div><label class="label">收藏頁副標</label><input class="input" name="savedSub" value="${esc(s.savedSub)}" /></div>
+                </div>
+                <div class="grid-3">
+                  <div><label class="label">進駐頁小標籤</label><input class="input" name="profileBadge" value="${esc(s.profileBadge)}" /></div>
+                  <div><label class="label">進駐頁標題</label><input class="input" name="profileTitle" value="${esc(s.profileTitle)}" /></div>
+                  <div><label class="label">預約紀錄標題</label><input class="input" name="inquiriesTitle" value="${esc(s.inquiriesTitle)}" /></div>
+                </div>
+                <div><label class="label">進駐頁副標說明</label><input class="input" name="profileSub" value="${esc(s.profileSub)}" /></div>
               </div>
-              <div class="grid-2">
-                <div><label class="label">創辦人承諾金句</label><input class="input" name="quote" value="${esc(s.quote)}" /></div>
-                <div><label class="label">署名</label><input class="input" name="quoteAuthor" value="${esc(s.quoteAuthor)}" /></div>
-              </div>
+
               <button type="submit" class="btn btn-forest" style="align-self:flex-end;">儲存全部文案設定</button>
             </form>
           `;
@@ -3608,6 +3764,7 @@
           }, 60);
         }
       }
+
       function openCompareModal() {
         const items = getCompareStudios();
         if (items.length === 0) { closeModal(false); return; }
@@ -4416,9 +4573,14 @@
             'exploreTitle', 'exploreSub', 'collabTitle', 'collabSub',
             'savedTitle', 'savedSub', 'profileBadge', 'profileTitle', 'profileSub', 'inquiriesTitle',
             'promoBannerText', 'heroLine1', 'heroLine2', 'heroBadge', 'heroImg1', 'heroImg2', 'heroImg3',
-            'nameOriginBadge', 'nameOriginTitle', 'nameOriginDesc', 'whyTitle', 'whyDesc1', 'whyDesc2',
-            'helpSectionTitle', 'helpSectionSub', 'helpCustomerTitle', 'helpCustomerBefore',
-            'helpStudioTitle', 'helpStudioBefore', 'quote', 'quoteAuthor'
+            'nameOriginBadge', 'nameOriginTitle', 'nameOriginDesc',
+            'whyBadge', 'whyTitle', 'whyDesc1', 'whyDesc2',
+            'helpSectionTitle', 'helpSectionSub', 'helpRoleCustomerLabel', 'helpRoleStudioLabel',
+            'helpCustomerTitle', 'helpCustomerBefore', 'helpStudioTitle', 'helpStudioBefore',
+            'quote', 'quoteAuthor',
+            'ctaCustomerBadge', 'ctaCustomerTitle', 'ctaCustomerDesc', 'ctaCustomerBtnExplore', 'ctaCustomerBtnCollab',
+            'ctaStudioBadge', 'ctaStudioTitle', 'ctaStudioDesc', 'ctaStudioBtn',
+            'footerCopy'
           ];
           simpleKeys.forEach((k) => {
             if (!fd.has(k)) return;
@@ -4426,6 +4588,10 @@
             else state.site[k] = cleanText(fd.get(k), 300);
           });
           if (fd.has('defaultDiscountRate')) state.site.defaultDiscountRate = Number(fd.get('defaultDiscountRate'));
+          state.site.principles = (state.site.principles || DEFAULT_DATA.site.principles).map((it, idx) => ({
+            title: fd.has('p_title_' + idx) ? cleanText(fd.get('p_title_' + idx), 120) : it.title,
+            desc: fd.has('p_desc_' + idx) ? cleanText(fd.get('p_desc_' + idx), 300) : it.desc
+          }));
           state.site.helpCustomerItems = (state.site.helpCustomerItems || []).map((it, idx) => ({
             title: fd.has('c_title_' + idx) ? cleanText(fd.get('c_title_' + idx), 120) : it.title,
             desc: fd.has('c_desc_' + idx) ? cleanText(fd.get('c_desc_' + idx), 300) : it.desc
