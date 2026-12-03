@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="zh-Hant-TW">
 <head>
@@ -35,6 +36,7 @@
       --fs-help-card-title: 16px;
       --fs-help-item-title: 15px;
       --fs-help-item-desc: 13px;
+      --fs-principle-title: 12px;
       --fs-principle: 13px;
       --fs-quote: 16px;
       --fs-card-title: 15px;
@@ -290,6 +292,11 @@
     }
     .help-item-desc-text {
       font-size: calc(var(--fs-help-item-desc) * var(--font-scale));
+      line-height: 1.6;
+    }
+    .principle-title-text {
+      font-size: calc(var(--fs-principle-title) * var(--font-scale));
+      font-weight: 700;
       line-height: 1.6;
     }
     .principle-text {
@@ -939,6 +946,12 @@
 
   <!-- 提示訊息 -->
   <div class="toast hidden" id="toast"></div>
+```
+
+---
+
+### 第 2 段（`<script>` 至 `renderAll()` 結束）
+```html
   <script>
     const SUPABASE_URL = 'https://mkpqgqswvfocwtfrqmwk.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_TuML5B1VYW8KfXWmZqsnxg_gn1t0hiZ';
@@ -1091,7 +1104,7 @@
       const DEFAULT_FONT_SIZES = {
         logoHeight: 60, nav: 14, mobileNav: 11, brand: 20, hero: 28, heroBadge: 12,
         heading: 20, body: 14, pill: 12, subText: 12, helpCardTitle: 16,
-        helpItemTitle: 15, helpItemDesc: 13, principle: 13, quote: 16,
+        helpItemTitle: 15, helpItemDesc: 13, principleTitle: 12, principle: 13, quote: 16,
         cardTitle: 15, cardMeta: 12, btn: 13
       };
 
@@ -1104,7 +1117,8 @@
         heroBadge: { key: 'heroBadge', group: 'home', label: '首頁主視覺副標膠囊', hint: '白色大標題下方的深色膠囊小字', min: 10, max: 22, cssVar: '--fs-hero-badge' },
         heading: { key: 'heading', group: 'home', label: '各區塊與頁面大標題', hint: '如「為什麼會選用室嶼」「探索工作室」標題', min: 16, max: 34, cssVar: '--fs-heading' },
         body: { key: 'body', group: 'home', label: '一般內文與故事段落', hint: '品牌故事、介紹與說明段落的基準字級', min: 12, max: 24, cssVar: '--fs-body' },
-        principle: { key: 'principle', group: 'home', label: '三大堅持小卡內文', hint: '首頁「01 只收錄獨立創作者…」3 張小卡文字', min: 11, max: 22, cssVar: '--fs-principle' },
+        principleTitle: { key: 'principleTitle', group: 'home', label: '三大堅持小卡標題', hint: '首頁「01 只收錄獨立創作者／02 人工審核優質認證／03 不畫大餅，誠實陪伴」標題', min: 11, max: 24, cssVar: '--fs-principle-title' },
+        principle: { key: 'principle', group: 'home', label: '三大堅持小卡內文', hint: '首頁「01 只收錄獨立創作者…」3 張小卡內文', min: 11, max: 22, cssVar: '--fs-principle' },
         quote: { key: 'quote', group: 'home', label: '創辦人承諾金句', hint: '「我們不保證訂單，只承諾認真審核每一間工作室。」', min: 13, max: 28, cssVar: '--fs-quote' },
         helpCardTitle: { key: 'helpCardTitle', group: 'help', label: '對照卡上方綠色標題', hint: '「幫助了想找好工作室的你／用心創作的工作室」', min: 13, max: 26, cssVar: '--fs-help-card-title' },
         helpItemTitle: { key: 'helpItemTitle', group: 'help', label: '第 1～4 點粗體小標題', hint: '對照卡中 1～4 項的粗體重點句', min: 12, max: 24, cssVar: '--fs-help-item-title' },
@@ -1998,7 +2012,7 @@
           if (showDoneToast) showToast('雲端同步連線失敗，請檢查網路或控制台錯誤');
         }
       }
-function buildLineUrl(studio) {
+      function buildLineUrl(studio) {
         const custom = studio && studio.lineUrl ? String(studio.lineUrl).trim() : '';
         if (custom) return safeHrefUrl(/^https?:\/\//i.test(custom) ? custom : 'https://' + custom);
         const raw = studio && studio.line ? String(studio.line).trim() : '';
@@ -2679,15 +2693,15 @@ function buildLineUrl(studio) {
               </div>
               <div class="grid-3">
                 <div class="card" style="background:var(--linen); padding:16px;">
-                  <div class="sub-text" style="font-weight:700; color:var(--forest);">01 只收錄獨立創作者</div>
+                  <div class="principle-title-text" style="color:var(--forest);">01 只收錄獨立創作者</div>
                   <p class="principle-text" style="color:var(--muted); margin-top:6px;">不收大型連鎖品牌，保留每一份親手製作與一對一接案的溫度。</p>
                 </div>
                 <div class="card" style="background:var(--linen); padding:16px;">
-                  <div class="sub-text" style="font-weight:700; color:var(--forest);">02 人工審核優質認證</div>
+                  <div class="principle-title-text" style="color:var(--forest);">02 人工審核優質認證</div>
                   <p class="principle-text" style="color:var(--muted); margin-top:6px;">標章絕不販售，確認實拍作品、價格透明與用料品質才授予。</p>
                 </div>
                 <div class="card" style="background:var(--linen); padding:16px;">
-                  <div class="sub-text" style="font-weight:700; color:var(--forest);">03 不畫大餅，誠實陪伴</div>
+                  <div class="principle-title-text" style="color:var(--forest);">03 不畫大餅，誠實陪伴</div>
                   <p class="principle-text" style="color:var(--muted); margin-top:6px;">不向店家收高額廣告抽成，把好作品與對的客人安心連在一起。</p>
                 </div>
               </div>
@@ -3267,6 +3281,8 @@ function buildLineUrl(studio) {
                       <div class="studio-meta" style="margin-top:0;"><span class="studio-loc">客製化禮品・台北大安</span><span class="studio-price">$980起</span></div>
                       <p class="body-text" style="color:var(--muted);">這是一般內文與故事段落的預覽文字。</p>
                       <p class="sub-text" style="color:var(--muted);">補充小字預覽：全預約制・含包裝</p>
+                      <div class="principle-title-text" style="color:var(--forest);">01 只收錄獨立創作者（三大堅持標題預覽）</div>
+                      <div class="principle-text" style="color:var(--muted);">三大堅持小卡內文預覽文字。</div>
                       <div><span class="btn btn-forest">按鈕文字預覽 →</span></div>
                     </div>
                   </div>
@@ -3374,6 +3390,12 @@ function buildLineUrl(studio) {
           renderFront();
         }
       }
+```
+
+---
+
+### 第 3 段（`applyAdminLockCountdownUI()` 至 `</html>`）
+```html
       function applyAdminLockCountdownUI() {
         const lockState = getLoginLockState();
         const now = Date.now();
