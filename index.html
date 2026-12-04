@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.unsplash.com; font-src 'self' data:; connect-src 'self' https://mkpqgqswvfocwtfrqmwk.supabase.co wss://mkpqgqswvfocwtfrqmwk.supabase.co; object-src 'none'; base-uri 'self';" />
   <title>室嶼 SHIYU｜陪你找尋契合的獨立工作室</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -1030,6 +1031,49 @@
       function isValidTwPhone(phone) {
         const cleaned = String(phone == null ? '' : phone).replace(/[\s-]+/g, '');
         return /^09\d{8}$/.test(cleaned);
+      }
+
+      function validateOptionalContact(rawVal) {
+        const trimmed = cleanText(rawVal, 40);
+        if (!trimmed) return { ok: true, value: '未留聯繫（由顧客主動聯繫）' };
+        if (/^[\d\s\-+()]+$/.test(trimmed)) {
+          const digits = trimmed.replace(/[\s\-]+/g, '');
+          if (!isValidTwPhone(digits)) {
+            return { ok: false, message: '若填寫手機號碼，請輸入 09 開頭的 10 碼台灣手機（或改填 LINE ID／留空）' };
+          }
+          return { ok: true, value: digits };
+        }
+        if (trimmed.length < 2) {
+          return { ok: false, message: '聯繫方式長度過短，請填寫完整 LINE ID 或留空' };
+        }
+        return { ok: true, value: trimmed };
+      }
+
+      function isValidDateStr(dateStr) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '').trim());
+        if (!m) return false;
+        const y = Number(m[1]), mo = Number(m[2]), da = Number(m[3]);
+        const d = new Date(y, mo - 1, da);
+        return d.getFullYear() === y && d.getMonth() === mo - 1 && d.getDate() === da;
+      }
+
+      function setFormSubmitting(form, isSubmitting, loadingText) {
+        if (!form) return;
+        const btn = form.querySelector('button[type="submit"]');
+        if (isSubmitting) {
+          form.dataset.submitting = '1';
+          if (btn) {
+            if (!btn.dataset.origText) btn.dataset.origText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = loadingText || '送出中...';
+          }
+        } else {
+          delete form.dataset.submitting;
+          if (btn) {
+            btn.disabled = false;
+            if (btn.dataset.origText) btn.textContent = btn.dataset.origText;
+          }
+        }
       }
 
       const rateLimitMemory = {};
@@ -3192,7 +3236,7 @@
                 : state.inquiries.map(inq => `
                     <div class="admin-row">
                       <div>
-                        <strong>${esc(inq.customerName)}</strong>（${esc(inq.contact)}）→ <strong>${esc(inq.studioName)}</strong>
+                        <strong>${esc(inq.customerName)}</strong>（${esc(inq.contact || '未填寫聯繫方式')}）→ <strong>${esc(inq.studioName)}</strong>
                         <div class="sub-text" style="color:var(--muted);">項目：${esc(inq.service)} ｜ 日期：${esc(inq.datePref)} ｜ ${esc(inq.createdAt)}</div>
                         ${inq.note ? `<div class="sub-text">備註：${esc(inq.note)}</div>` : ''}
                       </div>
@@ -3272,8 +3316,6 @@
                 </div>
                 <div><label class="label">命名由來說明內容</label><textarea class="textarea" name="nameOriginDesc" rows="2">${esc(s.nameOriginDesc)}</textarea></div>
               </div>
-
-              <!-- 首頁 ③ 為什麼創立 & 三大堅持 & 金句 -->
               <div class="admin-site-group">
                 <div class="admin-site-group-title">💚 首頁 ③ 創立初衷、三大堅持與承諾金句</div>
                 <div class="grid-2">
@@ -3629,13 +3671,14 @@
         }, 50);
       }
 
-      function renderCommentsSectionHTML(studioId) {
+      function renderCommentsSectionHTML(studioId, justPosted) {
         const studioComments = getStudioComments(studioId);
         return `
           <div class="service-head-bar" style="justify-content:space-between; margin-bottom:12px;">
             <span class="body-text" style="font-weight:700;">💬 顧客留言區 (${studioComments.length})</span>
             <span class="sub-text" style="color:var(--muted);">歡迎分享實際體驗與作品心得</span>
           </div>
+          ${justPosted ? '<div class="pill pill-sage" style="margin-bottom:10px; display:inline-flex;">✓ 感謝分享！您的留言已成功送出並公開顯示。</div>' : ''}
           <div class="comments-list">
             ${studioComments.length === 0
               ? `<div class="sub-text" style="color:var(--muted); text-align:center; padding:12px 0;">目前還沒有留言，歡迎成為第一位留下心得的人！</div>`
@@ -3735,7 +3778,7 @@
               : ''
             }
             <div id="inquiry-box" class="hidden card" style="border-color:var(--forest);"></div>
-            <div class="card" id="studio-comments-section" style="padding:16px;">${renderCommentsSectionHTML(s.id)}</div>
+            <div class="card" id="studio-comments-section" style="padding:16px;">${renderCommentsSectionHTML(s.id, false)}</div>
             <div class="grid-2">
               <div class="social-btn-group">
                 ${safeLineHref
@@ -4158,7 +4201,7 @@
             <form id="inquiry-form" class="stack" style="margin-top:0;" data-studio-id="${esc(el.dataset.id)}" data-service="${esc(savedServiceLabel)}" data-rate-label="${esc(rateLabel)}">
               <div class="grid-2">
                 <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" placeholder="例如：林小姐" /></div>
-                <div><label class="label" for="inquiry-contact-input">台灣手機號碼 *</label><input class="input" type="tel" id="inquiry-contact-input" name="contact" required maxlength="20" placeholder="請輸入 09 開頭手機號碼（例如：0912345678）" inputmode="tel" /></div>
+                <div><label class="label" for="inquiry-contact-input">偏好的聯繫方式（LINE ID 或手機，選填）</label><input class="input" type="text" id="inquiry-contact-input" name="contact" maxlength="40" placeholder="例如：LINE: @id 或 0912345678（亦可留空主動聯繫）" /></div>
               </div>
               <div><label class="label" for="inquiry-date-input">期望預約日期（選填，點擊選擇日期）</label><input class="input" type="date" id="inquiry-date-input" name="datePref" min="${getTodayDateStr()}" /></div>
               <div><label class="label" for="inquiry-note-input">備註（選填，上限 300 字）</label><textarea class="textarea" id="inquiry-note-input" name="note" rows="2" maxlength="300" placeholder="例如：希望時段（下午）、客製文字內容、特殊需求等..."></textarea></div>
@@ -4175,10 +4218,10 @@
             <form id="collab-inquiry-form" class="stack" style="margin-top:0;" data-partners="${esc(el.dataset.partners || '')}" data-service="${esc(el.dataset.title || '')}（聯名價 ${esc(el.dataset.price || '')}）">
               <div class="grid-2">
                 <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" placeholder="例如：林小姐" /></div>
-                <div><label class="label">台灣手機號碼 *</label><input class="input" type="tel" name="contact" required maxlength="20" placeholder="請輸入 09 開頭手機號碼（例如：0912345678）" inputmode="tel" /></div>
+                <div><label class="label" for="collab-contact-input">偏好的聯繫方式（LINE ID 或手機，選填）</label><input class="input" type="text" id="collab-contact-input" name="contact" maxlength="40" placeholder="例如：LINE: @id 或 0912345678（亦可留空主動聯繫）" /></div>
               </div>
-              <div><label class="label">期望取貨／預約日期（選填）</label><input class="input" type="date" name="datePref" min="${getTodayDateStr()}" /></div>
-              <div><label class="label">客製備註（選填，上限 300 字）</label><textarea class="textarea" name="note" rows="2" maxlength="300" placeholder="例如：刻字內容、喜愛色系／香氣、希望自取或宅配等..."></textarea></div>
+              <div><label class="label" for="collab-date-input">期望取貨／預約日期（選填）</label><input class="input" type="date" id="collab-date-input" name="datePref" min="${getTodayDateStr()}" /></div>
+              <div><label class="label" for="collab-note-input">客製備註（選填，上限 300 字）</label><textarea class="textarea" id="collab-note-input" name="note" rows="2" maxlength="300" placeholder="例如：刻字內容、喜愛色系／香氣、希望自取或宅配等..."></textarea></div>
               <button type="submit" class="btn btn-forest btn-sm">送出跨店聯名預約詢問</button>
             </form>
           `;
@@ -4618,147 +4661,233 @@
           if (adminStatsEl) adminStatsEl.textContent = `👁️ 今日瀏覽：${Number(state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats.totalViews || 0).toLocaleString()} 人`;
           showToast('已儲存並同步全站標題、文案與統計設定！');
         } else if (form.id === 'apply-form') {
+          if (form.dataset.submitting === '1') return;
           const rlCheck = checkRateLimit('apply', 20000, false);
           if (!rlCheck.allowed) { showToast(`申請送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
           const fd = new FormData(form);
-          const name = cleanText(fd.get('name'), 40), district = cleanText(fd.get('district'), 20);
-          const ig = cleanText(fd.get('ig'), 80), line = cleanText(fd.get('line'), 80);
-          const tagline = cleanText(fd.get('tagline'), 150), rawPrice = Number(fd.get('minPrice'));
-          if (!name || !ig) { showToast('請完整填寫工作室名稱與 Instagram'); return; }
-          if (!Number.isFinite(rawPrice) || rawPrice < 0 || rawPrice > 1000000) { showToast('最低起價須介於 0 至 1,000,000 之間'); return; }
-          const city = normalizeCity(fd.get('city'), district), priceVal = Math.round(rawPrice);
+          const name = cleanText(fd.get('name'), 40);
+          const district = cleanText(fd.get('district'), 20);
+          const ig = cleanText(fd.get('ig'), 80);
+          const line = cleanText(fd.get('line'), 80);
+          const tagline = cleanText(fd.get('tagline'), 150);
+          const rawPriceStr = String(fd.get('minPrice') ?? '').trim();
+          const rawPrice = Number(rawPriceStr);
+
+          if (form.elements.name) form.elements.name.value = name;
+          if (form.elements.district) form.elements.district.value = district;
+          if (form.elements.ig) form.elements.ig.value = ig;
+          if (form.elements.line) form.elements.line.value = line;
+          if (form.elements.tagline) form.elements.tagline.value = tagline;
+
+          if (!name || !ig) { showToast('請完整填寫工作室名稱與 Instagram（不可為純空白）'); return; }
+          if (!rawPriceStr || !Number.isFinite(rawPrice) || rawPrice < 0 || rawPrice > 1000000) {
+            showToast('最低起價須為 0 至 1,000,000 之間的數字'); return;
+          }
+
+          const city = normalizeCity(fd.get('city'), district);
+          const priceVal = Math.round(rawPrice);
           const newStudio = {
-            id: 'studio-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), name: name,
+            id: 'studio-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            name: name,
             category: CATEGORIES.includes(fd.get('category')) ? fd.get('category') : CATEGORIES[0],
-            city: city, location: city + district, address: '新進駐審核中（全預約制）', style: '法式簡約',
-            minPrice: priceVal, baseSavedCount: 0, certified: false, status: 'pending', discountRate: 'default',
-            tagline: tagline || '新申請加入之獨立創作者。', story: tagline || '歡迎預約體驗。',
+            city: city,
+            location: city + district,
+            address: '新進駐審核中（全預約制）',
+            style: '法式簡約',
+            minPrice: priceVal,
+            baseSavedCount: 0,
+            certified: false,
+            status: 'pending',
+            discountRate: 'default',
+            tagline: tagline || '新申請加入之獨立創作者。',
+            story: tagline || '歡迎預約體驗。',
             coverImage: 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
-            bookingInfo: '採預約制', ig: ig, igUrl: '', line: line, lineUrl: '',
+            bookingInfo: '採預約制',
+            ig: ig,
+            igUrl: '',
+            line: line,
+            lineUrl: '',
             services: [{ name: '基礎體驗項目', price: '$' + priceVal.toLocaleString(), duration: '90 分鐘' }]
           };
-          const submitBtn = form.querySelector('button[type="submit"]');
-          const origBtnText = submitBtn ? submitBtn.textContent : '';
-          if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '送出申請中...'; }
-          if (isSupabaseConfigured()) {
-            try {
+
+          setFormSubmitting(form, true, '送出申請中...');
+          try {
+            if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('studios').insert(toSupabaseStudio(newStudio));
               if (error) {
-                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-                showToast('雲端送出失敗：' + error.message); return;
+                showToast('雲端送出失敗：' + error.message);
+                return;
               }
-            } catch (err) {
-              if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-              showToast('雲端連線失敗，請稍後再試'); return;
             }
+            checkRateLimit('apply', 20000, true);
+            state.studios.unshift(newStudio);
+            saveState();
+            form.reset();
+            applySubmittedStudioName = newStudio.name;
+            renderAll();
+            showToast(`已送出「${newStudio.name}」進駐申請，待管理員核准後上架！`);
+          } catch (err) {
+            showToast('雲端連線失敗，請稍後再試');
+          } finally {
+            setFormSubmitting(form, false);
           }
-          checkRateLimit('apply', 20000, true);
-          state.studios.unshift(newStudio); saveState();
-          applySubmittedStudioName = newStudio.name; renderAll();
-          showToast(`已送出「${newStudio.name}」進駐申請，待管理員核准後上架！`);
         } else if (form.id === 'studio-comment-form') {
+          if (form.dataset.submitting === '1') return;
           const rlCheck = checkRateLimit('comment', 10000, false);
           if (!rlCheck.allowed) { showToast(`留言過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
           const fd = new FormData(form), studioId = form.dataset.studioId;
           const author = cleanText(fd.get('author'), 30), text = cleanText(fd.get('text'), 300);
-          if (!author || !text) { showToast('請輸入稱呼與留言內容'); return; }
+
+          if (form.elements.author) form.elements.author.value = author;
+          if (form.elements.text) form.elements.text.value = text;
+
+          if (!author || !text) { showToast('請輸入稱呼與留言內容（不可為純空白）'); return; }
           const st = getApprovedStudios().find(x => x.id === studioId);
           if (!st) return;
-          const newCmt = { id: 'cmt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), studioId: studioId, studioName: st.name, author: author, text: text, createdAt: new Date().toLocaleDateString('zh-TW') };
-          const submitBtn = form.querySelector('button[type="submit"]');
-          const origBtnText = submitBtn ? submitBtn.textContent : '';
-          if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '送出中...'; }
-          if (isSupabaseConfigured()) {
-            try {
+
+          const newCmt = {
+            id: 'cmt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            studioId: studioId,
+            studioName: st.name,
+            author: author,
+            text: text,
+            createdAt: new Date().toLocaleDateString('zh-TW')
+          };
+
+          setFormSubmitting(form, true, '送出中...');
+          try {
+            if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('comments').insert(toSupabaseComment(newCmt));
               if (error) {
-                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-                showToast('雲端送出失敗：' + error.message); return;
+                showToast('雲端送出失敗：' + error.message);
+                return;
               }
-            } catch (err) {
-              if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-              showToast('雲端連線失敗，請稍後再試'); return;
             }
+            checkRateLimit('comment', 10000, true);
+            if (!Array.isArray(state.comments)) state.comments = [];
+            state.comments.unshift(newCmt);
+            saveState();
+            form.reset();
+            const cmtSec = document.getElementById('studio-comments-section');
+            if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(studioId, true);
+            else openStudioModal(studioId, false, true);
+            if (frontTab === 'explore') renderExploreResults(); else if (frontTab === 'saved') renderFront();
+            showToast('已發布留言！');
+          } catch (err) {
+            showToast('雲端連線失敗，請稍後再試');
+          } finally {
+            setFormSubmitting(form, false);
           }
-          checkRateLimit('comment', 10000, true);
-          if (!Array.isArray(state.comments)) state.comments = [];
-          state.comments.unshift(newCmt);
-          saveState();
-          const cmtSec = document.getElementById('studio-comments-section');
-          if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(studioId); else openStudioModal(studioId, false, true);
-          if (frontTab === 'explore') renderExploreResults(); else if (frontTab === 'saved') renderFront();
-          showToast('已發布留言！');
         } else if (form.id === 'inquiry-form') {
+          if (form.dataset.submitting === '1') return;
           const rlCheck = checkRateLimit('inquiry', 15000, false);
           if (!rlCheck.allowed) { showToast(`詢問送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
           const fd = new FormData(form);
-          const customerName = cleanText(fd.get('customerName'), 30), rawContact = cleanText(fd.get('contact'), 20);
-          const note = cleanText(fd.get('note'), 300), datePref = cleanText(fd.get('datePref') || '未指定日期', 20);
-          if (!customerName) { showToast('請輸入您的稱呼'); return; }
-          if (!isValidTwPhone(rawContact)) { showToast('請輸入正確的台灣手機號碼（09 開頭共 10 碼）'); return; }
+          const customerName = cleanText(fd.get('customerName'), 30);
+          const contactRes = validateOptionalContact(fd.get('contact'));
+          const rawDate = cleanText(fd.get('datePref'), 20);
+          const note = cleanText(fd.get('note'), 300);
+
+          if (form.elements.customerName) form.elements.customerName.value = customerName;
+          if (form.elements.note) form.elements.note.value = note;
+
+          if (!customerName) { showToast('請輸入您的稱呼（不可為純空白）'); return; }
+          if (!contactRes.ok) { showToast(contactRes.message); return; }
+          if (rawDate && (!isValidDateStr(rawDate) || rawDate < getTodayDateStr())) {
+            showToast('請選擇有效且不早於今日的預約日期'); return;
+          }
           const st = getApprovedStudios().find(x => x.id === form.dataset.studioId);
           if (!st) return;
+
           const newInq = {
-            id: 'inq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), studioName: st.name, service: cleanText(form.dataset.service, 120),
-            customerName: customerName, contact: rawContact.replace(/[\s-]+/g, ''),
-            datePref: datePref || '未指定日期', note: note, createdAt: new Date().toLocaleDateString('zh-TW'), status: '待回覆'
+            id: 'inq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            studioName: st.name,
+            service: cleanText(form.dataset.service, 120),
+            customerName: customerName,
+            contact: contactRes.value,
+            datePref: rawDate || '未指定日期',
+            note: note,
+            createdAt: new Date().toLocaleDateString('zh-TW'),
+            status: '待回覆'
           };
-          const submitBtn = form.querySelector('button[type="submit"]');
-          const origBtnText = submitBtn ? submitBtn.textContent : '';
-          if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '送出中...'; }
-          if (isSupabaseConfigured()) {
-            try {
+
+          setFormSubmitting(form, true, '送出中...');
+          try {
+            if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('inquiries').insert(toSupabaseInquiry(newInq));
               if (error) {
-                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-                showToast('雲端送出失敗：' + error.message); return;
+                showToast('雲端送出失敗：' + error.message);
+                return;
               }
-            } catch (err) {
-              if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-              showToast('雲端連線失敗，請稍後再試'); return;
             }
+            checkRateLimit('inquiry', 15000, true);
+            state.inquiries.unshift(newInq);
+            saveState();
+            const rateLabel = form.dataset.rateLabel || '';
+            form.reset();
+            const confirmMsg = rateLabel
+              ? `✓ 已送出預約詢問！待工作室確認檔期並完成預約後，結帳即可享有平台 ${esc(rateLabel)} 優惠（可於「${esc(state.site.navProfile)} / 紀錄」查看）。`
+              : `✓ 已送出預約詢問！待工作室確認檔期後將盡快與您聯繫（可於「${esc(state.site.navProfile)} / 紀錄」查看）。`;
+            const inqBox = document.getElementById('inquiry-box');
+            if (inqBox) inqBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">${confirmMsg}</div>`;
+            showToast('預約詢問已送出');
+          } catch (err) {
+            showToast('雲端連線失敗，請稍後再試');
+          } finally {
+            setFormSubmitting(form, false);
           }
-          checkRateLimit('inquiry', 15000, true);
-          state.inquiries.unshift(newInq); saveState();
-          const rateLabel = form.dataset.rateLabel || '';
-          const confirmMsg = rateLabel
-            ? `✓ 已送出預約詢問！待工作室確認檔期並完成預約後，結帳即可享有平台 ${esc(rateLabel)} 優惠（可於「${esc(state.site.navProfile)} / 紀錄」查看）。`
-            : `✓ 已送出預約詢問！待工作室確認檔期後將盡快與您聯繫（可於「${esc(state.site.navProfile)} / 紀錄」查看）。`;
-          document.getElementById('inquiry-box').innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">${confirmMsg}</div>`;
-          showToast('預約詢問已送出');
         } else if (form.id === 'collab-inquiry-form') {
+          if (form.dataset.submitting === '1') return;
           const rlCheck = checkRateLimit('inquiry', 15000, false);
           if (!rlCheck.allowed) { showToast(`詢問送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
           const fd = new FormData(form);
-          const customerName = cleanText(fd.get('customerName'), 30), rawContact = cleanText(fd.get('contact'), 20);
-          const note = cleanText(fd.get('note'), 300), datePref = cleanText(fd.get('datePref') || '未指定日期', 20);
-          if (!customerName) { showToast('請輸入您的稱呼'); return; }
-          if (!isValidTwPhone(rawContact)) { showToast('請輸入正確的台灣手機號碼（09 開頭共 10 碼）'); return; }
+          const customerName = cleanText(fd.get('customerName'), 30);
+          const contactRes = validateOptionalContact(fd.get('contact'));
+          const rawDate = cleanText(fd.get('datePref'), 20);
+          const note = cleanText(fd.get('note'), 300);
+
+          if (form.elements.customerName) form.elements.customerName.value = customerName;
+          if (form.elements.note) form.elements.note.value = note;
+
+          if (!customerName) { showToast('請輸入您的稱呼（不可為純空白）'); return; }
+          if (!contactRes.ok) { showToast(contactRes.message); return; }
+          if (rawDate && (!isValidDateStr(rawDate) || rawDate < getTodayDateStr())) {
+            showToast('請選擇有效且不早於今日的預約日期'); return;
+          }
+
           const newInq = {
-            id: 'inq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), studioName: '[跨店聯名] ' + cleanText(form.dataset.partners || '', 80),
-            service: cleanText(form.dataset.service || '跨店聯名套餐', 120), customerName: customerName,
-            contact: rawContact.replace(/[\s-]+/g, ''), datePref: datePref || '未指定日期',
-            note: note, createdAt: new Date().toLocaleDateString('zh-TW'), status: '待回覆'
+            id: 'inq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            studioName: '[跨店聯名] ' + cleanText(form.dataset.partners || '', 80),
+            service: cleanText(form.dataset.service || '跨店聯名套餐', 120),
+            customerName: customerName,
+            contact: contactRes.value,
+            datePref: rawDate || '未指定日期',
+            note: note,
+            createdAt: new Date().toLocaleDateString('zh-TW'),
+            status: '待回覆'
           };
-          const submitBtn = form.querySelector('button[type="submit"]');
-          const origBtnText = submitBtn ? submitBtn.textContent : '';
-          if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '送出中...'; }
-          if (isSupabaseConfigured()) {
-            try {
+
+          setFormSubmitting(form, true, '送出中...');
+          try {
+            if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('inquiries').insert(toSupabaseInquiry(newInq));
               if (error) {
-                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-                showToast('雲端送出失敗：' + error.message); return;
+                showToast('雲端送出失敗：' + error.message);
+                return;
               }
-            } catch (err) {
-              if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = origBtnText; }
-              showToast('雲端連線失敗，請稍後再試'); return;
             }
+            checkRateLimit('inquiry', 15000, true);
+            state.inquiries.unshift(newInq);
+            saveState();
+            form.reset();
+            const collabBox = document.getElementById('collab-inquiry-box');
+            if (collabBox) collabBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫（可於「${esc(state.site.navProfile)} / 紀錄」查看）。</div>`;
+            showToast('聯名套餐詢問已送出');
+          } catch (err) {
+            showToast('雲端連線失敗，請稍後再試');
+          } finally {
+            setFormSubmitting(form, false);
           }
-          checkRateLimit('inquiry', 15000, true);
-          state.inquiries.unshift(newInq); saveState();
-          document.getElementById('collab-inquiry-box').innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫（可於「${esc(state.site.navProfile)} / 紀錄」查看）。</div>`;
-          showToast('聯名套餐詢問已送出');
         }
       });
 
