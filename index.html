@@ -1547,6 +1547,7 @@
       let backdropMouseDownOnSelf = false;
       let applySubmittedStudioName = '';
       let applyDraftCoverImage = '';
+      let applyDraftServices = [{ name: '', price: '', duration: '' }];
       let isProcessingApplyImage = false;
       const MAX_APPLY_IMG_BYTES = 2 * 1024 * 1024;
       let adminLockTimer = null;
@@ -1554,6 +1555,17 @@
       let supabaseClientCache = null;
       let siteSettingsSyncTimer = null;
       let lockedScrollY = 0;
+
+      function renderApplyServicesHTML() {
+        return (applyDraftServices || []).map((srv, idx) => `
+          <div class="service-edit-row">
+            <input class="input" data-apply-srv-idx="${idx}" data-apply-srv-field="name" value="${esc(srv.name)}" maxlength="80" placeholder="項目名稱（如：基礎體驗項目）" />
+            <input class="input" data-apply-srv-idx="${idx}" data-apply-srv-field="price" value="${esc(srv.price)}" maxlength="40" placeholder="價格（如 $1,200）" />
+            <input class="input" data-apply-srv-idx="${idx}" data-apply-srv-field="duration" value="${esc(srv.duration)}" maxlength="120" placeholder="時長或備註（如：90 分鐘）" />
+            <button type="button" class="btn btn-danger btn-sm" data-action="apply-del-service" data-idx="${idx}">刪除</button>
+          </div>
+        `).join('');
+      }
 
       function processApplyCoverFile(file) {
         return new Promise((resolve, reject) => {
@@ -3013,23 +3025,24 @@
                   </div>
                 ` : ''}
                 <form id="apply-form" class="stack" style="gap:12px;">
-                  <div class="grid-2">
+                  <div class="grid-3">
                     <div><label class="label">工作室名稱 *</label><input class="input" name="name" required maxlength="40" placeholder="例如：暮色花藝工作室" /></div>
                     <div>
                       <label class="label">服務分類 *</label>
                       <select class="select" name="category">${CATEGORIES.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
                     </div>
+                    <div>
+                      <label class="label">風格 *</label>
+                      <select class="select" name="style">${STYLES.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select>
+                    </div>
                   </div>
                   <div class="grid-3">
                     <div><label class="label">所在縣市 *</label><select class="select" name="city">${cityOptionsHTML('台北', false)}</select></div>
-                    <div><label class="label">區域／捷運周邊</label><input class="input" name="district" maxlength="20" placeholder="例如：大安、西區" /></div>
+                    <div><label class="label">顯示地區（如：台北大安）</label><input class="input" name="location" maxlength="40" placeholder="例如：台北大安（未填將顯示縣市）" /></div>
                     <div><label class="label">最低起價（新台幣）*</label><input class="input" type="number" name="minPrice" required min="0" max="1000000" value="1000" /></div>
                   </div>
-                  <div class="grid-2">
-                    <div><label class="label">Instagram 帳號或連結 *</label><input class="input" name="ig" required maxlength="80" placeholder="例如：@your.studio" /></div>
-                    <div><label class="label">官方 LINE ID 或連結（選填）</label><input class="input" name="line" maxlength="80" placeholder="例如：@yourline" /></div>
-                  </div>
-                  <div><label class="label">一句話介紹與創作理念（上限 150 字）</label><textarea class="textarea" name="tagline" rows="2" maxlength="150" placeholder="分享你們的風格特色、客製服務或擅長項目..."></textarea></div>
+                  <div><label class="label">詳細地址／交通說明</label><input class="input" name="address" maxlength="150" placeholder="例如：捷運忠孝復興站步行 5 分鐘（或註明全預約制）" /></div>
+                  <div><label class="label">預約規則說明</label><input class="input" name="bookingInfo" maxlength="150" placeholder="例如：每週二公休｜採預約制，客製項目請提前 3 日聯繫" /></div>
                   <div>
                     <label class="label" for="apply-cover-input">工作室圖案／作品封面（支援 JPG、PNG、WebP，檔案大小上限 2MB）</label>
                     <input class="input" type="file" id="apply-cover-input" name="coverFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
@@ -3039,6 +3052,23 @@
                       <img id="apply-cover-preview-img" src="${esc(safeUrl(applyDraftCoverImage, ''))}" alt="工作室圖案預覽" style="width:128px; height:80px; object-fit:cover; border-radius:12px; border:1px solid var(--hairline); background:var(--sand);" />
                       <button type="button" class="btn btn-ivory btn-sm" data-action="clear-apply-cover">移除圖片</button>
                     </div>
+                  </div>
+                  <div><label class="label">一句話理念（上限 180 字）</label><input class="input" name="tagline" maxlength="180" placeholder="用一句話介紹你們的風格特色與創作溫度..." /></div>
+                  <div><label class="label">品牌故事（上限 1000 字）</label><textarea class="textarea" name="story" rows="3" maxlength="1000" placeholder="分享品牌成立初衷、用料堅持、客製服務流程或擅長項目..."></textarea></div>
+                  <div class="grid-2">
+                    <div><label class="label">LINE ID / 顯示名稱（選填）</label><input class="input" name="line" maxlength="100" placeholder="例如：@yourline" /></div>
+                    <div><label class="label">自訂 LINE 連結網址（選填）</label><input class="input" name="lineUrl" placeholder="https://lin.ee/..." /></div>
+                  </div>
+                  <div class="grid-2">
+                    <div><label class="label">Instagram 帳號 *</label><input class="input" name="ig" required maxlength="100" placeholder="例如：@your.studio" /></div>
+                    <div><label class="label">自訂 IG 連結網址（選填）</label><input class="input" name="igUrl" placeholder="https://www.instagram.com/..." /></div>
+                  </div>
+                  <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                      <span class="label" style="margin:0;">服務項目與價格</span>
+                      <button type="button" class="btn btn-sage btn-sm" data-action="apply-add-service">+ 新增服務項目</button>
+                    </div>
+                    <div id="apply-services-list">${renderApplyServicesHTML()}</div>
                   </div>
                   <button type="submit" class="btn btn-forest">送出創始工作室進駐申請</button>
                 </form>
@@ -4165,7 +4195,11 @@
 
         if (act === 'go-tab') {
           viewMode = 'front'; frontTab = el.dataset.tab;
-          if (frontTab !== 'profile') { applySubmittedStudioName = ''; applyDraftCoverImage = ''; }
+          if (frontTab !== 'profile') {
+            applySubmittedStudioName = '';
+            applyDraftCoverImage = '';
+            applyDraftServices = [{ name: '', price: '', duration: '' }];
+          }
           currentStudioId = null; currentCollabId = null;
           closeModal(false); syncHash('#' + frontTab); renderAll();
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4316,6 +4350,15 @@
             </form>
           `;
           box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } else if (act === 'apply-add-service') {
+          if (!Array.isArray(applyDraftServices)) applyDraftServices = [];
+          applyDraftServices.push({ name: '', price: '', duration: '' });
+          const listEl = document.getElementById('apply-services-list');
+          if (listEl) listEl.innerHTML = renderApplyServicesHTML();
+        } else if (act === 'apply-del-service') {
+          if (Array.isArray(applyDraftServices)) applyDraftServices.splice(Number(el.dataset.idx), 1);
+          const listEl = document.getElementById('apply-services-list');
+          if (listEl) listEl.innerHTML = renderApplyServicesHTML();
         } else if (act === 'clear-apply-cover') {
           applyDraftCoverImage = '';
           const inp = document.getElementById('apply-cover-input');
@@ -4551,6 +4594,11 @@
         }
         if (t.dataset.filter) { filters[t.dataset.filter] = t.value; if (t.dataset.filter === 'q') renderExploreResults(); }
         if (t.dataset.collabFilter) { collabFilters[t.dataset.collabFilter] = t.value; if (t.dataset.collabFilter === 'q') renderCollabResults(); }
+        if (t.dataset.applySrvIdx !== undefined) {
+          if (!Array.isArray(applyDraftServices)) applyDraftServices = [];
+          const sIdx = Number(t.dataset.applySrvIdx);
+          if (applyDraftServices[sIdx]) applyDraftServices[sIdx][t.dataset.applySrvField] = t.value;
+        }
         if (draftStudio && t.dataset.draft) {
           draftStudio[t.dataset.draft] = t.dataset.draft === 'minPrice' ? Number(t.value) || 0 : t.value;
           if (['ig', 'line', 'igUrl', 'lineUrl'].includes(t.dataset.draft)) updateAdminSocialPreview();
@@ -4824,48 +4872,67 @@
           if (!rlCheck.allowed) { showToast(`申請送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
           const fd = new FormData(form);
           const name = cleanText(fd.get('name'), 40);
-          const district = cleanText(fd.get('district'), 20);
-          const ig = cleanText(fd.get('ig'), 80);
-          const line = cleanText(fd.get('line'), 80);
-          const tagline = cleanText(fd.get('tagline'), 150);
+          const locationInput = cleanText(fd.get('location'), 40);
+          const address = cleanText(fd.get('address'), 150);
+          const bookingInfo = cleanText(fd.get('bookingInfo'), 150);
+          const tagline = cleanText(fd.get('tagline'), 180);
+          const story = cleanText(fd.get('story'), 1000);
+          const line = cleanText(fd.get('line'), 100);
+          const lineUrl = safeHrefUrl(fd.get('lineUrl'));
+          const ig = cleanText(fd.get('ig'), 100);
+          const igUrl = safeHrefUrl(fd.get('igUrl'));
           const rawPriceStr = String(fd.get('minPrice') ?? '').trim();
           const rawPrice = Number(rawPriceStr);
 
           if (form.elements.name) form.elements.name.value = name;
-          if (form.elements.district) form.elements.district.value = district;
-          if (form.elements.ig) form.elements.ig.value = ig;
-          if (form.elements.line) form.elements.line.value = line;
+          if (form.elements.location) form.elements.location.value = locationInput;
+          if (form.elements.address) form.elements.address.value = address;
+          if (form.elements.bookingInfo) form.elements.bookingInfo.value = bookingInfo;
           if (form.elements.tagline) form.elements.tagline.value = tagline;
+          if (form.elements.story) form.elements.story.value = story;
+          if (form.elements.line) form.elements.line.value = line;
+          if (form.elements.ig) form.elements.ig.value = ig;
 
           if (!name || !ig) { showToast('請完整填寫工作室名稱與 Instagram（不可為純空白）'); return; }
           if (!rawPriceStr || !Number.isFinite(rawPrice) || rawPrice < 0 || rawPrice > 1000000) {
             showToast('最低起價須為 0 至 1,000,000 之間的數字'); return;
           }
 
-          const city = normalizeCity(fd.get('city'), district);
+          const city = normalizeCity(fd.get('city'), locationInput);
+          const styleVal = STYLES.includes(fd.get('style')) ? fd.get('style') : STYLES[0];
           const priceVal = Math.round(rawPrice);
+          const cleanedServices = (applyDraftServices || []).map(srv => ({
+            name: cleanText(srv && srv.name, 80),
+            price: cleanText(srv && srv.price, 40) || ('$' + priceVal.toLocaleString()),
+            duration: cleanText(srv && srv.duration, 120) || '依預約說明'
+          })).filter(srv => srv.name);
+          const finalServices = cleanedServices.length > 0
+            ? cleanedServices
+            : [{ name: '基礎體驗項目', price: '$' + priceVal.toLocaleString(), duration: '90 分鐘' }];
+
+          const finalTagline = tagline || '新申請加入之獨立創作者。';
           const newStudio = {
             id: 'studio-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             name: name,
             category: CATEGORIES.includes(fd.get('category')) ? fd.get('category') : CATEGORIES[0],
             city: city,
-            location: city + district,
-            address: '新進駐審核中（全預約制）',
-            style: '法式簡約',
+            location: locationInput || cityLabel(city),
+            address: address || '新進駐審核中（全預約制）',
+            style: styleVal,
             minPrice: priceVal,
             baseSavedCount: 0,
             certified: false,
             status: 'pending',
             discountRate: 'default',
-            tagline: tagline || '新申請加入之獨立創作者。',
-            story: tagline || '歡迎預約體驗。',
+            tagline: finalTagline,
+            story: story || finalTagline || '歡迎預約體驗。',
             coverImage: safeUrl(applyDraftCoverImage, '') || 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
-            bookingInfo: '採預約制',
+            bookingInfo: bookingInfo || '採預約制',
             ig: ig,
-            igUrl: '',
+            igUrl: igUrl,
             line: line,
-            lineUrl: '',
-            services: [{ name: '基礎體驗項目', price: '$' + priceVal.toLocaleString(), duration: '90 分鐘' }]
+            lineUrl: lineUrl,
+            services: finalServices
           };
 
           setFormSubmitting(form, true, '送出申請中...');
@@ -4882,6 +4949,7 @@
             saveState();
             form.reset();
             applyDraftCoverImage = '';
+            applyDraftServices = [{ name: '', price: '', duration: '' }];
             applySubmittedStudioName = newStudio.name;
             renderAll();
             showToast(`已送出「${newStudio.name}」進駐申請，待管理員核准後上架！`);
