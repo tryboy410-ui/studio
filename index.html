@@ -1242,6 +1242,10 @@
         const districts = CITY_DISTRICTS[c] || [];
         let loc = String(location || '').trim().replace(/^臺/, '台');
         if (!loc) return '';
+        const directExact = districts.find(d => d === loc);
+        if (directExact) return directExact;
+        const directStem = districts.find(d => d.replace(/[區市鎮鄉]$/, '') === loc);
+        if (directStem) return directStem;
         const prefixes = [
           '連江（馬祖）', '連江縣', '連江', '馬祖',
           '新竹市', '新竹縣', '新竹',
@@ -1267,8 +1271,13 @@
         const c = normalizeCity(city, district);
         const d = cleanText(district, 30);
         if (!d) return cityLabel(c);
+        if (d.startsWith(c)) {
+          if (c === '桃園') return '桃園市' + d;
+          if (['宜蘭', '苗栗', '彰化', '南投', '屏東', '花蓮', '台東'].includes(c)) return c + '縣' + d;
+          return d;
+        }
         const prefix = c === '連江' ? '連江' : c;
-        return d.startsWith(prefix) ? d : (prefix + d);
+        return prefix + d;
       }
 
       function districtOptionsHTML(city, currentLocation, includePlaceholder) {
@@ -4647,7 +4656,7 @@
           else { lineLink.href = '#'; lineLink.classList.add('hidden'); lineEmpty.classList.remove('hidden'); }
         }
         if (igLink && igEmpty) {
-          if (iUrl) { igLink.href = iUrl; igLink.classList.remove('hidden'); igEmpty.classList.add('hidden'); }
+          if (iUrl) { igLink.href = lUrl ? iUrl : iUrl; igLink.href = iUrl; igLink.classList.remove('hidden'); igEmpty.classList.add('hidden'); }
           else { igLink.href = '#'; igLink.classList.add('hidden'); igEmpty.classList.remove('hidden'); }
         }
       }
