@@ -1183,6 +1183,32 @@
         '嘉義市', '嘉義縣', '台南', '高雄', '屏東',
         '花蓮', '台東', '澎湖', '金門', '連江'
       ];
+
+      const CITY_DISTRICTS = {
+        '台北': ['中正區', '大同區', '中山區', '松山區', '大安區', '萬華區', '信義區', '士林區', '北投區', '內湖區', '南港區', '文山區'],
+        '新北': ['板橋區', '三重區', '中和區', '永和區', '新莊區', '新店區', '樹林區', '鶯歌區', '三峽區', '淡水區', '汐止區', '瑞芳區', '土城區', '蘆洲區', '五股區', '泰山區', '林口區', '深坑區', '石碇區', '坪林區', '三芝區', '石門區', '八里區', '平溪區', '雙溪區', '貢寮區', '金山區', '萬里區', '烏來區'],
+        '基隆': ['仁愛區', '信義區', '中正區', '中山區', '安樂區', '暖暖區', '七堵區'],
+        '桃園': ['桃園區', '中壢區', '平鎮區', '八德區', '楊梅區', '蘆竹區', '大溪區', '大園區', '龜山區', '龍潭區', '新屋區', '觀音區', '復興區'],
+        '新竹市': ['東區', '北區', '香山區'],
+        '新竹縣': ['竹北市', '竹東鎮', '新埔鎮', '關西鎮', '湖口鄉', '新豐鄉', '芎林鄉', '橫山鄉', '北埔鄉', '寶山鄉', '峨眉鄉', '尖石鄉', '五峰鄉'],
+        '宜蘭': ['宜蘭市', '羅東鎮', '蘇澳鎮', '頭城鎮', '礁溪鄉', '壯圍鄉', '員山鄉', '冬山鄉', '五結鄉', '三星鄉', '大同鄉', '南澳鄉'],
+        '苗栗': ['苗栗市', '頭份市', '竹南鎮', '後龍鎮', '通霄鎮', '苑裡鎮', '卓蘭鎮', '造橋鄉', '西湖鄉', '頭屋鄉', '公館鄉', '銅鑼鄉', '三義鄉', '大湖鄉', '獅潭鄉', '三灣鄉', '南庄鄉', '泰安鄉'],
+        '台中': ['中區', '東區', '南區', '西區', '北區', '北屯區', '西屯區', '南屯區', '太平區', '大里區', '霧峰區', '烏日區', '豐原區', '后里區', '石岡區', '東勢區', '和平區', '新社區', '潭子區', '大雅區', '神岡區', '大肚區', '沙鹿區', '龍井區', '梧棲區', '清水區', '大甲區', '外埔區', '大安區'],
+        '彰化': ['彰化市', '員林市', '和美鎮', '鹿港鎮', '溪湖鎮', '二林鎮', '田中鎮', '北斗鎮', '花壇鄉', '芬園鄉', '大村鄉', '永靖鄉', '伸港鄉', '線西鄉', '福興鄉', '秀水鄉', '埔心鄉', '埔鹽鄉', '大城鄉', '芳苑鄉', '竹塘鄉', '社頭鄉', '二水鄉', '田尾鄉', '埤頭鄉', '溪州鄉'],
+        '南投': ['南投市', '埔里鎮', '草屯鎮', '竹山鎮', '集集鎮', '名間鄉', '鹿谷鄉', '中寮鄉', '魚池鄉', '國姓鄉', '水里鄉', '信義鄉', '仁愛鄉'],
+        '雲林': ['斗六市', '斗南鎮', '虎尾鎮', '西螺鎮', '土庫鎮', '北港鎮', '古坑鄉', '大埤鄉', '莿桐鄉', '林內鄉', '二崙鄉', '崙背鄉', '麥寮鄉', '東勢鄉', '褒忠鄉', '台西鄉', '元長鄉', '四湖鄉', '口湖鄉', '水林鄉'],
+        '嘉義市': ['東區', '西區'],
+        '嘉義縣': ['太保市', '朴子市', '布袋鎮', '大林鎮', '民雄鄉', '溪口鄉', '新港鄉', '六腳鄉', '東石鄉', '義竹鄉', '鹿草鄉', '水上鄉', '中埔鄉', '竹崎鄉', '梅山鄉', '番路鄉', '大埔鄉', '阿里山鄉'],
+        '台南': ['中西區', '東區', '南區', '北區', '安平區', '安南區', '永康區', '歸仁區', '新化區', '左鎮區', '玉井區', '楠西區', '南化區', '仁德區', '關廟區', '龍崎區', '官田區', '麻豆區', '佳里區', '西港區', '七股區', '將軍區', '學甲區', '北門區', '新營區', '後壁區', '白河區', '東山區', '六甲區', '下營區', '柳營區', '鹽水區', '善化區', '大內區', '山上區', '新市區', '安定區'],
+        '高雄': ['楠梓區', '左營區', '鼓山區', '三民區', '鹽埕區', '前金區', '新興區', '苓雅區', '前鎮區', '旗津區', '小港區', '鳳山區', '大寮區', '鳥松區', '林園區', '仁武區', '大樹區', '大社區', '岡山區', '路竹區', '橋頭區', '梓官區', '彌陀區', '永安區', '燕巢區', '田寮區', '阿蓮區', '茄萣區', '湖內區', '旗山區', '美濃區', '內門區', '六龜區', '杉林區', '甲仙區', '茂林區', '桃源區', '那瑪夏區'],
+        '屏東': ['屏東市', '潮州鎮', '東港鎮', '恆春鎮', '萬丹鄉', '長治鄉', '麟洛鄉', '九如鄉', '里港鄉', '鹽埔鄉', '高樹鄉', '萬巒鄉', '內埔鄉', '竹田鄉', '新埤鄉', '枋寮鄉', '新園鄉', '崁頂鄉', '林邊鄉', '南州鄉', '佳冬鄉', '琉球鄉', '車城鄉', '滿州鄉', '枋山鄉', '三地門鄉', '霧台鄉', '瑪家鄉', '泰武鄉', '來義鄉', '春日鄉', '獅子鄉', '牡丹鄉'],
+        '花蓮': ['花蓮市', '鳳林鎮', '玉里鎮', '新城鄉', '吉安鄉', '壽豐鄉', '光復鄉', '豐濱鄉', '瑞穗鄉', '富里鄉', '秀林鄉', '萬榮鄉', '卓溪鄉'],
+        '台東': ['台東市', '成功鎮', '關山鎮', '卑南鄉', '鹿野鄉', '池上鄉', '東河鄉', '長濱鄉', '太麻里鄉', '大武鄉', '綠島鄉', '海端鄉', '延平鄉', '金峰鄉', '達仁鄉', '蘭嶼鄉'],
+        '澎湖': ['馬公市', '湖西鄉', '白沙鄉', '西嶼鄉', '望安鄉', '七美鄉'],
+        '金門': ['金城鎮', '金湖鎮', '金沙鎮', '金寧鄉', '烈嶼鄉', '烏坵鄉'],
+        '連江': ['南竿鄉', '北竿鄉', '莒光鄉', '東引鄉']
+      };
+
       const STYLES = ['法式簡約', '森系自然', '韓系簡約', '極簡侘寂'];
       const COLLAB_TAGS = ['雙店聯名', '節慶限定', '婚禮聯名', '限量企劃'];
 
@@ -1209,6 +1235,52 @@
         const stripped = c.replace(/[市縣]$/, '');
         if (stripped === '馬祖') return '連江';
         return stripped || '台北';
+      }
+
+      function extractDistrictFromLocation(city, location) {
+        const c = normalizeCity(city, location);
+        const districts = CITY_DISTRICTS[c] || [];
+        let loc = String(location || '').trim().replace(/^臺/, '台');
+        if (!loc) return '';
+        const prefixes = [
+          '連江（馬祖）', '連江縣', '連江', '馬祖',
+          '新竹市', '新竹縣', '新竹',
+          '嘉義市', '嘉義縣', '嘉義',
+          c + '市', c + '縣', c
+        ];
+        for (let i = 0; i < prefixes.length; i++) {
+          const p = prefixes[i];
+          if (p && loc.startsWith(p)) {
+            loc = loc.slice(p.length).trim();
+            break;
+          }
+        }
+        if (!loc) return '';
+        const exact = districts.find(d => d === loc);
+        if (exact) return exact;
+        const stem = districts.find(d => d.replace(/[區市鎮鄉]$/, '') === loc);
+        if (stem) return stem;
+        return loc;
+      }
+
+      function buildStudioLocation(city, district) {
+        const c = normalizeCity(city, district);
+        const d = cleanText(district, 30);
+        if (!d) return cityLabel(c);
+        const prefix = c === '連江' ? '連江' : c;
+        return d.startsWith(prefix) ? d : (prefix + d);
+      }
+
+      function districtOptionsHTML(city, currentLocation, includePlaceholder) {
+        const c = normalizeCity(city, currentLocation);
+        const districts = CITY_DISTRICTS[c] || [];
+        const selectedDistrict = extractDistrictFromLocation(c, currentLocation);
+        let html = includePlaceholder !== false ? '<option value="">請選擇區域</option>' : '';
+        if (selectedDistrict && !districts.includes(selectedDistrict)) {
+          html += `<option value="${esc(selectedDistrict)}" selected>${esc(selectedDistrict)}</option>`;
+        }
+        html += districts.map((d) => `<option value="${esc(d)}" ${selectedDistrict === d ? 'selected' : ''}>${esc(d)}</option>`).join('');
+        return html;
       }
       const DEFAULT_DATA = {
         fontScale: 1,
@@ -1781,7 +1853,7 @@
           city: normalizeCity(row.city, loc),
           location: loc || normalizeCity(row.city, ''),
           address: cleanText(row.address || '全預約制工作室', 150),
-          style: cleanText(row.style || STYLES[0], 30) || STYLES[0],
+          style: cleanText(row.style || '', 30),
           minPrice: Math.min(1000000, Math.max(0, Number(row.min_price !== undefined ? row.min_price : (row.minPrice || 0)) || 0)),
           baseSavedCount: Math.max(0, Number(row.base_saved_count !== undefined ? row.base_saved_count : (row.baseSavedCount || 0)) || 0),
           certified: Boolean(row.certified),
@@ -1811,7 +1883,7 @@
           city: normalizeCity(s.city, s.location),
           location: cleanText(s.location || '', 40),
           address: cleanText(s.address || '', 150),
-          style: cleanText(s.style || STYLES[0], 30),
+          style: cleanText(s.style || '', 30),
           min_price: Math.min(1000000, Math.max(0, Number(s.minPrice) || 0)),
           base_saved_count: Math.max(0, Number(s.baseSavedCount) || 0),
           certified: Boolean(s.certified),
@@ -2335,7 +2407,7 @@
             city: normalizeCity(s.city, loc),
             location: loc || normalizeCity(s.city, ''),
             address: cleanText(s.address || '', 150),
-            style: cleanText(s.style || STYLES[0], 30) || STYLES[0],
+            style: cleanText(s.style || '', 30),
             minPrice: Math.min(1000000, Math.max(0, Number(s.minPrice) || 0)),
             baseSavedCount: Math.max(0, Number(s.baseSavedCount) || 0),
             certified: Boolean(s.certified),
@@ -3025,20 +3097,16 @@
                   </div>
                 ` : ''}
                 <form id="apply-form" class="stack" style="gap:12px;">
-                  <div class="grid-3">
+                  <div class="grid-2">
                     <div><label class="label">工作室名稱 *</label><input class="input" name="name" required maxlength="40" placeholder="例如：暮色花藝工作室" /></div>
                     <div>
                       <label class="label">服務分類 *</label>
                       <select class="select" name="category">${CATEGORIES.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
                     </div>
-                    <div>
-                      <label class="label">風格 *</label>
-                      <select class="select" name="style">${STYLES.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select>
-                    </div>
                   </div>
                   <div class="grid-3">
-                    <div><label class="label">所在縣市 *</label><select class="select" name="city">${cityOptionsHTML('台北', false)}</select></div>
-                    <div><label class="label">顯示地區（如：台北大安）</label><input class="input" name="location" maxlength="40" placeholder="例如：台北大安（未填將顯示縣市）" /></div>
+                    <div><label class="label">所在縣市 *</label><select class="select" name="city" id="apply-city-select">${cityOptionsHTML('台北', false)}</select></div>
+                    <div><label class="label">所在地區 *</label><select class="select" name="district" id="apply-district-select" required>${districtOptionsHTML('台北', '')}</select></div>
                     <div><label class="label">最低起價（新台幣）*</label><input class="input" type="number" name="minPrice" required min="0" max="1000000" value="1000" /></div>
                   </div>
                   <div><label class="label">詳細地址／交通說明</label><input class="input" name="address" maxlength="150" placeholder="例如：捷運忠孝復興站步行 5 分鐘（或註明全預約制）" /></div>
@@ -3107,14 +3175,13 @@
               <button type="button" class="btn btn-ivory btn-sm" data-action="admin-cancel-edit">取消返回列表</button>
             </div>
             <form id="studio-edit-form" class="stack" style="gap:12px;">
-              <div class="grid-3">
+              <div class="grid-2">
                 <div><label class="label">工作室名稱 *</label><input class="input" data-draft="name" value="${esc(d.name)}" required maxlength="40" /></div>
                 <div><label class="label">分類</label><select class="select" data-draft="category">${CATEGORIES.map(c => `<option value="${esc(c)}" ${d.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
-                <div><label class="label">風格</label><select class="select" data-draft="style">${STYLES.map(s => `<option value="${esc(s)}" ${d.style === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></div>
               </div>
               <div class="grid-3">
-                <div><label class="label">縣市</label><select class="select" data-draft="city">${cityOptionsHTML(d.city, false)}</select></div>
-                <div><label class="label">顯示地區（如：台北大安）</label><input class="input" data-draft="location" value="${esc(d.location)}" maxlength="40" /></div>
+                <div><label class="label">所在縣市</label><select class="select" id="admin-studio-city-select" data-draft="city">${cityOptionsHTML(d.city, false)}</select></div>
+                <div><label class="label">所在地區</label><select class="select" id="admin-studio-district-select" data-draft-district="location">${districtOptionsHTML(d.city, d.location)}</select></div>
                 <div><label class="label">最低起價</label><input class="input" type="number" data-draft="minPrice" value="${Number(d.minPrice || 0)}" min="0" max="1000000" /></div>
               </div>
               <div class="grid-3">
@@ -3851,7 +3918,7 @@
             <div>
               <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
                 <span class="pill pill-sage">${esc(s.category)}・${esc(s.location)}</span>
-                <span class="pill pill-peach">${esc(s.style)}</span>
+                ${s.style ? `<span class="pill pill-peach">${esc(s.style)}</span>` : ''}
                 ${s.certified ? '<span class="pill pill-sage">✓ 優質認證工作室</span>' : ''}
               </div>
               <p class="body-text" style="font-weight:600; margin-top:6px;">${esc(s.tagline)}</p>
@@ -3975,7 +4042,7 @@
                       <div class="compare-col-body">
                         <div>
                           <div class="studio-name" style="white-space:normal;">${esc(s.name)}</div>
-                          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;"><span class="pill pill-sage">${esc(s.category)}</span><span class="pill pill-peach">${esc(s.style)}</span></div>
+                          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;"><span class="pill pill-sage">${esc(s.category)}</span>${s.style ? `<span class="pill pill-peach">${esc(s.style)}</span>` : ''}</div>
                         </div>
                         <div class="compare-row-block">
                           <div class="compare-row-label">起價參考與平台禮遇</div>
@@ -4399,8 +4466,8 @@
         } else if (act === 'admin-new-studio') {
           const newId = 'studio-' + Date.now();
           draftStudio = {
-            id: newId, name: '新個人工作室', category: CATEGORIES[0], city: '台北', location: '台北大安',
-            address: '全預約制工作室（預約後提供詳細地址）', style: '法式簡約', minPrice: 1200,
+            id: newId, name: '新個人工作室', category: CATEGORIES[0], city: '台北', location: '台北大安區',
+            address: '全預約制工作室（預約後提供詳細地址）', style: '', minPrice: 1200,
             baseSavedCount: 0, certified: false, status: 'approved', discountRate: 'default',
             tagline: '請輸入一句話介紹...', story: '請輸入品牌故事...',
             coverImage: 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
@@ -4626,9 +4693,24 @@
           }
           return;
         }
+        if (t.id === 'apply-city-select') {
+          const distSel = document.getElementById('apply-district-select');
+          if (distSel) distSel.innerHTML = districtOptionsHTML(t.value, '');
+          return;
+        }
         if (t.dataset.filter && t.dataset.filter !== 'q') { filters[t.dataset.filter] = t.value; renderExploreResults(); }
         if (t.dataset.collabFilter && t.dataset.collabFilter !== 'q') { collabFilters[t.dataset.collabFilter] = t.value; renderCollabResults(); }
-        if (draftStudio && t.dataset.draft) draftStudio[t.dataset.draft] = t.dataset.draft === 'minPrice' ? Number(t.value) || 0 : t.value;
+        if (draftStudio && t.dataset.draft) {
+          draftStudio[t.dataset.draft] = t.dataset.draft === 'minPrice' ? Number(t.value) || 0 : t.value;
+          if (t.dataset.draft === 'city') {
+            const adminDistSel = document.getElementById('admin-studio-district-select');
+            if (adminDistSel) adminDistSel.innerHTML = districtOptionsHTML(t.value, '');
+            draftStudio.location = buildStudioLocation(t.value, '');
+          }
+        }
+        if (draftStudio && t.dataset.draftDistrict) {
+          draftStudio.location = buildStudioLocation(draftStudio.city, t.value);
+        }
         if (draftStudio && t.dataset.draftCheck) draftStudio[t.dataset.draftCheck] = t.checked;
         if (draftCollab && t.dataset.collabDraft) {
           const k = t.dataset.collabDraft;
@@ -4872,7 +4954,7 @@
           if (!rlCheck.allowed) { showToast(`申請送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
           const fd = new FormData(form);
           const name = cleanText(fd.get('name'), 40);
-          const locationInput = cleanText(fd.get('location'), 40);
+          const district = cleanText(fd.get('district'), 40);
           const address = cleanText(fd.get('address'), 150);
           const bookingInfo = cleanText(fd.get('bookingInfo'), 150);
           const tagline = cleanText(fd.get('tagline'), 180);
@@ -4885,7 +4967,6 @@
           const rawPrice = Number(rawPriceStr);
 
           if (form.elements.name) form.elements.name.value = name;
-          if (form.elements.location) form.elements.location.value = locationInput;
           if (form.elements.address) form.elements.address.value = address;
           if (form.elements.bookingInfo) form.elements.bookingInfo.value = bookingInfo;
           if (form.elements.tagline) form.elements.tagline.value = tagline;
@@ -4894,12 +4975,12 @@
           if (form.elements.ig) form.elements.ig.value = ig;
 
           if (!name || !ig) { showToast('請完整填寫工作室名稱與 Instagram（不可為純空白）'); return; }
+          if (!district) { showToast('請選擇所在地區'); return; }
           if (!rawPriceStr || !Number.isFinite(rawPrice) || rawPrice < 0 || rawPrice > 1000000) {
             showToast('最低起價須為 0 至 1,000,000 之間的數字'); return;
           }
 
-          const city = normalizeCity(fd.get('city'), locationInput);
-          const styleVal = STYLES.includes(fd.get('style')) ? fd.get('style') : STYLES[0];
+          const city = normalizeCity(fd.get('city'), district);
           const priceVal = Math.round(rawPrice);
           const cleanedServices = (applyDraftServices || []).map(srv => ({
             name: cleanText(srv && srv.name, 80),
@@ -4916,9 +4997,9 @@
             name: name,
             category: CATEGORIES.includes(fd.get('category')) ? fd.get('category') : CATEGORIES[0],
             city: city,
-            location: locationInput || cityLabel(city),
+            location: buildStudioLocation(city, district),
             address: address || '新進駐審核中（全預約制）',
-            style: styleVal,
+            style: '',
             minPrice: priceVal,
             baseSavedCount: 0,
             certified: false,
