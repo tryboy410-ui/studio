@@ -997,6 +997,10 @@
           return s;
         }
 
+        if (/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(s) && s.length <= 2800000) {
+          return s;
+        }
+
         if (s.startsWith('//') || s.includes('\\')) return fb;
         if (/^(javascript|vbscript|data|file|blob):/i.test(s)) return fb;
 
@@ -1206,7 +1210,6 @@
         if (stripped === '馬祖') return '連江';
         return stripped || '台北';
       }
-
       const DEFAULT_DATA = {
         fontScale: 1,
         fontSizes: { ...DEFAULT_FONT_SIZES },
@@ -1543,11 +1546,79 @@
       let pendingAdminPrompt = false;
       let backdropMouseDownOnSelf = false;
       let applySubmittedStudioName = '';
+      let applyDraftCoverImage = '';
+      let isProcessingApplyImage = false;
+      const MAX_APPLY_IMG_BYTES = 2 * 1024 * 1024;
       let adminLockTimer = null;
       let toastTimer = null;
       let supabaseClientCache = null;
       let siteSettingsSyncTimer = null;
       let lockedScrollY = 0;
+
+      function processApplyCoverFile(file) {
+        return new Promise((resolve, reject) => {
+          if (!file) { reject(new Error('未選擇檔案')); return; }
+          const validType = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+            (/\.(jpe?g|png|webp)$/i.test(file.name || '') && !file.type);
+          if (!validType) {
+            reject(new Error('僅支援 JPG、PNG、WebP 格式的圖片'));
+            return;
+          }
+          if (file.size > MAX_APPLY_IMG_BYTES) {
+            const mb = (file.size / (1024 * 1024)).toFixed(2);
+            reject(new Error(`圖片大小為 ${mb}MB，超過上限 2MB，請更換或壓縮後再上傳`));
+            return;
+          }
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('讀取圖片失敗，請重試'));
+          reader.onload = (ev) => {
+            const rawDataUrl = String((ev.target && ev.target.result) || '');
+            const img = new Image();
+            img.onerror = () => reject(new Error('無法解析此圖片檔案，請更換其他 JPG、PNG 或 WebP 圖片'));
+            img.onload = () => {
+              const maxDim = 960;
+              let w = img.naturalWidth || img.width;
+              let h = img.naturalHeight || img.height;
+              if (!w || !h) {
+                reject(new Error('圖片尺寸異常，請更換圖片'));
+                return;
+              }
+              if (w <= maxDim && h <= maxDim && file.size <= 350 * 1024 && safeUrl(rawDataUrl, '')) {
+                resolve(rawDataUrl);
+                return;
+              }
+              if (w > h && w > maxDim) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else if (h >= w && h > maxDim) {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) {
+                reject(new Error('瀏覽器不支援圖片處理，請更換瀏覽器'));
+                return;
+              }
+              if (file.type === 'image/png' || file.type === 'image/webp') {
+                ctx.fillStyle = '#FFFEFA';
+                ctx.fillRect(0, 0, w, h);
+              }
+              ctx.drawImage(img, 0, 0, w, h);
+              const compressed = canvas.toDataURL('image/jpeg', 0.85);
+              if (!safeUrl(compressed, '')) {
+                reject(new Error('圖片格式處理失敗'));
+                return;
+              }
+              resolve(compressed);
+            };
+            img.src = rawDataUrl;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
 
       function lockBodyScroll() {
         if (document.body.classList.contains('modal-open')) return;
@@ -2936,6 +3007,16 @@
                     <div><label class="label">官方 LINE ID 或連結（選填）</label><input class="input" name="line" maxlength="80" placeholder="例如：@yourline" /></div>
                   </div>
                   <div><label class="label">一句話介紹與創作理念（上限 150 字）</label><textarea class="textarea" name="tagline" rows="2" maxlength="150" placeholder="分享你們的風格特色、客製服務或擅長項目..."></textarea></div>
+                  <div>
+                    <label class="label" for="apply-cover-input">工作室圖案／作品封面（支援 JPG、PNG、WebP，檔案大小上限 2MB）</label>
+                    <input class="input" type="file" id="apply-cover-input" name="coverFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
+                    <div class="sub-text" style="color:var(--muted); margin-top:4px;">只能上傳 2MB 以內的圖片（建議 16:10 或 1:1 實拍作品照／Logo；若未上傳將先使用預設封面）。</div>
+                    <div id="apply-cover-error" class="error-text hidden"></div>
+                    <div id="apply-cover-preview" class="${applyDraftCoverImage ? '' : 'hidden'}" style="margin-top:8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                      <img id="apply-cover-preview-img" src="${esc(safeUrl(applyDraftCoverImage, ''))}" alt="工作室圖案預覽" style="width:128px; height:80px; object-fit:cover; border-radius:12px; border:1px solid var(--hairline); background:var(--sand);" />
+                      <button type="button" class="btn btn-ivory btn-sm" data-action="clear-apply-cover">移除圖片</button>
+                    </div>
+                  </div>
                   <button type="submit" class="btn btn-forest">送出創始工作室進駐申請</button>
                 </form>
               </div>
@@ -2963,7 +3044,7 @@
           `;
         }
       }
-            function renderAdminStudioForm() {
+                  function renderAdminStudioForm() {
         const d = draftStudio;
         const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
         return `
@@ -4061,7 +4142,7 @@
 
         if (act === 'go-tab') {
           viewMode = 'front'; frontTab = el.dataset.tab;
-          if (frontTab !== 'profile') applySubmittedStudioName = '';
+          if (frontTab !== 'profile') { applySubmittedStudioName = ''; applyDraftCoverImage = ''; }
           currentStudioId = null; currentCollabId = null;
           closeModal(false); syncHash('#' + frontTab); renderAll();
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4212,6 +4293,17 @@
             </form>
           `;
           box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } else if (act === 'clear-apply-cover') {
+          applyDraftCoverImage = '';
+          const inp = document.getElementById('apply-cover-input');
+          const prev = document.getElementById('apply-cover-preview');
+          const prevImg = document.getElementById('apply-cover-preview-img');
+          const errEl = document.getElementById('apply-cover-error');
+          if (inp) inp.value = '';
+          if (prevImg) prevImg.src = '';
+          if (prev) prev.classList.add('hidden');
+          if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+          showToast('已移除上傳圖片');
         } else if (act === 'reset-filters') { filters = { q: '', city: '全部', category: '全部', style: '全部', budget: '全部' }; renderFront(); }
         else if (act === 'reset-collab-filters') { collabFilters = { q: '', city: '全部', tag: '全部' }; renderFront(); }
         else if (act === 'admin-tab') {
@@ -4464,6 +4556,33 @@
           state.inquiries = state.inquiries.map(i => i.id === inqId ? { ...i, status: nextStatus } : i);
           saveState(); showToast('已更新詢問狀態');
         }
+        if (t.id === 'apply-cover-input') {
+          const errEl = document.getElementById('apply-cover-error');
+          const prev = document.getElementById('apply-cover-preview');
+          const prevImg = document.getElementById('apply-cover-preview-img');
+          if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+          const file = t.files && t.files[0];
+          if (!file) return;
+          isProcessingApplyImage = true;
+          try {
+            const dataUrl = await processApplyCoverFile(file);
+            applyDraftCoverImage = dataUrl;
+            if (prevImg) prevImg.src = dataUrl;
+            if (prev) prev.classList.remove('hidden');
+            showToast('已載入工作室圖案預覽');
+          } catch (err) {
+            applyDraftCoverImage = '';
+            t.value = '';
+            if (prevImg) prevImg.src = '';
+            if (prev) prev.classList.add('hidden');
+            const msg = (err && err.message) ? err.message : '圖片載入失敗';
+            if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+            showToast(msg);
+          } finally {
+            isProcessingApplyImage = false;
+          }
+          return;
+        }
         if (t.id === 'import-json-input' && t.files && t.files[0]) {
           const file = t.files[0];
           if (file.size > MAX_IMPORT_BYTES) { alert('備份檔案過大，大小上限為 2MB'); t.value = ''; return; }
@@ -4648,6 +4767,7 @@
           showToast('已儲存並同步全站標題、文案與統計設定！');
         } else if (form.id === 'apply-form') {
           if (form.dataset.submitting === '1') return;
+          if (isProcessingApplyImage) { showToast('圖片正在處理中，請稍候再送出'); return; }
           const rlCheck = checkRateLimit('apply', 20000, false);
           if (!rlCheck.allowed) { showToast(`申請送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
           const fd = new FormData(form);
@@ -4687,7 +4807,7 @@
             discountRate: 'default',
             tagline: tagline || '新申請加入之獨立創作者。',
             story: tagline || '歡迎預約體驗。',
-            coverImage: 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
+            coverImage: safeUrl(applyDraftCoverImage, '') || 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
             bookingInfo: '採預約制',
             ig: ig,
             igUrl: '',
@@ -4709,6 +4829,7 @@
             state.studios.unshift(newStudio);
             saveState();
             form.reset();
+            applyDraftCoverImage = '';
             applySubmittedStudioName = newStudio.name;
             renderAll();
             showToast(`已送出「${newStudio.name}」進駐申請，待管理員核准後上架！`);
