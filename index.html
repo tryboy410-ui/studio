@@ -1184,6 +1184,31 @@
         '花蓮', '台東', '澎湖', '金門', '連江'
       ];
 
+      const CITY_LABELS = {
+        '台北': '台北市',
+        '新北': '新北市',
+        '基隆': '基隆市',
+        '桃園': '桃園市',
+        '新竹市': '新竹市',
+        '新竹縣': '新竹縣',
+        '宜蘭': '宜蘭縣',
+        '苗栗': '苗栗縣',
+        '台中': '台中市',
+        '彰化': '彰化縣',
+        '南投': '南投縣',
+        '雲林': '雲林縣',
+        '嘉義市': '嘉義市',
+        '嘉義縣': '嘉義縣',
+        '台南': '台南市',
+        '高雄': '高雄市',
+        '屏東': '屏東縣',
+        '花蓮': '花蓮縣',
+        '台東': '台東縣',
+        '澎湖': '澎湖縣',
+        '金門': '金門縣',
+        '連江': '連江縣（馬祖）'
+      };
+
       const CITY_DISTRICTS = {
         '台北': ['中正區', '大同區', '中山區', '松山區', '大安區', '萬華區', '信義區', '士林區', '北投區', '內湖區', '南港區', '文山區'],
         '新北': ['板橋區', '三重區', '中和區', '永和區', '新莊區', '新店區', '樹林區', '鶯歌區', '三峽區', '淡水區', '汐止區', '瑞芳區', '土城區', '蘆洲區', '五股區', '泰山區', '林口區', '深坑區', '石碇區', '坪林區', '三芝區', '石門區', '八里區', '平溪區', '雙溪區', '貢寮區', '金山區', '萬里區', '烏來區'],
@@ -1212,7 +1237,7 @@
       const STYLES = ['法式簡約', '森系自然', '韓系簡約', '極簡侘寂'];
       const COLLAB_TAGS = ['雙店聯名', '節慶限定', '婚禮聯名', '限量企劃'];
 
-      function cityLabel(c) { return c === '連江' ? '連江（馬祖）' : c; }
+      function cityLabel(c) { return CITY_LABELS[c] || c; }
 
       function cityOptionsHTML(selectedCity, includeAllOption) {
         let html = includeAllOption ? '<option value="全部">全台地區</option>' : '';
@@ -1247,7 +1272,7 @@
         const directStem = districts.find(d => d.replace(/[區市鎮鄉]$/, '') === loc);
         if (directStem) return directStem;
         const prefixes = [
-          '連江（馬祖）', '連江縣', '連江', '馬祖',
+          '連江縣（馬祖）', '連江（馬祖）', '連江縣', '連江', '馬祖',
           '新竹市', '新竹縣', '新竹',
           '嘉義市', '嘉義縣', '嘉義',
           c + '市', c + '縣', c
@@ -1281,6 +1306,9 @@
       }
 
       function districtOptionsHTML(city, currentLocation, includePlaceholder) {
+        if (!city) {
+          return includePlaceholder !== false ? '<option value="">請選擇區域</option>' : '';
+        }
         const c = normalizeCity(city, currentLocation);
         const districts = CITY_DISTRICTS[c] || [];
         const selectedDistrict = extractDistrictFromLocation(c, currentLocation);
@@ -1291,6 +1319,18 @@
         html += districts.map((d) => `<option value="${esc(d)}" ${selectedDistrict === d ? 'selected' : ''}>${esc(d)}</option>`).join('');
         return html;
       }
+
+      function exploreDistrictOptionsHTML(city, selectedDistrict) {
+        let html = `<option value="全部" ${!selectedDistrict || selectedDistrict === '全部' ? 'selected' : ''}>所在地區</option>`;
+        if (!city || city === '全部') {
+          html += '<option value="" disabled>── 請先選擇縣市 ──</option>';
+          return html;
+        }
+        const districts = CITY_DISTRICTS[normalizeCity(city, '')] || [];
+        html += districts.map((d) => `<option value="${esc(d)}" ${selectedDistrict === d ? 'selected' : ''}>${esc(d)}</option>`).join('');
+        return html;
+      }
+
       const DEFAULT_DATA = {
         fontScale: 1,
         fontSizes: { ...DEFAULT_FONT_SIZES },
@@ -1607,7 +1647,7 @@
           { id: 'cmt-4', studioId: 'xiaosen-cake', studioName: '小森烘焙', author: '張小姐', text: '減糖鮮奶油吃起來完全不膩口，草莓也很新鮮，家人一致好評！', createdAt: '2026/11/22' }
         ]
       };
-      let state = loadState();
+            let state = loadState();
       recordPageView();
 
       let isAdminAuthed = getLocalSessionAuth();
@@ -1621,7 +1661,7 @@
       let draftStudio = null;
       let editingCollabId = null;
       let draftCollab = null;
-      let filters = { q: '', city: '全部', category: '全部', style: '全部', budget: '全部' };
+      let filters = { q: '', city: '全部', district: '全部', category: '全部', budget: '全部' };
       let collabFilters = { q: '', city: '全部', tag: '全部' };
       let lastHandledHash = '';
       let pendingAdminPrompt = false;
@@ -1728,6 +1768,7 @@
         document.body.style.top = '';
         window.scrollTo(0, lockedScrollY);
       }
+
       function isSupabaseConfigured() {
         return (
           typeof SUPABASE_URL === 'string' && typeof SUPABASE_KEY === 'string' &&
@@ -1844,6 +1885,7 @@
         return { locked: false, remainSec: 0, fails: nextFails };
       }
       function resetLoginFailures() { setLoginLockState(0, 0); }
+
       function normalizeSupabaseStudio(row) {
         if (!row || typeof row !== 'object') return null;
         if (row.status === 'deleted') return null;
@@ -2234,6 +2276,7 @@
           if (showDoneToast) showToast('雲端同步連線失敗，請檢查網路或控制台錯誤');
         }
       }
+
       function buildLineUrl(studio) {
         const custom = studio && studio.lineUrl ? String(studio.lineUrl).trim() : '';
         if (custom) return safeHrefUrl(/^https?:\/\//i.test(custom) ? custom : 'https://' + custom);
@@ -2801,8 +2844,8 @@
             if (!hay.includes(q)) return false;
           }
           if (filters.city !== '全部' && normalizeCity(s.city, s.location) !== filters.city) return false;
+          if (filters.district !== '全部' && extractDistrictFromLocation(s.city, s.location) !== filters.district) return false;
           if (filters.category !== '全部' && s.category !== filters.category) return false;
-          if (filters.style !== '全部' && s.style !== filters.style) return false;
           const p = Number(s.minPrice || 0);
           if (filters.budget === 'under-1000' && p >= 1000) return false;
           if (filters.budget === '1000-2500' && (p < 1000 || p > 2500)) return false;
@@ -3028,14 +3071,11 @@
                   <input class="input" type="search" data-filter="q" value="${esc(filters.q)}" placeholder="🔍 搜尋工作室名稱、服務項目、地區或關鍵字..." />
                 </div>
                 <div class="filter-scroll-row">
-                  <select class="select" data-filter="city" aria-label="篩選地區">${cityOptionsHTML(filters.city, true)}</select>
+                  <select class="select" data-filter="city" aria-label="篩選縣市">${cityOptionsHTML(filters.city, true)}</select>
+                  <select class="select" id="explore-district-select" data-filter="district" aria-label="篩選所在地區">${exploreDistrictOptionsHTML(filters.city, filters.district)}</select>
                   <select class="select" data-filter="category" aria-label="篩選分類">
                     <option value="全部" ${filters.category === '全部' ? 'selected' : ''}>全部分類</option>
                     ${CATEGORIES.map(c => `<option value="${esc(c)}" ${filters.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-                  </select>
-                  <select class="select" data-filter="style" aria-label="篩選風格">
-                    <option value="全部" ${filters.style === '全部' ? 'selected' : ''}>全部風格</option>
-                    ${STYLES.map(s => `<option value="${esc(s)}" ${filters.style === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
                   </select>
                   <select class="select" data-filter="budget" aria-label="篩選預算">
                     ${BUDGET_OPTIONS.map(b => `<option value="${esc(b.value)}" ${filters.budget === b.value ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}
@@ -3110,16 +3150,25 @@
                     <div><label class="label">工作室名稱 *</label><input class="input" name="name" required maxlength="40" placeholder="例如：暮色花藝工作室" /></div>
                     <div>
                       <label class="label">服務分類 *</label>
-                      <select class="select" name="category">${CATEGORIES.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select>
+                      <select class="select" name="category" required>
+                        <option value="" selected>請選擇分類</option>
+                        ${CATEGORIES.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+                      </select>
                     </div>
                   </div>
                   <div class="grid-3">
-                    <div><label class="label">所在縣市 *</label><select class="select" name="city" id="apply-city-select">${cityOptionsHTML('台北', false)}</select></div>
-                    <div><label class="label">所在地區 *</label><select class="select" name="district" id="apply-district-select" required>${districtOptionsHTML('台北', '')}</select></div>
+                    <div>
+                      <label class="label">所在縣市 *</label>
+                      <select class="select" name="city" id="apply-city-select" required>
+                        <option value="" selected>請選擇縣市</option>
+                        ${cityOptionsHTML('', false)}
+                      </select>
+                    </div>
+                    <div><label class="label">所在地區 *</label><select class="select" name="district" id="apply-district-select" required>${districtOptionsHTML('', '')}</select></div>
                     <div><label class="label">最低起價（新台幣）*</label><input class="input" type="number" name="minPrice" required min="0" max="1000000" value="1000" /></div>
                   </div>
-                  <div><label class="label">詳細地址／交通說明</label><input class="input" name="address" maxlength="150" placeholder="例如：捷運忠孝復興站步行 5 分鐘" /></div>
-                  <div><label class="label">預約規則說明</label><input class="input" name="bookingInfo" maxlength="150" placeholder="例如：每週二公休｜採預約制，客製項目請提前 3 日聯繫" /></div>
+                  <div><label class="label">詳細地址／交通說明 *</label><input class="input" name="address" required maxlength="150" placeholder="例如：捷運忠孝復興站步行 5 分鐘（或註明全預約制）" /></div>
+                  <div><label class="label">預約規則說明 *</label><input class="input" name="bookingInfo" required maxlength="150" placeholder="例如：每週二公休｜採預約制，客製項目請提前 3 日聯繫" /></div>
                   <div>
                     <label class="label" for="apply-cover-input">工作室圖案／作品封面（支援 JPG、PNG、WebP，檔案大小上限 2MB）</label>
                     <input class="input" type="file" id="apply-cover-input" name="coverFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
@@ -3174,7 +3223,8 @@
           `;
         }
       }
-            function renderAdminStudioForm() {
+
+      function renderAdminStudioForm() {
         const d = draftStudio;
         const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
         return `
@@ -3657,7 +3707,7 @@
                   </div>
 
                   <div class="grid-2">
-                    <div style="background:rgba(40,38,35,0.78); color:#fff; border-radius:14px; padding:16px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
+                    <div style="background:rgba(40,38,28,0.78); color:#fff; border-radius:14px; padding:16px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
                       <div style="font-size:calc(var(--fs-hero) * var(--font-scale)); font-weight:700; line-height:1.35;">好作品值得被看見</div>
                       <div class="hero-badge" style="margin-top:8px;">主視覺副標膠囊預覽</div>
                     </div>
@@ -3777,7 +3827,6 @@
           renderFront();
         }
       }
-
       function applyAdminLockCountdownUI() {
         const lockState = getLoginLockState();
         const now = Date.now();
@@ -4446,7 +4495,7 @@
           if (prev) prev.classList.add('hidden');
           if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
           showToast('已移除上傳圖片');
-        } else if (act === 'reset-filters') { filters = { q: '', city: '全部', category: '全部', style: '全部', budget: '全部' }; renderFront(); }
+        } else if (act === 'reset-filters') { filters = { q: '', city: '全部', district: '全部', category: '全部', budget: '全部' }; renderFront(); }
         else if (act === 'reset-collab-filters') { collabFilters = { q: '', city: '全部', tag: '全部' }; renderFront(); }
         else if (act === 'admin-tab') {
           adminTab = el.dataset.tab; editingStudioId = null; editingCollabId = null; renderAdmin();
@@ -4656,7 +4705,7 @@
           else { lineLink.href = '#'; lineLink.classList.add('hidden'); lineEmpty.classList.remove('hidden'); }
         }
         if (igLink && igEmpty) {
-          if (iUrl) { igLink.href = lUrl ? iUrl : iUrl; igLink.href = iUrl; igLink.classList.remove('hidden'); igEmpty.classList.add('hidden'); }
+          if (iUrl) { igLink.href = iUrl; igLink.classList.remove('hidden'); igEmpty.classList.add('hidden'); }
           else { igLink.href = '#'; igLink.classList.add('hidden'); igEmpty.classList.remove('hidden'); }
         }
       }
@@ -4707,7 +4756,15 @@
           if (distSel) distSel.innerHTML = districtOptionsHTML(t.value, '');
           return;
         }
-        if (t.dataset.filter && t.dataset.filter !== 'q') { filters[t.dataset.filter] = t.value; renderExploreResults(); }
+        if (t.dataset.filter && t.dataset.filter !== 'q') {
+          filters[t.dataset.filter] = t.value;
+          if (t.dataset.filter === 'city') {
+            filters.district = '全部';
+            const distSel = document.getElementById('explore-district-select');
+            if (distSel) distSel.innerHTML = exploreDistrictOptionsHTML(filters.city, filters.district);
+          }
+          renderExploreResults();
+        }
         if (t.dataset.collabFilter && t.dataset.collabFilter !== 'q') { collabFilters[t.dataset.collabFilter] = t.value; renderCollabResults(); }
         if (draftStudio && t.dataset.draft) {
           draftStudio[t.dataset.draft] = t.dataset.draft === 'minPrice' ? Number(t.value) || 0 : t.value;
@@ -4963,6 +5020,8 @@
           if (!rlCheck.allowed) { showToast(`申請送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
           const fd = new FormData(form);
           const name = cleanText(fd.get('name'), 40);
+          const rawCategory = cleanText(fd.get('category'), 40);
+          const rawCity = cleanText(fd.get('city'), 20);
           const district = cleanText(fd.get('district'), 40);
           const address = cleanText(fd.get('address'), 150);
           const bookingInfo = cleanText(fd.get('bookingInfo'), 150);
@@ -4984,12 +5043,16 @@
           if (form.elements.ig) form.elements.ig.value = ig;
 
           if (!name || !ig) { showToast('請完整填寫工作室名稱與 Instagram（不可為純空白）'); return; }
+          if (!rawCategory || !CATEGORIES.includes(rawCategory)) { showToast('請選擇服務分類'); return; }
+          if (!rawCity || !CITIES.includes(rawCity)) { showToast('請選擇所在縣市'); return; }
           if (!district) { showToast('請選擇所在地區'); return; }
+          if (!address) { showToast('請填寫詳細地址／交通說明（不可為純空白）'); return; }
+          if (!bookingInfo) { showToast('請填寫預約規則說明（不可為純空白）'); return; }
           if (!rawPriceStr || !Number.isFinite(rawPrice) || rawPrice < 0 || rawPrice > 1000000) {
             showToast('最低起價須為 0 至 1,000,000 之間的數字'); return;
           }
 
-          const city = normalizeCity(fd.get('city'), district);
+          const city = normalizeCity(rawCity, district);
           const priceVal = Math.round(rawPrice);
           const cleanedServices = (applyDraftServices || []).map(srv => ({
             name: cleanText(srv && srv.name, 80),
@@ -5004,10 +5067,10 @@
           const newStudio = {
             id: 'studio-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             name: name,
-            category: CATEGORIES.includes(fd.get('category')) ? fd.get('category') : CATEGORIES[0],
+            category: rawCategory,
             city: city,
             location: buildStudioLocation(city, district),
-            address: address || '新進駐審核中（全預約制）',
+            address: address,
             style: '',
             minPrice: priceVal,
             baseSavedCount: 0,
@@ -5017,7 +5080,7 @@
             tagline: finalTagline,
             story: story || finalTagline || '歡迎預約體驗。',
             coverImage: safeUrl(applyDraftCoverImage, '') || 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
-            bookingInfo: bookingInfo || '採預約制',
+            bookingInfo: bookingInfo,
             ig: ig,
             igUrl: igUrl,
             line: line,
