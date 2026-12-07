@@ -1091,16 +1091,16 @@
         return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])).getTime();
       }
 
-      function addMonthsToDateTimeStr(baseStr, months) {
+      function addDaysToDateTimeStr(baseStr, days) {
         const norm = normalizeDateTimeStr(baseStr) || getNowDateTimeStr();
         const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})$/.exec(norm);
         const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]));
-        const origDay = d.getDate();
-        d.setDate(1);
-        d.setMonth(d.getMonth() + Number(months || 0));
-        const maxDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-        d.setDate(Math.min(origDay, maxDay));
+        d.setDate(d.getDate() + Number(days || 0));
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+      }
+
+      function addMonthsToDateTimeStr(baseStr, months) {
+        return addDaysToDateTimeStr(baseStr, Number(months || 0) * 30);
       }
 
       function calcRemainingMs(expiresAt) {
@@ -1188,12 +1188,12 @@
       function quickListingButtonsHTML(target) {
         return `
           <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
-            <span class="sub-text" style="color:var(--muted);">一鍵設定期限（從現在起算）：</span>
-            <button type="button" class="btn btn-sage btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="free_trial" data-months="2">🎁 免費 2 個月</button>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid" data-months="1">💳 1 個月</button>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid" data-months="3">💳 3 個月</button>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid" data-months="6">💳 6 個月</button>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid" data-months="12">💳 1 年</button>
+            <span class="sub-text" style="color:var(--muted);">一鍵設定期限（每月以 30 天計，從現在起算）：</span>
+            <button type="button" class="btn btn-sage btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="free_trial" data-months="2">🎁 免費 2 個月 (60天)</button>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid" data-months="1">💳 1 個月 (30天)</button>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid" data-months="3">💳 3 個月 (90天)</button>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid" data-months="6">💳 6 個月 (180天)</button>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid" data-months="12">💳 1 年 (360天)</button>
           </div>
         `;
       }
@@ -3968,7 +3968,7 @@
             if (months > 0) {
               const nextExp = addMonthsToDateTimeStr(getNowDateTimeStr(), months);
               expInp.value = nextExp;
-              showToast(`已設定「${cfg.label}」到期：${formatDateTimeDisplay(nextExp)}`);
+              showToast(`已設定「${cfg.label}」${months * 30} 天，到期：${formatDateTimeDisplay(nextExp)}`);
             } else if (!isValidDateTimeStr(expInp.value)) {
               const defaultM = planVal === 'free_trial' ? 2 : 3;
               expInp.value = addMonthsToDateTimeStr(getNowDateTimeStr(), defaultM);
@@ -4009,7 +4009,7 @@
               const nextExp = addMonthsToDateTimeStr(getNowDateTimeStr(), months);
               draftStudio.listingExpiresAt = nextExp;
               if (expInp) { expInp.disabled = false; expInp.value = nextExp; }
-              showToast(`已設定「${cfg.label}」到期：${formatDateTimeDisplay(nextExp)}`);
+              showToast(`已設定「${cfg.label}」${months * 30} 天，到期：${formatDateTimeDisplay(nextExp)}`);
             } else {
               if (!isValidDateTimeStr(draftStudio.listingExpiresAt)) {
                 const defaultM = planVal === 'free_trial' ? 2 : 3;
@@ -4147,7 +4147,7 @@
               ${getListingBadgeHTML(norm)}
             </div>
             <div class="compare-notice">
-              💡 申請進駐不代表即免費上架；請點擊下方快捷鍵或自行調整到期時間（精確至時分秒，到期後前台自動隱藏）。
+              💡 申請進駐不代表即免費上架；請點擊下方快捷鍵或自行調整到期時間（每月以 30 天計，精確至時分秒，到期後前台自動隱藏）。
             </div>
             <form id="listing-plan-form" class="stack" style="margin-top:0; gap:12px;" data-studio-id="${esc(s.id)}">
               ${quickListingButtonsHTML('modal')}
