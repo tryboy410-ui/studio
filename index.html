@@ -1175,15 +1175,10 @@
       }
 
       const LISTING_PLANS = [
-        { value: 'unset', label: '尚未設定（待後台審核／尚未確認方案）', paymentStatus: 'unpaid', months: 0 },
-        { value: 'free_2m', label: '🎁 免費體驗上架 2 個月', paymentStatus: 'free_trial', months: 2 },
-        { value: 'paid_1m', label: '💳 已確認付款・上架 1 個月', paymentStatus: 'paid', months: 1 },
-        { value: 'paid_3m', label: '💳 已確認付款・上架 3 個月', paymentStatus: 'paid', months: 3 },
-        { value: 'paid_6m', label: '💳 已確認付款・上架 6 個月', paymentStatus: 'paid', months: 6 },
-        { value: 'paid_1y', label: '💳 已確認付款・上架 1 年', paymentStatus: 'paid', months: 12 },
-        { value: 'custom_trial', label: '🎁 自訂免費體驗期限（含時分秒）', paymentStatus: 'free_trial', months: 0 },
-        { value: 'custom_paid', label: '💳 自訂已付款期限（含時分秒）', paymentStatus: 'paid', months: 0 },
-        { value: 'unlimited', label: '∞ 無期限上架（特殊合作）', paymentStatus: 'paid', months: 0 }
+        { value: 'unset', label: '尚未開通／待付款（前台隱藏）', paymentStatus: 'unpaid' },
+        { value: 'free_trial', label: '🎁 免費體驗上架', paymentStatus: 'free_trial' },
+        { value: 'paid', label: '💳 已確認付款上架', paymentStatus: 'paid' },
+        { value: 'unlimited', label: '∞ 無期限上架', paymentStatus: 'paid' }
       ];
 
       function getListingPlanConfig(planVal) {
@@ -1193,24 +1188,28 @@
       function quickListingButtonsHTML(target) {
         return `
           <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
-            <span class="sub-text" style="color:var(--muted);">一鍵重算套用：</span>
-            <button type="button" class="btn btn-sage btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="free_2m">🎁 免費 2 個月</button>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid_1m">💳 1 個月</button>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid_3m">💳 3 個月</button>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid_6m">💳 6 個月</button>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid_1y">💳 1 年</button>
-            <button type="button" class="btn btn-peach btn-sm" data-action="recalc-listing-time" data-target="${esc(target)}">↻ 依目前方案重算現在時間</button>
+            <span class="sub-text" style="color:var(--muted);">一鍵設定期限（從現在起算）：</span>
+            <button type="button" class="btn btn-sage btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="free_trial" data-months="2">🎁 免費 2 個月</button>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid" data-months="1">💳 1 個月</button>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid" data-months="3">💳 3 個月</button>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid" data-months="6">💳 6 個月</button>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid" data-months="12">💳 1 年</button>
           </div>
         `;
       }
 
       function normalizeStudioListingFields(s) {
         if (!s || typeof s !== 'object') return s;
-        const validPlans = LISTING_PLANS.map(p => p.value);
-        let rawPlan = s.listingPlan === 'free_3m' ? 'free_2m' : s.listingPlan;
-        const plan = validPlans.includes(rawPlan) ? rawPlan : 'unset';
-        const validPay = ['unpaid', 'free_trial', 'paid'];
-        let payStatus = validPay.includes(s.paymentStatus) ? s.paymentStatus : getListingPlanConfig(plan).paymentStatus;
+        const rawPlan = String(s.listingPlan || 'unset');
+        let plan = 'unset';
+        if (rawPlan === 'free_trial' || rawPlan === 'free_2m' || rawPlan === 'free_3m' || rawPlan === 'custom_trial') {
+          plan = 'free_trial';
+        } else if (rawPlan === 'paid' || rawPlan === 'paid_1m' || rawPlan === 'paid_3m' || rawPlan === 'paid_6m' || rawPlan === 'paid_1y' || rawPlan === 'custom_paid') {
+          plan = 'paid';
+        } else if (rawPlan === 'unlimited') {
+          plan = 'unlimited';
+        }
+        let payStatus = getListingPlanConfig(plan).paymentStatus;
         if (plan === 'unset') payStatus = 'unpaid';
         const expiresAt = normalizeDateTimeStr(s.listingExpiresAt);
         const note = cleanText(s.listingNote || '', 150);
@@ -1277,7 +1276,7 @@
       function getListingBadgeHTML(s) {
         if (!s) return '';
         if (s.status === 'pending') {
-          return '<span class="pill pill-peach">⏳ 尚未設定方案（待後台審核與確認）</span>';
+          return '<span class="pill pill-peach">⏳ 尚未開通（待後台審核設定）</span>';
         }
         if (isStudioExpired(s)) {
           const remMs = calcRemainingMs(s.listingExpiresAt);
@@ -3264,7 +3263,7 @@
               <div class="grid-3">
                 <div>
                   <label class="label">上架狀態</label>
-                  <select class="select" data-draft="status">
+                  <select class="select" id="admin-draft-status" data-draft="status">
                     <option value="approved" ${d.status !== 'pending' ? 'selected' : ''}>已核准上架</option>
                     <option value="pending" ${d.status === 'pending' ? 'selected' : ''}>待審核（前台隱藏）</option>
                   </select>
@@ -3285,23 +3284,23 @@
 
               <div class="admin-site-group" style="padding:12px 14px; gap:10px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                  <strong class="sub-text" style="color:var(--forest);">⏱️ 上架期限與付款控管（含時分秒計時・到期將自動隱藏）</strong>
+                  <strong class="sub-text" style="color:var(--forest);">⏱️ 上架期限與收費狀態（到期自動隱藏）</strong>
                   <span id="admin-draft-listing-badge">${getListingBadgeHTML(d)}</span>
                 </div>
                 ${quickListingButtonsHTML('draft')}
                 <div class="grid-3">
                   <div>
-                    <label class="label">上架方案與付款狀態</label>
+                    <label class="label">狀態類型</label>
                     <select class="select" id="admin-draft-listing-plan" data-draft="listingPlan">
                       ${LISTING_PLANS.map(p => `<option value="${esc(p.value)}" ${d.listingPlan === p.value ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
                     </select>
                   </div>
                   <div>
-                    <label class="label">上架到期時間（年/月/日 時:分:秒）</label>
+                    <label class="label">到期時間（可自訂時分秒）</label>
                     <input class="input" type="datetime-local" step="1" id="admin-draft-listing-expires" data-draft="listingExpiresAt" value="${esc(d.listingExpiresAt)}" ${disableDate ? 'disabled' : ''} />
                   </div>
                   <div>
-                    <label class="label">收款／期限備註（選填）</label>
+                    <label class="label">備註（選填）</label>
                     <input class="input" data-draft="listingNote" value="${esc(d.listingNote || '')}" maxlength="150" placeholder="例如：12/08 匯款末五碼 12345" />
                   </div>
                 </div>
@@ -3451,7 +3450,7 @@
             ${adminStudioFilter === 'all' && pending.length > 0 ? `
               <div class="card" style="border-color:var(--bronze); background:#FFF9F2;">
                 <h2 class="section-heading" style="color:var(--bronze); margin-bottom:10px;">⏳ 待審核進駐申請 (${pending.length})</h2>
-                <p class="sub-text" style="color:var(--muted); margin-bottom:10px;">提醒：申請進駐不代表即免費上架，請點擊「⚙️ 設定方案並審核」自行指派體驗期限、收款狀態或暫不開通。</p>
+                <p class="sub-text" style="color:var(--muted); margin-bottom:10px;">申請進駐後不會自動免費上架，請點擊「⚙️ 審核／設定上架」指派體驗或付費期限。</p>
                 ${pending.map(s => `
                   <div class="admin-row">
                     <div>
@@ -3461,7 +3460,7 @@
                       <div class="sub-text">${esc(s.tagline)}</div>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                      <button type="button" class="btn btn-forest btn-sm" data-action="admin-open-listing-modal" data-id="${esc(s.id)}" data-mode="approve">⚙️ 設定方案並審核</button>
+                      <button type="button" class="btn btn-forest btn-sm" data-action="admin-open-listing-modal" data-id="${esc(s.id)}" data-mode="approve">⚙️ 審核／設定上架</button>
                       <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
                       <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
                     </div>
@@ -3498,7 +3497,7 @@
             ${showExpiredCard ? `
               <div class="card" style="border-color:rgba(185,28,28,0.3); background:#FFF9F9;">
                 <h2 class="section-heading" style="color:var(--danger); margin-bottom:6px;">🔴 已到期／已隱藏工作室（前台自動隱藏：${expiredOrUnpaid.length}）</h2>
-                <p class="sub-text" style="color:var(--muted); margin-bottom:10px;">以下工作室已超過設定期限或尚未確認付款，系統已自動從前台隱藏。確認收款後點擊「💳 確認付款並續約上架」即可重新上架。</p>
+                <p class="sub-text" style="color:var(--muted); margin-bottom:10px;">超過設定期限或未確認付款的工作室會自動移至此處並於前台隱藏，點擊「💳 續約上架」即可重新上架。</p>
                 ${expiredOrUnpaid.length === 0
                   ? `<p class="sub-text" style="color:var(--muted);">目前沒有已到期或已隱藏的工作室。</p>`
                   : expiredOrUnpaid.map(s => `
@@ -3510,7 +3509,7 @@
                         <div class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(s.category)} ・ ${esc(s.location)} ・ $${Number(s.minPrice || 0).toLocaleString()}起${s.listingNote ? ` ｜ 備註：${esc(s.listingNote)}` : ''}</div>
                       </div>
                       <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                        <button type="button" class="btn btn-forest btn-sm" data-action="admin-open-listing-modal" data-id="${esc(s.id)}" data-mode="renew">💳 確認付款並續約上架</button>
+                        <button type="button" class="btn btn-forest btn-sm" data-action="admin-open-listing-modal" data-id="${esc(s.id)}" data-mode="renew">💳 續約上架</button>
                         <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
                         <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
                       </div>
@@ -3951,7 +3950,8 @@
         }
       }
 
-      function applyListingTimeAction(target, forcedPlan) {
+      function applyListingTimeAction(target, forcedPlan, forcedMonths) {
+        const months = Number(forcedMonths) || 0;
         if (target === 'modal') {
           const planSel = document.getElementById('listing-modal-plan');
           const expInp = document.getElementById('listing-modal-expires');
@@ -3962,19 +3962,24 @@
           if (planVal === 'unset' || planVal === 'unlimited') {
             expInp.value = '';
             expInp.disabled = true;
-            showToast(planVal === 'unlimited' ? '已設為無期限上架' : '已設為尚未設定方案（不公開上架）');
+            showToast(planVal === 'unlimited' ? '已設為無期限上架' : '已設為尚未開通／待付款（前台隱藏）');
           } else {
-            const months = cfg.months > 0 ? cfg.months : 2;
-            const nextExp = addMonthsToDateTimeStr(getNowDateTimeStr(), months);
             expInp.disabled = false;
-            expInp.value = nextExp;
-            showToast(`已更新時間（${cfg.label}）：${formatDateTimeDisplay(nextExp)}`);
+            if (months > 0) {
+              const nextExp = addMonthsToDateTimeStr(getNowDateTimeStr(), months);
+              expInp.value = nextExp;
+              showToast(`已設定「${cfg.label}」到期：${formatDateTimeDisplay(nextExp)}`);
+            } else if (!isValidDateTimeStr(expInp.value)) {
+              const defaultM = planVal === 'free_trial' ? 2 : 3;
+              expInp.value = addMonthsToDateTimeStr(getNowDateTimeStr(), defaultM);
+            }
           }
           return;
         }
         if (target === 'draft' && draftStudio) {
           const planSel = document.getElementById('admin-draft-listing-plan');
           const expInp = document.getElementById('admin-draft-listing-expires');
+          const statusSel = document.getElementById('admin-draft-status');
           const badgeWrap = document.getElementById('admin-draft-listing-badge');
           if (forcedPlan) {
             draftStudio.listingPlan = forcedPlan;
@@ -3985,16 +3990,33 @@
           const planVal = draftStudio.listingPlan || 'unset';
           const cfg = getListingPlanConfig(planVal);
           draftStudio.paymentStatus = cfg.paymentStatus;
-          if (planVal === 'unset' || planVal === 'unlimited') {
+          if (planVal === 'unset') {
+            draftStudio.status = 'pending';
+            if (statusSel) statusSel.value = 'pending';
             draftStudio.listingExpiresAt = '';
             if (expInp) { expInp.value = ''; expInp.disabled = true; }
-            showToast(planVal === 'unlimited' ? '已設為無期限上架' : '已設為尚未設定方案');
+            showToast('已設為尚未開通／待付款（前台隱藏）');
+          } else if (planVal === 'unlimited') {
+            draftStudio.status = 'approved';
+            if (statusSel) statusSel.value = 'approved';
+            draftStudio.listingExpiresAt = '';
+            if (expInp) { expInp.value = ''; expInp.disabled = true; }
+            showToast('已設為無期限上架');
           } else {
-            const months = cfg.months > 0 ? cfg.months : 2;
-            const nextExp = addMonthsToDateTimeStr(getNowDateTimeStr(), months);
-            draftStudio.listingExpiresAt = nextExp;
-            if (expInp) { expInp.disabled = false; expInp.value = nextExp; }
-            showToast(`已更新時間（${cfg.label}）：${formatDateTimeDisplay(nextExp)}`);
+            draftStudio.status = 'approved';
+            if (statusSel) statusSel.value = 'approved';
+            if (months > 0) {
+              const nextExp = addMonthsToDateTimeStr(getNowDateTimeStr(), months);
+              draftStudio.listingExpiresAt = nextExp;
+              if (expInp) { expInp.disabled = false; expInp.value = nextExp; }
+              showToast(`已設定「${cfg.label}」到期：${formatDateTimeDisplay(nextExp)}`);
+            } else {
+              if (!isValidDateTimeStr(draftStudio.listingExpiresAt)) {
+                const defaultM = planVal === 'free_trial' ? 2 : 3;
+                draftStudio.listingExpiresAt = addMonthsToDateTimeStr(getNowDateTimeStr(), defaultM);
+              }
+              if (expInp) { expInp.disabled = false; expInp.value = draftStudio.listingExpiresAt; }
+            }
           }
           if (badgeWrap) {
             badgeWrap.innerHTML = getListingBadgeHTML(normalizeStudioListingFields(draftStudio));
@@ -4101,26 +4123,16 @@
         let defaultExpires = norm.listingExpiresAt;
 
         if (mode === 'renew') {
-          if (defaultPlan === 'unset' || defaultPlan === 'free_2m' || defaultPlan === 'custom_trial') {
-            defaultPlan = 'paid_3m';
-          }
-          const cfg = getListingPlanConfig(defaultPlan);
-          if (cfg.months > 0) {
-            defaultExpires = addMonthsToDateTimeStr(getNowDateTimeStr(), cfg.months);
-          } else if (defaultPlan !== 'unlimited' && !isValidDateTimeStr(defaultExpires)) {
-            defaultExpires = addMonthsToDateTimeStr(getNowDateTimeStr(), 3);
-          }
-        } else if (mode === 'approve' && defaultPlan === 'unset') {
-          defaultPlan = 'unset';
-          defaultExpires = '';
+          defaultPlan = 'paid';
+          defaultExpires = addMonthsToDateTimeStr(getNowDateTimeStr(), 3);
         }
 
         const disableDate = (defaultPlan === 'unset' || defaultPlan === 'unlimited');
         const modalTitle = mode === 'renew'
-          ? `確認付款並續約上架：${s.name}`
+          ? `續約上架：${s.name}`
           : mode === 'adjust'
             ? `調整上架期限：${s.name}`
-            : `設定上架方案與審核：${s.name}`;
+            : `審核／設定上架：${s.name}`;
 
         const box = document.getElementById('modal-box');
         box.classList.remove('modal-box-sm', 'modal-box-lg');
@@ -4135,32 +4147,32 @@
               ${getListingBadgeHTML(norm)}
             </div>
             <div class="compare-notice">
-              💡 <strong>上架期限規則說明：</strong><br>
-              • 新申請進駐不代表即免費上架，須由後台選擇核准方案（例如：免費體驗 2 個月，或已確認收款上架 1/3/6/12 個月）。<br>
-              • 系統精確計時至<strong>時、分、秒</strong>；到達或超過到期時間後，系統將自動於前台隱藏該工作室，須確認付款並續約設定新期限後才可再次公開上架。
+              💡 申請進駐不代表即免費上架；請點擊下方快捷鍵或自行調整到期時間（精確至時分秒，到期後前台自動隱藏）。
             </div>
             <form id="listing-plan-form" class="stack" style="margin-top:0; gap:12px;" data-studio-id="${esc(s.id)}">
               ${quickListingButtonsHTML('modal')}
-              <div>
-                <label class="label" for="listing-modal-plan">上架方案與付款狀態 *</label>
-                <select class="select" id="listing-modal-plan" name="listingPlan">
-                  ${LISTING_PLANS.map(p => `<option value="${esc(p.value)}" ${defaultPlan === p.value ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
-                </select>
+              <div class="grid-2">
+                <div>
+                  <label class="label" for="listing-modal-plan">狀態類型 *</label>
+                  <select class="select" id="listing-modal-plan" name="listingPlan">
+                    ${LISTING_PLANS.map(p => `<option value="${esc(p.value)}" ${defaultPlan === p.value ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="label" for="listing-modal-expires">到期時間（可自訂時分秒）</label>
+                  <input class="input" type="datetime-local" step="1" id="listing-modal-expires" name="listingExpiresAt" value="${esc(defaultExpires)}" ${disableDate ? 'disabled' : ''} />
+                </div>
               </div>
               <div>
-                <label class="label" for="listing-modal-expires">上架到期時間（年/月/日 時:分:秒・超過此時間後自動隱藏）</label>
-                <input class="input" type="datetime-local" step="1" id="listing-modal-expires" name="listingExpiresAt" value="${esc(defaultExpires)}" ${disableDate ? 'disabled' : ''} />
-              </div>
-              <div>
-                <label class="label" for="listing-modal-note">收款／期限備註（選填，僅後台可見）</label>
-                <input class="input" id="listing-modal-note" name="listingNote" value="${esc(norm.listingNote || '')}" maxlength="150" placeholder="例如：2026/12/08 匯款末五碼 12345、首期免費體驗 2 個月等" />
+                <label class="label" for="listing-modal-note">備註（選填，僅後台可見）</label>
+                <input class="input" id="listing-modal-note" name="listingNote" value="${esc(norm.listingNote || '')}" maxlength="150" placeholder="例如：2026/12/08 匯款末五碼 12345" />
               </div>
               <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:700;">
                 <input type="checkbox" name="certified" ${s.certified ? 'checked' : ''} /> 同時授予「✓ 優質認證」標章
               </label>
               <div style="display:flex; gap:10px; justify-content:flex-end;">
                 <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
-                <button type="submit" class="btn btn-forest">確認儲存並套用</button>
+                <button type="submit" class="btn btn-forest">確認儲存</button>
               </div>
             </form>
           </div>
@@ -4766,9 +4778,7 @@
           adminStudioFilter = el.dataset.filter || 'all';
           renderAdmin();
         } else if (act === 'quick-listing-plan') {
-          applyListingTimeAction(el.dataset.target || 'modal', el.dataset.plan || 'free_2m');
-        } else if (act === 'recalc-listing-time') {
-          applyListingTimeAction(el.dataset.target || 'modal', '');
+          applyListingTimeAction(el.dataset.target || 'modal', el.dataset.plan || 'free_trial', el.dataset.months || 2);
         } else if (act === 'step-fs') {
           const k = el.dataset.key;
           const nextVal = Math.min(Number(el.dataset.max), Math.max(Number(el.dataset.min), ((state.fontSizes && state.fontSizes[k]) ? Number(state.fontSizes[k]) : DEFAULT_FONT_SIZES[k]) + Number(el.dataset.step)));
@@ -5011,7 +5021,7 @@
           showToast('已調整整體字體大小'); return;
         }
         if (t.id === 'listing-modal-plan') {
-          applyListingTimeAction('modal', t.value);
+          applyListingTimeAction('modal', t.value, 0);
           return;
         }
         if (t.id === 'global-discount-select') {
@@ -5045,7 +5055,7 @@
             draftStudio.location = buildStudioLocation(t.value, '');
           }
           if (t.dataset.draft === 'listingPlan') {
-            applyListingTimeAction('draft', t.value);
+            applyListingTimeAction('draft', t.value, 0);
           } else if (t.dataset.draft === 'listingExpiresAt' || t.dataset.draft === 'status') {
             const badgeWrap = document.getElementById('admin-draft-listing-badge');
             if (badgeWrap) badgeWrap.innerHTML = getListingBadgeHTML(normalizeStudioListingFields(draftStudio));
@@ -5197,10 +5207,10 @@
 
           if (plan !== 'unset' && plan !== 'unlimited') {
             if (!expiresAt) {
-              showToast('請設定有效的上架到期時間（含年/月/日 時:分:秒）'); return;
+              showToast('請設定有效的到期時間（含年/月/日 時:分:秒）'); return;
             }
             if (calcRemainingMs(expiresAt) <= 0) {
-              showToast('上架到期時間不可早於或等於目前時間'); return;
+              showToast('到期時間不可早於或等於目前時間'); return;
             }
           }
 
@@ -5231,7 +5241,7 @@
           renderAdmin();
           renderFooter();
           if (updated.status === 'pending') {
-            showToast(`已將「${updated.name}」設為未開通／待付款狀態（前台隱藏中）`);
+            showToast(`已將「${updated.name}」設為尚未開通／待付款（前台隱藏中）`);
           } else if (updated.listingPlan === 'unlimited') {
             showToast(`已核准「${updated.name}」無期限上架！`);
           } else {
@@ -5264,11 +5274,11 @@
 
           if (draftStudio.status === 'approved') {
             if (draftStudio.listingPlan === 'unset' || draftStudio.paymentStatus === 'unpaid') {
-              showToast('已核准上架須選擇上架方案（如免費體驗 2 個月或已確認付款方案），否則請將上架狀態設為「待審核」');
+              showToast('已核准上架須選擇狀態類型（免費體驗／已付款／無期限）與到期時間，否則請將上架狀態設為「待審核」');
               return;
             }
             if (draftStudio.listingPlan !== 'unlimited' && !isValidDateTimeStr(draftStudio.listingExpiresAt)) {
-              showToast('請設定有效的上架到期時間（含年/月/日 時:分:秒）'); return;
+              showToast('請設定有效的到期時間（含年/月/日 時:分:秒）'); return;
             }
           }
 
