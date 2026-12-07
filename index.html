@@ -932,7 +932,7 @@
 
   <!-- 頁面底部極簡統計與版權宣告 -->
   <footer class="site-footer" id="site-footer">
-    <div class="footer-stats" id="footer-stats">嚴選收錄 13 間獨立工作室 ｜ 累計探索瀏覽 1 人次</div>
+    <div class="footer-stats" id="footer-stats">嚴選收錄 0 間獨立工作室 ｜ 累計探索瀏覽 1 人次</div>
     <div class="footer-copy" id="footer-copy">© 2026 室嶼 SHIYU · 陪你找尋契合的獨立工作室</div>
   </footer>
 
@@ -955,7 +955,7 @@
 
   <!-- 提示訊息 -->
   <div class="toast hidden" id="toast"></div>
-  <script>
+   <script>
     const SUPABASE_URL = 'https://mkpqgqswvfocwtfrqmwk.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_TuML5B1VYW8KfXWmZqsnxg_gn1t0hiZ';
 
@@ -1351,7 +1351,7 @@
           savedSub: '點開工作室詳情點擊「收藏」即可加入此清單',
           profileBadge: '創始工作室招募計畫',
           profileTitle: '申請進駐「室嶼 SHIYU」',
-          profileSub: '送出後會先進入待審核清單，經人工審核核准後即可公開顯示並授予優質認證。',
+          profileSub: '',
           inquiriesTitle: '我的預約詢問紀錄',
           defaultDiscountRate: 0.9,
           promoBannerText: '透過「室嶼 SHIYU」完成預約並消費，結帳即享 9 折專屬優惠',
@@ -1406,248 +1406,15 @@
           ctaStudioBtn: '立即申請進駐 →',
           footerCopy: '© 2026 室嶼 SHIYU · 陪你找尋契合的獨立工作室'
         },
-        studios: [
-          {
-            id: 'shiguang-gift', name: '拾光禮研所', category: '客製化禮品', city: '台北', location: '台北大安',
-            address: '捷運忠孝復興站步行 5 分鐘（提供禮盒選品諮詢與全台宅配）', style: '法式簡約',
-            minPrice: 980, baseSavedCount: 142, certified: true, status: 'approved', discountRate: 'default',
-            tagline: '替每個重要日子，打包只屬於收禮人的姓名溫度與儀式感。',
-            story: '專注於企業贈禮、婚禮伴手禮與生日紀念禮盒設計，可自由搭配雷射雕刻、燙金卡片與跨店聯名選物。',
-            coverImage: makeCoverSvg('#F3E6D8', '#EFEAE0', '#9A5B2C', '拾光禮研所', '客製化禮品 ・ 台北大安'),
-            bookingInfo: '客製禮盒需提前 5-7 個工作天預訂｜急件請先聯繫確認',
-            ig: '@shiguang.gift', igUrl: '', line: '@shiguang', lineUrl: '',
-            services: [
-              { name: '姓名刻字紀念禮盒', price: '$980', duration: '含客製卡片與緞帶包裝' },
-              { name: '跨界聯名祝福雙人組', price: '$1,880', duration: '禮品＋香氛／花藝搭配' }
-            ]
-          },
-          {
-            id: 'chuzhi-floral', name: '初枝花藝', category: '花藝設計', city: '台中', location: '台中西區',
-            address: '審計新村旁靜巷老宅二樓（提供預約自取與專車配送）', style: '森系自然',
-            minPrice: 800, baseSavedCount: 186, certified: true, status: 'approved', discountRate: 'default',
-            tagline: '順應四季花期，把晨露與枝葉線條綁進每一束溫柔裡。',
-            story: '不刻意追求工整對稱，而是留下花草自然舒展的呼吸感。每週精選台灣當令切花，為您的贈禮時刻設計花禮。',
-            coverImage: 'https://images.unsplash.com/photo-1683606960654-5a71f2015dec?auto=format&fit=crop&w=900&q=80',
-            bookingInfo: '每週二公休｜客製花束請提前 3 日聯繫',
-            ig: '@chuzhi.floral', igUrl: '', line: '@chuzhi', lineUrl: '',
-            services: [
-              { name: '日常單品花束', price: '$800', duration: '當季花材搭配' },
-              { name: '客製紀念日手綁花', price: '$1,800', duration: '需提前 3 天預訂' }
-            ]
-          },
-          {
-            id: 'senxi-scent', name: '森息調香室', category: '手作香氛', city: '台北', location: '台北中山',
-            address: '捷運雙連站步行 4 分鐘（預約制調香體驗＆擴香訂製）', style: '極簡侘寂',
-            minPrice: 1280, baseSavedCount: 96, certified: true, status: 'approved', discountRate: 'default',
-            tagline: '把雨後森林與茶木氣息裝進玻璃瓶，陪你安靜呼吸。',
-            story: '嚴選法國進口精油與天然大豆蠟，主打低敏不刺鼻的居家香氛與客製香水體驗，可配合婚禮與品牌調配專屬香氣。',
-            coverImage: makeCoverSvg('#E6EDE3', '#EAECE4', '#224937', '森息調香室', '手作香氛 ・ 台北中山'),
-            bookingInfo: '每日開放 3 個調香體驗時段｜全預約制',
-            ig: '@senxi.scent', igUrl: '', line: '@senxi', lineUrl: '',
-            services: [
-              { name: '專屬客製香氛蠟燭', price: '$1,280', duration: '90 分鐘體驗・含玻璃罐與禮盒' },
-              { name: '天然植萃擴香組訂製', price: '$1,680', duration: '150ml 附天然擴香枝' }
-            ]
-          },
-          {
-            id: 'weiguang-jewelry', name: '微光金工飾品', category: '原創飾品', city: '台南', location: '台南中西',
-            address: '神農街周邊老屋二樓工作室（提供客製刻字與終身免費清潔）', style: '法式簡約',
-            minPrice: 1100, baseSavedCount: 114, certified: true, status: 'approved', discountRate: 'default',
-            tagline: '每一道細微錘紋，都是手工敲進日常的溫潤光芒。',
-            story: '以 925 純銀與 14K 注金打造低調耐看的原創飾品，不追逐快時尚，適合日常疊戴或作為周年紀念對戒。',
-            coverImage: makeCoverSvg('#F6F2EA', '#F3E6D8', '#9A5B2C', '微光金工飾品', '原創飾品 ・ 台南中西'),
-            bookingInfo: '每週四至週日開放工作室預約試戴',
-            ig: '@weiguang.silver', igUrl: '', line: '@weiguang', lineUrl: '',
-            services: [
-              { name: '手工錘紋純銀細戒', price: '$1,100', duration: '免費內圍刻字服務' },
-              { name: '情人節雙人對戒訂製', price: '$3,200', duration: '含拭銀布與專屬木盒' }
-            ]
-          },
-          {
-            id: 'xiaoya-kids', name: '小芽親子手作', category: '親子用品', city: '新竹縣', location: '新竹竹北',
-            address: '竹北高鐵特區親子友善工作室（提供純棉刺繡姓名訂製）', style: '森系自然',
-            minPrice: 750, baseSavedCount: 73, certified: true, status: 'approved', discountRate: 'default',
-            tagline: '給寶貝的第一份貼身禮物，柔軟透氣又有專屬名字記號。',
-            story: '由兩位媽媽共同成立，嚴選有機二重紗與無毒認證布料，提供彌月禮盒、幼稚園三件組與手繡姓名吊牌客製。',
-            coverImage: makeCoverSvg('#E6EDE3', '#F6F2EA', '#224937', '小芽親子手作', '親子用品 ・ 新竹竹北'),
-            bookingInfo: '刺繡訂製約 5 個工作天出貨｜歡迎預約挑選布料',
-            ig: '@xiaoya.kids', igUrl: '', line: '@xiaoya', lineUrl: '',
-            services: [
-              { name: '名字刺繡圍兜平安符組', price: '$750', duration: '可選 12 種植物染花色' },
-              { name: '新生兒彌月純棉禮盒', price: '$1,680', duration: '含蓋毯＋安撫巾＋客製刺繡' }
-            ]
-          },
-          {
-            id: 'xiaosen-cake', name: '小森烘焙', category: '手作甜點', city: '高雄', location: '高雄左營',
-            address: '捷運巨蛋站步行 6 分鐘（工作室自取／限定冷凍宅配）', style: '韓系簡約',
-            minPrice: 1500, baseSavedCount: 208, certified: true, status: 'approved', discountRate: 'default',
-            tagline: '嚴選北海道鮮奶油與小農水果，揉出剛剛好不過甜的日常紀念。',
-            story: '堅持減糖配方、不使用植物性鮮奶油與香精。每一顆蛋糕都在接單後手工烤製抹面，也常與花藝、禮品配合節慶禮盒。',
-            coverImage: 'https://images.unsplash.com/photo-1622063531136-e7efff4ece72?auto=format&fit=crop&w=900&q=80',
-            bookingInfo: '每日限量接單 4 顆｜取貨時段 13:00 - 18:30',
-            ig: '@xiaosen.bake', igUrl: '', line: '@xiaosen', lineUrl: '',
-            services: [
-              { name: '4 吋奶油水果蛋糕', price: '$1,500', duration: '提前 7 天預訂' },
-              { name: '6 吋季節草莓戚風', price: '$2,100', duration: '提前 7-10 天預訂' }
-            ]
-          },
-          {
-            id: 'stardust-idol', name: '星塵應援工坊', category: '追星周邊', city: '台北', location: '台北信義',
-            address: '捷運市政府站步行 6 分鐘（提供演唱會應援物／痛包配件客製）', style: '韓系簡約',
-            minPrice: 450, baseSavedCount: 164, certified: true, status: 'approved', discountRate: 'default',
-            tagline: '把喜歡化作隨身的小巧閃耀，陪你安心赴約每一場演出。',
-            story: '專為追星族打造的高質感應援周邊設計，包含串珠手鍊、亞克力應援卡磚、迷你應援棒保護套與生日咖啡廳應援印刷套組。',
-            coverImage: makeCoverSvg('#F3E6D8', '#EFEAE0', '#9A5B2C', '星塵應援工坊', '追星周邊 ・ 台北信義'),
-            bookingInfo: '客製應援卡磚約 3-5 天出貨｜團體應援另有專案',
-            ig: '@stardust.fan', igUrl: '', line: '@stardust', lineUrl: '',
-            services: [
-              { name: '客製代表色串珠小卡夾', price: '$450', duration: '可選應援色與英文名吊飾' },
-              { name: '演唱會生日應援禮包組', price: '$1,200', duration: '含手幅＋透卡＋收納包' }
-            ]
-          },
-          {
-            id: 'maoqiu-pet', name: '毛球日常選品', category: '寵物用品', city: '新北', location: '新北板橋',
-            address: '捷運江子翠站步行 5 分鐘（寵物友善試穿空間）', style: '森系自然',
-            minPrice: 680, baseSavedCount: 89, certified: true, status: 'approved', discountRate: 'default',
-            tagline: '讓毛孩穿得自在、戴得安全，每一針線都替牠們想多一點。',
-            story: '手工製作寵物領巾、防掙脫胸背帶、名字刻字防走失吊牌與寵物似顏繪客製小被，全品項採透氣親膚材質。',
-            coverImage: makeCoverSvg('#EAECE4', '#E6EDE3', '#224937', '毛球日常選品', '寵物用品 ・ 新北板橋'),
-            bookingInfo: '歡迎帶毛孩預約現場量身試戴',
-            ig: '@maoqiu.pet', igUrl: '', line: '@maoqiu', lineUrl: '',
-            services: [
-              { name: '客製名字防走失皮革領巾', price: '$680', duration: '含雷射刻字電話牌' },
-              { name: '毛孩專屬外出機能套組', price: '$1,450', duration: '胸背帶＋拾便袋收納包' }
-            ]
-          },
-          {
-            id: 'zhijian-art', name: '紙間慢畫室', category: '插畫與文創', city: '台中', location: '台中西屯',
-            address: '逢甲靜巷文創工作室（提供人像似顏繪與品牌聯名包裝插畫）', style: '極簡侘寂',
-            minPrice: 580, baseSavedCount: 127, certified: true, status: 'approved', discountRate: 'default',
-            tagline: '用細膩水彩與鉛筆筆觸，替平凡日子留下溫柔紀念。',
-            story: '擅長溫暖系手繪似顏繪、情侶婚禮明信片、手帳貼紙與小品牌專屬包裝插畫設計，支援實體複製畫裝裱與數位檔交付。',
-            coverImage: makeCoverSvg('#F6F2EA', '#EFEAE0', '#787166', '紙間慢畫室', '插畫與文創 ・ 台中西屯'),
-            bookingInfo: '每月開放 20 組似顏繪排單｜約 5-7 日完稿',
-            ig: '@zhijian.art', igUrl: '', line: '@zhijian', lineUrl: '',
-            services: [
-              { name: '雙人水彩似顏繪明信片', price: '$580', duration: '含數位檔＋2 張美術紙印製' },
-              { name: '原木框裱裝紀念畫作', price: '$1,380', duration: 'A5 尺寸・附手寫祝福卡' }
-            ]
-          },
-          {
-            id: 'fengshi-leather', name: '縫時革物所', category: '手作皮件與布藝', city: '台南', location: '台南安平',
-            address: '安平運河旁老屋工作坊（預約制皮件訂製與雙人體驗課）', style: '極簡侘寂',
-            minPrice: 1380, baseSavedCount: 105, certified: true, status: 'approved', discountRate: 'default',
-            tagline: '一針一線手縫義大利植鞣革，陪你養出獨一無二的歲月色澤。',
-            story: '使用環保天然植物鞣製牛皮與日本帆布，堅持傳統雙針蠟線手縫，提供短夾、證件套、帆布托特包訂製與免費敲字服務。',
-            coverImage: makeCoverSvg('#F3E6D8', '#E6DFD3', '#9A5B2C', '縫時革物所', '手作皮件與布藝 ・ 台南安平'),
-            bookingInfo: '客製皮件製作約 7-10 天｜體驗課程採預約制',
-            ig: '@fengshi.craft', igUrl: '', line: '@fengshi', lineUrl: '',
-            services: [
-              { name: '植鞣革手縫名片／證件夾', price: '$1,380', duration: '免費英文縮寫鋼印敲字' },
-              { name: '雙拼帆布植鞣革托特包', price: '$2,680', duration: '可選 4 款帆布與皮革配色' }
-            ]
-          },
-          {
-            id: 'xuqu-wedding', name: '序曲婚禮設計', category: '婚禮布置', city: '台北', location: '台北士林',
-            address: '捷運士林站步行 6 分鐘（預約制婚禮場佈諮詢空間）', style: '法式簡約',
-            minPrice: 12000, baseSavedCount: 152, certified: true, status: 'approved', discountRate: 'default',
-            tagline: '用流動的布幔與花草光影，寫下屬於你們婚禮的第一章序曲。',
-            story: '專注於戶外證婚、家宴微婚禮與室內迎賓區客製布置，依場地動線與色系打造不落俗套的婚禮氛圍。',
-            coverImage: makeCoverSvg('#F6F2EA', '#F3E6D8', '#9A5B2C', '序曲婚禮設計', '婚禮布置 ・ 台北士林'),
-            bookingInfo: '建議於婚期前 3-6 個月預約檔期諮詢',
-            ig: '@xuqu.wedding', igUrl: '', line: '@xuquwed', lineUrl: '',
-            services: [
-              { name: '家宴迎賓送客區客製布置', price: '$12,000起', duration: '含設計提案・專人撤場' },
-              { name: '戶外證婚拱門花藝全案', price: '$26,000起', duration: '含主視覺花藝＋椅子紗幔' }
-            ]
-          },
-          {
-            id: 'rouguang-bridal', name: '柔光新秘造型', category: '新娘秘書', city: '台中', location: '台中北屯',
-            address: '捷運文心崇德站步行 5 分鐘（工作室預約試妝／全台到府服務）', style: '韓系簡約',
-            minPrice: 8800, baseSavedCount: 176, certified: true, status: 'approved', discountRate: 'default',
-            tagline: '保留妳原本最動人的神韻，畫出清透耐看、不厚重的婚禮妝容。',
-            story: '擅長韓系清透底妝與自然空氣感盤髮，貼心搭配手工乾燥花與鮮花髮飾，讓新娘從早迎賓到晚宴都自在發光。',
-            coverImage: makeCoverSvg('#F3E6D8', '#EFEAE0', '#9A5B2C', '柔光新秘造型', '新娘秘書 ・ 台中北屯'),
-            bookingInfo: '開放預約未來一年婚禮檔期｜提供付費試妝',
-            ig: '@rouguang.bridal', igUrl: '', line: '@rouguang', lineUrl: '',
-            services: [
-              { name: '單妝／登記證婚造型', price: '$8,800', duration: '贈早鳥乾燥花頭飾搭配' },
-              { name: '婚宴三造型新娘秘書', price: '$18,800', duration: '含新郎妝髮＋媽媽妝髮一位' }
-            ]
-          },
-          {
-            id: 'guangying-photo', name: '光影日常攝影', category: '攝影', city: '台南', location: '台南中西',
-            address: '赤崁樓周邊老屋自然光棚（提供全台戶外紀實外拍）', style: '法式簡約',
-            minPrice: 3500, baseSavedCount: 193, certified: true, status: 'approved', discountRate: 'default',
-            tagline: '不刻意擺拍，只留住微風與你們相視而笑的純粹瞬間。',
-            story: '結合數位與 135 底片拍攝的獨立攝影工作室，擅長捕捉情侶日常、輕婚紗登記與個人肖像。',
-            coverImage: 'https://images.unsplash.com/photo-1774660810725-fb04e002003d?auto=format&fit=crop&w=900&q=80',
-            bookingInfo: '開放預約近三個月檔期',
-            ig: '@guangying.daily', igUrl: '', line: '@guangying', lineUrl: '',
-            services: [
-              { name: '個人自然光寫真', price: '$3,500', duration: '90 分鐘・含 10 張精修' },
-              { name: '情侶底片散步紀實', price: '$6,800', duration: '2 小時・附一捲底片' }
-            ]
-          }
-        ],
-        collaborations: [
-          {
-            id: 'collab-gift-scent',
-            title: '「晨光與森息」姓名刻字擴香禮盒組',
-            tag: '雙店聯名', city: '台北', location: '台北大安 × 中山',
-            studioIds: ['shiguang-gift', 'senxi-scent'],
-            origPrice: 2660, comboPrice: 2280, certified: true, status: 'approved',
-            coverImage: makeCoverSvg('#F3E6D8', '#E6EDE3', '#224937', '晨光與森息聯名禮盒', '拾光禮研所 × 森息調香室'),
-            tagline: '把專屬姓名的紀念木盒，裝進雨後森林的溫柔氣息。',
-            description: '拾光禮研所與森息調香室共同企劃的質感贈禮套餐！一次擁有客製雷射刻字紀念禮盒與天然植萃擴香組，省去分別挑選搭配的時間，最適合喬遷、生日或重要紀念日送禮。',
-            bookingInfo: '需提前 5 個工作天預訂｜提供雙店聯合精美包裝與全台宅配',
-            includes: [
-              { studioName: '拾光禮研所', item: '姓名刻字紀念木盒＋專屬燙金祝福卡片與緞帶包裝' },
-              { studioName: '森息調香室', item: '天然植萃擴香組 150ml（可自選森林／白茶／柑橘調）' }
-            ]
-          },
-          {
-            id: 'collab-floral-art',
-            title: '「花與畫的紀念日」手綁鮮花 × 水彩似顏繪組',
-            tag: '節慶限定', city: '台中', location: '台中西區 × 西屯',
-            studioIds: ['chuzhi-floral', 'zhijian-art'],
-            origPrice: 2380, comboPrice: 1980, certified: true, status: 'approved',
-            coverImage: makeCoverSvg('#EFEAE0', '#E6EDE3', '#9A5B2C', '花與畫的紀念日', '初枝花藝 × 紙間慢畫室'),
-            tagline: '把當下的浪漫交給鮮花，把永恆的微笑留給手繪水彩。',
-            description: '由台中兩間人氣工作室聯合打造！先提供雙人照片繪製溫暖水彩似顏繪明信片，再由花藝師依照畫作色系搭配當季鮮花束，讓花禮與畫作在送出那刻彼此呼應。',
-            bookingInfo: '請提前 7 天預訂以利手繪完稿｜台中西區可一次雙品項自取或專車配送',
-            includes: [
-              { studioName: '初枝花藝', item: '依畫作色系客製・季節手綁鮮花束（中束）' },
-              { studioName: '紙間慢畫室', item: '雙人水彩似顏繪明信片 2 張＋高畫質數位檔' }
-            ]
-          },
-          {
-            id: 'collab-wedding-combo',
-            title: '「序曲與柔光」輕婚禮家宴全案企劃',
-            tag: '婚禮聯名', city: '台北', location: '台北士林 × 全台服務',
-            studioIds: ['xuqu-wedding', 'rouguang-bridal'],
-            origPrice: 30800, comboPrice: 27500, certified: true, status: 'approved',
-            coverImage: makeCoverSvg('#F6F2EA', '#F3E6D8', '#9A5B2C', '序曲與柔光婚禮企劃', '序曲婚禮設計 × 柔光新秘造型'),
-            tagline: '讓空間花藝與新娘妝髮說同一種美學語言，輕鬆完成夢幻家宴。',
-            description: '專為 30-60 人溫馨家宴與登記證婚打造！由花藝布置團隊與新娘秘書共同對接婚禮色調，新娘手上的捧花與頭飾花材皆與現場布置一致，大幅減輕新人籌備溝通的負擔。',
-            bookingInfo: '建議於婚期前 3 個月預約雙團隊聯合諮詢｜加贈同色系鮮花頭飾升級',
-            includes: [
-              { studioName: '序曲婚禮設計', item: '家宴迎賓送客區客製布置＋同色系新娘手綁捧花一束' },
-              { studioName: '柔光新秘造型', item: '婚宴三造型新娘秘書（含試妝諮詢與鮮花頭飾搭配）' }
-            ]
-          }
-        ],
-        savedIds: ['shiguang-gift', 'chuzhi-floral'],
+        studios: [],
+        collaborations: [],
+        savedIds: [],
         compareIds: [],
         inquiries: [],
-        comments: [
-          { id: 'cmt-1', studioId: 'shiguang-gift', studioName: '拾光禮研所', author: '陳小姐', text: '客製刻字木盒的質感非常好，朋友收到生日禮物超級喜歡！包裝也很用心。', createdAt: '2026/11/18' },
-          { id: 'cmt-2', studioId: 'shiguang-gift', studioName: '拾光禮研所', author: '林先生', text: '回覆訊息很有耐心，急件也有準時收到，推薦給要送紀念禮的人。', createdAt: '2026/11/21' },
-          { id: 'cmt-3', studioId: 'chuzhi-floral', studioName: '初枝花藝', author: '小芸', text: '花束配色很自然耐看，跟照片實拍完全一致，老宅空間也非常舒服。', createdAt: '2026/11/19' },
-          { id: 'cmt-4', studioId: 'xiaosen-cake', studioName: '小森烘焙', author: '張小姐', text: '減糖鮮奶油吃起來完全不膩口，草莓也很新鮮，家人一致好評！', createdAt: '2026/11/22' }
-        ]
+        comments: []
       };
-            let state = loadState();
+
+      let state = loadState();
       recordPageView();
 
       let isAdminAuthed = getLocalSessionAuth();
@@ -1680,8 +1447,8 @@
       function renderApplyServicesHTML() {
         return (applyDraftServices || []).map((srv, idx) => `
           <div class="service-edit-row">
-            <input class="input" data-apply-srv-idx="${idx}" data-apply-srv-field="name" value="${esc(srv.name)}" maxlength="80" placeholder="項目名稱（如：基礎體驗項目）" />
-            <input class="input" data-apply-srv-idx="${idx}" data-apply-srv-field="price" value="${esc(srv.price)}" maxlength="40" placeholder="價格（如 $1,200）" />
+            <input class="input" data-apply-srv-idx="${idx}" data-apply-srv-field="name" value="${esc(srv.name)}" required maxlength="80" placeholder="項目名稱 *（如：基礎體驗項目）" />
+            <input class="input" data-apply-srv-idx="${idx}" data-apply-srv-field="price" value="${esc(srv.price)}" required maxlength="40" placeholder="價格 *（如 $1,200）" />
             <input class="input" data-apply-srv-idx="${idx}" data-apply-srv-field="duration" value="${esc(srv.duration)}" maxlength="120" placeholder="時長或備註（如：90 分鐘）" />
             <button type="button" class="btn btn-danger btn-sm" data-action="apply-del-service" data-idx="${idx}">刪除</button>
           </div>
@@ -2363,6 +2130,12 @@
           helpStudioItems: Array.isArray(ps.helpStudioItems) ? ps.helpStudioItems : DEFAULT_DATA.site.helpStudioItems,
           deletedStudioIds: Array.isArray(ps.deletedStudioIds) ? ps.deletedStudioIds.map(x => cleanText(x, 80)).filter(Boolean) : []
         };
+        if (
+          merged.profileSub === '送出後會先進入待審核清單，經人工審核核准後即可公開顯示並授予優質認證。' ||
+          merged.profileSub === '送出後會立即新增至工作室清單，經審核後即可授予優質認證。'
+        ) {
+          merged.profileSub = '';
+        }
         if (migrateBrand) {
           if (!ps.brandName || ps.brandName === '私室選') merged.brandName = DEFAULT_DATA.site.brandName;
           if (ps.promoBannerText) merged.promoBannerText = upgradeBrandText(ps.promoBannerText);
@@ -2511,7 +2284,7 @@
                   : []
               };
             })
-          : JSON.parse(JSON.stringify(DEFAULT_DATA.collaborations));
+          : [];
 
         const cleanFontSizes = { ...DEFAULT_FONT_SIZES };
         if (raw.fontSizes && typeof raw.fontSizes === 'object') {
@@ -3137,7 +2910,7 @@
                 <div>
                   <span class="pill pill-sage">${esc(st.profileBadge)}</span>
                   <h1 class="section-heading" style="margin-top:10px;">${esc(st.profileTitle)}</h1>
-                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.profileSub)}</p>
+                  ${st.profileSub ? `<p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.profileSub)}</p>` : ''}
                 </div>
                 ${applySubmittedStudioName ? `
                   <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
@@ -3186,12 +2959,12 @@
                     <div><label class="label">自訂 LINE 連結網址（選填）</label><input class="input" name="lineUrl" placeholder="https://lin.ee/..." /></div>
                   </div>
                   <div class="grid-2">
-                    <div><label class="label">Instagram 帳號 *</label><input class="input" name="ig" required maxlength="100" placeholder="例如：your.studio" /></div>
+                    <div><label class="label">Instagram 帳號（選填）</label><input class="input" name="ig" maxlength="100" placeholder="例如：your.studio" /></div>
                     <div><label class="label">自訂 IG 連結網址（選填）</label><input class="input" name="igUrl" placeholder="https://www.instagram.com/..." /></div>
                   </div>
                   <div>
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                      <span class="label" style="margin:0;">服務項目與價格</span>
+                      <span class="label" style="margin:0;">服務項目與價格 *</span>
                       <button type="button" class="btn btn-sage btn-sm" data-action="apply-add-service">+ 新增服務項目</button>
                     </div>
                     <div id="apply-services-list">${renderApplyServicesHTML()}</div>
@@ -3399,7 +3172,7 @@
                   <div class="admin-row">
                     <div>
                       <strong>${esc(s.name)}</strong> <span class="pill pill-peach">${esc(s.category)}・${esc(s.location)}</span>
-                      <div class="sub-text" style="color:var(--muted);">IG: ${esc(s.ig)} ｜ LINE: ${esc(s.line || '無')} ｜ 起價 $${Number(s.minPrice || 0).toLocaleString()}</div>
+                      <div class="sub-text" style="color:var(--muted);">IG: ${esc(s.ig || '未填寫')} ｜ LINE: ${esc(s.line || '無')} ｜ 起價 $${Number(s.minPrice || 0).toLocaleString()}</div>
                       <div class="sub-text">${esc(s.tagline)}</div>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -4481,7 +4254,13 @@
           const listEl = document.getElementById('apply-services-list');
           if (listEl) listEl.innerHTML = renderApplyServicesHTML();
         } else if (act === 'apply-del-service') {
-          if (Array.isArray(applyDraftServices)) applyDraftServices.splice(Number(el.dataset.idx), 1);
+          if (Array.isArray(applyDraftServices)) {
+            if (applyDraftServices.length <= 1) {
+              showToast('至少需填寫一項服務項目與價格');
+              return;
+            }
+            applyDraftServices.splice(Number(el.dataset.idx), 1);
+          }
           const listEl = document.getElementById('apply-services-list');
           if (listEl) listEl.innerHTML = renderApplyServicesHTML();
         } else if (act === 'clear-apply-cover') {
@@ -5042,7 +4821,7 @@
           if (form.elements.line) form.elements.line.value = line;
           if (form.elements.ig) form.elements.ig.value = ig;
 
-          if (!name || !ig) { showToast('請完整填寫工作室名稱與 Instagram（不可為純空白）'); return; }
+          if (!name) { showToast('請填寫工作室名稱（不可為純空白）'); return; }
           if (!rawCategory || !CATEGORIES.includes(rawCategory)) { showToast('請選擇服務分類'); return; }
           if (!rawCity || !CITIES.includes(rawCity)) { showToast('請選擇所在縣市'); return; }
           if (!district) { showToast('請選擇所在地區'); return; }
@@ -5052,16 +4831,26 @@
             showToast('最低起價須為 0 至 1,000,000 之間的數字'); return;
           }
 
+          const rawServices = Array.isArray(applyDraftServices) ? applyDraftServices : [];
+          if (rawServices.length === 0) {
+            showToast('請至少新增並填寫一項服務項目與價格'); return;
+          }
+          const cleanedServices = [];
+          for (let i = 0; i < rawServices.length; i++) {
+            const srv = rawServices[i] || {};
+            const sName = cleanText(srv.name, 80);
+            const sPrice = cleanText(srv.price, 40);
+            const sDuration = cleanText(srv.duration, 120) || '依預約說明';
+            if (!sName || !sPrice) {
+              showToast(`請完整填寫第 ${i + 1} 項服務項目的名稱與價格（不可為純空白）`);
+              return;
+            }
+            cleanedServices.push({ name: sName, price: sPrice, duration: sDuration });
+          }
+
           const city = normalizeCity(rawCity, district);
           const priceVal = Math.round(rawPrice);
-          const cleanedServices = (applyDraftServices || []).map(srv => ({
-            name: cleanText(srv && srv.name, 80),
-            price: cleanText(srv && srv.price, 40) || ('$' + priceVal.toLocaleString()),
-            duration: cleanText(srv && srv.duration, 120) || '依預約說明'
-          })).filter(srv => srv.name);
-          const finalServices = cleanedServices.length > 0
-            ? cleanedServices
-            : [{ name: '基礎體驗項目', price: '$' + priceVal.toLocaleString(), duration: '90 分鐘' }];
+          const finalServices = cleanedServices;
 
           const finalTagline = tagline || '新申請加入之獨立創作者。';
           const newStudio = {
