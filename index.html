@@ -1190,6 +1190,20 @@
         return LISTING_PLANS.find(p => p.value === planVal) || LISTING_PLANS[0];
       }
 
+      function quickListingButtonsHTML(target) {
+        return `
+          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+            <span class="sub-text" style="color:var(--muted);">一鍵重算套用：</span>
+            <button type="button" class="btn btn-sage btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="free_2m">🎁 免費 2 個月</button>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid_1m">💳 1 個月</button>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid_3m">💳 3 個月</button>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid_6m">💳 6 個月</button>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="quick-listing-plan" data-target="${esc(target)}" data-plan="paid_1y">💳 1 年</button>
+            <button type="button" class="btn btn-peach btn-sm" data-action="recalc-listing-time" data-target="${esc(target)}">↻ 依目前方案重算現在時間</button>
+          </div>
+        `;
+      }
+
       function normalizeStudioListingFields(s) {
         if (!s || typeof s !== 'object') return s;
         const validPlans = LISTING_PLANS.map(p => p.value);
@@ -3272,8 +3286,9 @@
               <div class="admin-site-group" style="padding:12px 14px; gap:10px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                   <strong class="sub-text" style="color:var(--forest);">⏱️ 上架期限與付款控管（含時分秒計時・到期將自動隱藏）</strong>
-                  ${getListingBadgeHTML(d)}
+                  <span id="admin-draft-listing-badge">${getListingBadgeHTML(d)}</span>
                 </div>
+                ${quickListingButtonsHTML('draft')}
                 <div class="grid-3">
                   <div>
                     <label class="label">上架方案與付款狀態</label>
@@ -3936,6 +3951,57 @@
         }
       }
 
+      function applyListingTimeAction(target, forcedPlan) {
+        if (target === 'modal') {
+          const planSel = document.getElementById('listing-modal-plan');
+          const expInp = document.getElementById('listing-modal-expires');
+          if (!planSel || !expInp) return;
+          if (forcedPlan) planSel.value = forcedPlan;
+          const planVal = planSel.value || 'unset';
+          const cfg = getListingPlanConfig(planVal);
+          if (planVal === 'unset' || planVal === 'unlimited') {
+            expInp.value = '';
+            expInp.disabled = true;
+            showToast(planVal === 'unlimited' ? '已設為無期限上架' : '已設為尚未設定方案（不公開上架）');
+          } else {
+            const months = cfg.months > 0 ? cfg.months : 2;
+            const nextExp = addMonthsToDateTimeStr(getNowDateTimeStr(), months);
+            expInp.disabled = false;
+            expInp.value = nextExp;
+            showToast(`已更新時間（${cfg.label}）：${formatDateTimeDisplay(nextExp)}`);
+          }
+          return;
+        }
+        if (target === 'draft' && draftStudio) {
+          const planSel = document.getElementById('admin-draft-listing-plan');
+          const expInp = document.getElementById('admin-draft-listing-expires');
+          const badgeWrap = document.getElementById('admin-draft-listing-badge');
+          if (forcedPlan) {
+            draftStudio.listingPlan = forcedPlan;
+            if (planSel) planSel.value = forcedPlan;
+          } else if (planSel) {
+            draftStudio.listingPlan = planSel.value;
+          }
+          const planVal = draftStudio.listingPlan || 'unset';
+          const cfg = getListingPlanConfig(planVal);
+          draftStudio.paymentStatus = cfg.paymentStatus;
+          if (planVal === 'unset' || planVal === 'unlimited') {
+            draftStudio.listingExpiresAt = '';
+            if (expInp) { expInp.value = ''; expInp.disabled = true; }
+            showToast(planVal === 'unlimited' ? '已設為無期限上架' : '已設為尚未設定方案');
+          } else {
+            const months = cfg.months > 0 ? cfg.months : 2;
+            const nextExp = addMonthsToDateTimeStr(getNowDateTimeStr(), months);
+            draftStudio.listingExpiresAt = nextExp;
+            if (expInp) { expInp.disabled = false; expInp.value = nextExp; }
+            showToast(`已更新時間（${cfg.label}）：${formatDateTimeDisplay(nextExp)}`);
+          }
+          if (badgeWrap) {
+            badgeWrap.innerHTML = getListingBadgeHTML(normalizeStudioListingFields(draftStudio));
+          }
+        }
+      }
+
       function applyAdminLockCountdownUI() {
         const lockState = getLoginLockState();
         const now = Date.now();
@@ -4074,6 +4140,7 @@
               • 系統精確計時至<strong>時、分、秒</strong>；到達或超過到期時間後，系統將自動於前台隱藏該工作室，須確認付款並續約設定新期限後才可再次公開上架。
             </div>
             <form id="listing-plan-form" class="stack" style="margin-top:0; gap:12px;" data-studio-id="${esc(s.id)}">
+              ${quickListingButtonsHTML('modal')}
               <div>
                 <label class="label" for="listing-modal-plan">上架方案與付款狀態 *</label>
                 <select class="select" id="listing-modal-plan" name="listingPlan">
@@ -4698,6 +4765,10 @@
         } else if (act === 'admin-studio-filter') {
           adminStudioFilter = el.dataset.filter || 'all';
           renderAdmin();
+        } else if (act === 'quick-listing-plan') {
+          applyListingTimeAction(el.dataset.target || 'modal', el.dataset.plan || 'free_2m');
+        } else if (act === 'recalc-listing-time') {
+          applyListingTimeAction(el.dataset.target || 'modal', '');
         } else if (act === 'step-fs') {
           const k = el.dataset.key;
           const nextVal = Math.min(Number(el.dataset.max), Math.max(Number(el.dataset.min), ((state.fontSizes && state.fontSizes[k]) ? Number(state.fontSizes[k]) : DEFAULT_FONT_SIZES[k]) + Number(el.dataset.step)));
@@ -4919,6 +4990,10 @@
         if (draftStudio && t.dataset.draft) {
           draftStudio[t.dataset.draft] = t.dataset.draft === 'minPrice' ? Number(t.value) || 0 : t.value;
           if (['ig', 'line', 'igUrl', 'lineUrl'].includes(t.dataset.draft)) updateAdminSocialPreview();
+          if (t.dataset.draft === 'listingExpiresAt') {
+            const badgeWrap = document.getElementById('admin-draft-listing-badge');
+            if (badgeWrap) badgeWrap.innerHTML = getListingBadgeHTML(normalizeStudioListingFields(draftStudio));
+          }
         }
         if (draftStudio && t.dataset.srvIdx !== undefined) draftStudio.services[Number(t.dataset.srvIdx)][t.dataset.srvField] = t.value;
         if (draftCollab && t.dataset.collabDraft) {
@@ -4936,20 +5011,7 @@
           showToast('已調整整體字體大小'); return;
         }
         if (t.id === 'listing-modal-plan') {
-          const cfg = getListingPlanConfig(t.value);
-          const expInp = document.getElementById('listing-modal-expires');
-          if (expInp) {
-            if (t.value === 'unset' || t.value === 'unlimited') {
-              expInp.value = '';
-              expInp.disabled = true;
-            } else if (cfg.months > 0) {
-              expInp.disabled = false;
-              expInp.value = addMonthsToDateTimeStr(getNowDateTimeStr(), cfg.months);
-            } else {
-              expInp.disabled = false;
-              if (!isValidDateTimeStr(expInp.value)) expInp.value = addMonthsToDateTimeStr(getNowDateTimeStr(), 2);
-            }
-          }
+          applyListingTimeAction('modal', t.value);
           return;
         }
         if (t.id === 'global-discount-select') {
@@ -4983,21 +5045,10 @@
             draftStudio.location = buildStudioLocation(t.value, '');
           }
           if (t.dataset.draft === 'listingPlan') {
-            const cfg = getListingPlanConfig(t.value);
-            draftStudio.paymentStatus = cfg.paymentStatus;
-            const expInp = document.getElementById('admin-draft-listing-expires');
-            if (t.value === 'unset' || t.value === 'unlimited') {
-              draftStudio.listingExpiresAt = '';
-              if (expInp) { expInp.value = ''; expInp.disabled = true; }
-            } else if (cfg.months > 0) {
-              draftStudio.listingExpiresAt = addMonthsToDateTimeStr(getNowDateTimeStr(), cfg.months);
-              if (expInp) { expInp.disabled = false; expInp.value = draftStudio.listingExpiresAt; }
-            } else {
-              if (!isValidDateTimeStr(draftStudio.listingExpiresAt)) {
-                draftStudio.listingExpiresAt = addMonthsToDateTimeStr(getNowDateTimeStr(), 2);
-              }
-              if (expInp) { expInp.disabled = false; expInp.value = draftStudio.listingExpiresAt; }
-            }
+            applyListingTimeAction('draft', t.value);
+          } else if (t.dataset.draft === 'listingExpiresAt' || t.dataset.draft === 'status') {
+            const badgeWrap = document.getElementById('admin-draft-listing-badge');
+            if (badgeWrap) badgeWrap.innerHTML = getListingBadgeHTML(normalizeStudioListingFields(draftStudio));
           }
         }
         if (draftStudio && t.dataset.draftDistrict) {
