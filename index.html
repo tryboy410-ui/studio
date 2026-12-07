@@ -955,7 +955,7 @@
 
   <!-- 提示訊息 -->
   <div class="toast hidden" id="toast"></div>
-   <script>
+    <script>
     const SUPABASE_URL = 'https://mkpqgqswvfocwtfrqmwk.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_TuML5B1VYW8KfXWmZqsnxg_gn1t0hiZ';
 
@@ -1045,6 +1045,27 @@
         return d.getFullYear() === y && d.getMonth() === mo - 1 && d.getDate() === da;
       }
 
+      function addMonthsToDateStr(baseDateStr, months) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(baseDateStr || '').trim());
+        const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+        const origDay = d.getDate();
+        d.setDate(1);
+        d.setMonth(d.getMonth() + Number(months || 0));
+        const maxDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+        d.setDate(Math.min(origDay, maxDay));
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+
+      function calcRemainingDays(expiresAt) {
+        if (!isValidDateStr(expiresAt)) return null;
+        const today = getTodayDateStr();
+        const tParts = today.split('-').map(Number);
+        const eParts = String(expiresAt).split('-').map(Number);
+        const tUtc = Date.UTC(tParts[0], tParts[1] - 1, tParts[2]);
+        const eUtc = Date.UTC(eParts[0], eParts[1] - 1, eParts[2]);
+        return Math.round((eUtc - tUtc) / 86400000);
+      }
+
       function setFormSubmitting(form, isSubmitting, loadingText) {
         if (!form) return;
         const btn = form.querySelector('button[type="submit"]');
@@ -1103,6 +1124,113 @@
       function makeCoverSvg(bg1, bg2, accent, title, sub) {
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg1}"/><stop offset="100%" stop-color="${bg2}"/></linearGradient></defs><rect width="800" height="600" fill="url(#g)"/><circle cx="640" cy="140" r="130" fill="${accent}" fill-opacity="0.16"/><circle cx="170" cy="470" r="160" fill="${accent}" fill-opacity="0.12"/><rect x="70" y="70" width="660" height="460" rx="28" fill="none" stroke="${accent}" stroke-opacity="0.28" stroke-width="2"/><text x="400" y="285" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="40" font-weight="700" fill="#282623">${escXml(title)}</text><text x="400" y="340" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="21" fill="${accent}">${escXml(sub)}</text></svg>`;
         return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+      }
+
+      const LISTING_PLANS = [
+        { value: 'unset', label: '尚未設定（待後台審核／尚未確認方案）', paymentStatus: 'unpaid', months: 0 },
+        { value: 'free_3m', label: '🎁 免費體驗上架 3 個月', paymentStatus: 'free_trial', months: 3 },
+        { value: 'paid_1m', label: '💳 已確認付款・上架 1 個月', paymentStatus: 'paid', months: 1 },
+        { value: 'paid_3m', label: '💳 已確認付款・上架 3 個月', paymentStatus: 'paid', months: 3 },
+        { value: 'paid_6m', label: '💳 已確認付款・上架 6 個月', paymentStatus: 'paid', months: 6 },
+        { value: 'paid_1y', label: '💳 已確認付款・上架 1 年', paymentStatus: 'paid', months: 12 },
+        { value: 'custom_trial', label: '🎁 自訂免費體驗期限', paymentStatus: 'free_trial', months: 0 },
+        { value: 'custom_paid', label: '💳 自訂已付款期限', paymentStatus: 'paid', months: 0 },
+        { value: 'unlimited', label: '∞ 無期限上架（特殊合作）', paymentStatus: 'paid', months: 0 }
+      ];
+
+      function getListingPlanConfig(planVal) {
+        return LISTING_PLANS.find(p => p.value === planVal) || LISTING_PLANS[0];
+      }
+
+      function normalizeStudioListingFields(s) {
+        if (!s || typeof s !== 'object') return s;
+        const validPlans = LISTING_PLANS.map(p => p.value);
+        const plan = validPlans.includes(s.listingPlan) ? s.listingPlan : 'unset';
+        const validPay = ['unpaid', 'free_trial', 'paid'];
+        let payStatus = validPay.includes(s.paymentStatus) ? s.paymentStatus : getListingPlanConfig(plan).paymentStatus;
+        if (plan === 'unset') payStatus = 'unpaid';
+        const expiresAt = isValidDateStr(s.listingExpiresAt) ? String(s.listingExpiresAt).trim() : '';
+        const note = cleanText(s.listingNote || '', 150);
+        return {
+          ...s,
+          listingPlan: plan,
+          paymentStatus: payStatus,
+          listingExpiresAt: plan === 'unlimited' ? '' : expiresAt,
+          listingNote: note
+        };
+      }
+
+      function applyListingMetaToStudios(studios, listingsMap) {
+        const map = (listingsMap && typeof listingsMap === 'object') ? listingsMap : {};
+        return (studios || []).map((s) => {
+          const rec = map[s.id];
+          if (rec && typeof rec === 'object') {
+            return normalizeStudioListingFields({
+              ...s,
+              listingPlan: rec.listingPlan !== undefined ? rec.listingPlan : s.listingPlan,
+              paymentStatus: rec.paymentStatus !== undefined ? rec.paymentStatus : s.paymentStatus,
+              listingExpiresAt: rec.listingExpiresAt !== undefined ? rec.listingExpiresAt : s.listingExpiresAt,
+              listingNote: rec.listingNote !== undefined ? rec.listingNote : s.listingNote
+            });
+          }
+          return normalizeStudioListingFields(s);
+        });
+      }
+
+      function syncListingRecord(studio) {
+        if (!studio || !studio.id) return;
+        if (!state.site.studioListings || typeof state.site.studioListings !== 'object') {
+          state.site.studioListings = {};
+        }
+        const norm = normalizeStudioListingFields(studio);
+        state.site.studioListings[studio.id] = {
+          listingPlan: norm.listingPlan,
+          paymentStatus: norm.paymentStatus,
+          listingExpiresAt: norm.listingExpiresAt,
+          listingNote: norm.listingNote,
+          updatedAt: getTodayDateStr()
+        };
+      }
+
+      function isStudioExpired(s) {
+        if (!s) return false;
+        if (s.listingPlan === 'unlimited') return false;
+        if (s.listingExpiresAt && isValidDateStr(s.listingExpiresAt)) {
+          const rem = calcRemainingDays(s.listingExpiresAt);
+          return rem !== null && rem < 0;
+        }
+        return false;
+      }
+
+      function isStudioActiveForPublic(s) {
+        if (!s) return false;
+        if ((s.status || 'approved') !== 'approved') return false;
+        if (s.paymentStatus === 'unpaid' || s.listingPlan === 'unset') return false;
+        if (s.listingPlan !== 'unlimited' && !isValidDateStr(s.listingExpiresAt)) return false;
+        if (isStudioExpired(s)) return false;
+        return true;
+      }
+
+      function getListingBadgeHTML(s) {
+        if (!s) return '';
+        if (s.status === 'pending') {
+          return '<span class="pill pill-peach">⏳ 尚未設定方案（待後台審核與確認）</span>';
+        }
+        if (isStudioExpired(s)) {
+          const rem = calcRemainingDays(s.listingExpiresAt);
+          return `<span class="pill" style="background:#FEE2E2; color:var(--danger);">⏰ 已於 ${esc(s.listingExpiresAt)} 到期（超過 ${Math.abs(rem)} 天・前台已自動隱藏）</span>`;
+        }
+        if (s.paymentStatus === 'unpaid' || s.listingPlan === 'unset' || (s.listingPlan !== 'unlimited' && !isValidDateStr(s.listingExpiresAt))) {
+          return '<span class="pill pill-peach">💳 尚未確認付款／未設定期限（前台隱藏中）</span>';
+        }
+        if (s.listingPlan === 'unlimited') {
+          return '<span class="pill pill-sage">∞ 無期限上架</span>';
+        }
+        const rem = calcRemainingDays(s.listingExpiresAt);
+        const typeLabel = s.paymentStatus === 'free_trial' ? '🎁 免費體驗' : '💳 已付款上架';
+        const remLabel = rem === 0 ? '今日到期' : `剩 ${rem} 天`;
+        const styleAttr = rem <= 7 ? 'background:#FEF3C7; color:var(--bronze);' : '';
+        return `<span class="pill pill-sage" style="${styleAttr}">${typeLabel} ・ 到期日 ${esc(s.listingExpiresAt)}（${remLabel}）</span>`;
       }
 
       const DISCOUNT_OPTIONS = [
@@ -1349,7 +1477,7 @@
           collabSub: '由風格相近的獨立工作室攜手推出，一次收藏雙倍用心的聯名組合套餐。',
           savedTitle: '我的收藏',
           savedSub: '點開工作室詳情點擊「收藏」即可加入此清單',
-          profileBadge: '創始工作室招募計畫',
+          profileBadge: '',
           profileTitle: '申請進駐「室嶼 SHIYU」',
           profileSub: '',
           inquiriesTitle: '我的預約詢問紀錄',
@@ -1404,7 +1532,9 @@
           ctaStudioTitle: '你是用心耕耘的獨立工作室嗎？',
           ctaStudioDesc: '歡迎申請進駐成為夥伴，讓懂你手藝的客人輕鬆找到你。',
           ctaStudioBtn: '立即申請進駐 →',
-          footerCopy: '© 2026 室嶼 SHIYU · 陪你找尋契合的獨立工作室'
+          footerCopy: '© 2026 室嶼 SHIYU · 陪你找尋契合的獨立工作室',
+          studioListings: {},
+          deletedStudioIds: []
         },
         studios: [],
         collaborations: [],
@@ -1664,7 +1794,7 @@
         const loc = cleanText(row.location || row.city || '', 40);
         const drRaw = row.discount_rate !== undefined ? row.discount_rate : (row.discountRate !== undefined ? row.discountRate : 'default');
         const drVal = (drRaw === 'default' || drRaw === '' || drRaw == null) ? 'default' : Number(drRaw);
-        return {
+        return normalizeStudioListingFields({
           id: cleanText(row.id || ('studio-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)), 80),
           name: cleanText(row.name || '未命名工作室', 60) || '未命名工作室',
           category: cleanText(row.category || CATEGORIES[0], 40) || CATEGORIES[0],
@@ -1685,12 +1815,16 @@
           igUrl: safeHrefUrl(row.ig_url || row.igUrl || ''),
           line: cleanText(row.line || '', 100),
           lineUrl: safeHrefUrl(row.line_url || row.lineUrl || ''),
+          listingPlan: cleanText(row.listing_plan || row.listingPlan || 'unset', 30) || 'unset',
+          paymentStatus: cleanText(row.payment_status || row.paymentStatus || 'unpaid', 30) || 'unpaid',
+          listingExpiresAt: cleanText(row.listing_expires_at || row.listingExpiresAt || '', 20),
+          listingNote: cleanText(row.listing_note || row.listingNote || '', 150),
           services: parsedServices.map((srv) => ({
             name: cleanText(srv && srv.name, 80),
             price: cleanText(srv && srv.price, 40),
             duration: cleanText(srv && srv.duration, 120)
           })).filter(srv => srv.name)
-        };
+        });
       }
 
       function toSupabaseStudio(s) {
@@ -1891,6 +2025,7 @@
         if (!client || !isAdminAuthed) return false;
         try {
           if (Array.isArray(state.studios) && state.studios.length > 0) {
+            state.studios.forEach(syncListingRecord);
             const { error } = await client.from('studios').upsert(state.studios.map(toSupabaseStudio));
             if (error) throw error;
           }
@@ -1959,7 +2094,7 @@
                 .map(normalizeSupabaseStudio)
                 .filter(Boolean)
                 .filter(s => !deletedSet.has(s.id));
-              state.studios = mapped;
+              state.studios = applyListingMetaToStudios(mapped, state.site && state.site.studioListings);
             } else if (authed) {
               await pushAllStateToSupabase(false);
             }
@@ -2087,7 +2222,7 @@
       }
 
       function getApprovedStudios() {
-        return (state.studios || []).filter(s => (s.status || 'approved') === 'approved');
+        return (state.studios || []).filter(isStudioActiveForPublic);
       }
 
       function getApprovedCollabs() {
@@ -2117,6 +2252,22 @@
 
       function buildSiteState(ps, migrateBrand) {
         ps = ps || {};
+        const rawListings = (ps.studioListings && typeof ps.studioListings === 'object' && !Array.isArray(ps.studioListings)) ? ps.studioListings : {};
+        const cleanListings = {};
+        Object.keys(rawListings).forEach((sid) => {
+          const rec = rawListings[sid];
+          if (rec && typeof rec === 'object') {
+            const norm = normalizeStudioListingFields(rec);
+            cleanListings[cleanText(sid, 80)] = {
+              listingPlan: norm.listingPlan,
+              paymentStatus: norm.paymentStatus,
+              listingExpiresAt: norm.listingExpiresAt,
+              listingNote: norm.listingNote,
+              updatedAt: cleanText(rec.updatedAt || '', 20)
+            };
+          }
+        });
+
         const merged = {
           ...DEFAULT_DATA.site,
           ...ps,
@@ -2128,8 +2279,12 @@
           principles: Array.isArray(ps.principles) && ps.principles.length > 0 ? ps.principles : DEFAULT_DATA.site.principles,
           helpCustomerItems: Array.isArray(ps.helpCustomerItems) ? ps.helpCustomerItems : DEFAULT_DATA.site.helpCustomerItems,
           helpStudioItems: Array.isArray(ps.helpStudioItems) ? ps.helpStudioItems : DEFAULT_DATA.site.helpStudioItems,
+          studioListings: cleanListings,
           deletedStudioIds: Array.isArray(ps.deletedStudioIds) ? ps.deletedStudioIds.map(x => cleanText(x, 80)).filter(Boolean) : []
         };
+        if (merged.profileBadge === '創始工作室招募計畫') {
+          merged.profileBadge = '';
+        }
         if (
           merged.profileSub === '送出後會先進入待審核清單，經人工審核核准後即可公開顯示並授予優質認證。' ||
           merged.profileSub === '送出後會立即新增至工作室清單，經審核後即可授予優質認證。'
@@ -2177,7 +2332,7 @@
       function normalizeListCities(list) {
         return (list || [])
           .filter(item => item && item.status !== 'deleted')
-          .map((item) => ({
+          .map((item) => normalizeStudioListingFields({
             ...item,
             city: normalizeCity(item.city, item.location),
             status: item.status === 'pending' ? 'pending' : 'approved',
@@ -2200,6 +2355,7 @@
         Object.keys(DEFAULT_DATA.site).forEach((k) => {
           const defVal = DEFAULT_DATA.site[k];
           const srcVal = raw.site[k];
+          if (k === 'studioListings' || k === 'deletedStudioIds') return;
           if (k === 'heroImg1' || k === 'heroImg2' || k === 'heroImg3') {
             cleanSite[k] = safeUrl(srcVal !== undefined ? srcVal : defVal, defVal);
           } else if (k === 'defaultDiscountRate') {
@@ -2215,6 +2371,25 @@
             cleanSite[k] = cleanText(srcVal !== undefined ? srcVal : defVal, 300);
           }
         });
+        if (cleanSite.profileBadge === '創始工作室招募計畫') cleanSite.profileBadge = '';
+
+        cleanSite.studioListings = {};
+        if (raw.site.studioListings && typeof raw.site.studioListings === 'object') {
+          Object.keys(raw.site.studioListings).forEach((sid) => {
+            const rec = raw.site.studioListings[sid];
+            if (rec && typeof rec === 'object') {
+              const norm = normalizeStudioListingFields(rec);
+              cleanSite.studioListings[cleanText(sid, 80)] = {
+                listingPlan: norm.listingPlan,
+                paymentStatus: norm.paymentStatus,
+                listingExpiresAt: norm.listingExpiresAt,
+                listingNote: norm.listingNote,
+                updatedAt: cleanText(rec.updatedAt || '', 20)
+              };
+            }
+          });
+        }
+
         cleanSite.deletedStudioIds = Array.isArray(raw.site.deletedStudioIds)
           ? raw.site.deletedStudioIds.map(x => cleanText(x, 80)).filter(Boolean)
           : [];
@@ -2225,7 +2400,7 @@
           const dr = s.discountRate;
           const discVal = (dr === 'default' || dr === undefined || dr === null || dr === '')
             ? 'default' : Math.min(1, Math.max(0.1, Number(dr) || 0.9));
-          return {
+          return normalizeStudioListingFields({
             id: cleanText(s.id || ('studio-imp-' + idx), 80),
             name: cleanText(s.name || '未命名工作室', 40) || '未命名工作室',
             category: cleanText(s.category || CATEGORIES[0], 40) || CATEGORIES[0],
@@ -2246,6 +2421,10 @@
             igUrl: safeHrefUrl(s.igUrl),
             line: cleanText(s.line || '', 100),
             lineUrl: safeHrefUrl(s.lineUrl),
+            listingPlan: cleanText(s.listingPlan || 'unset', 30),
+            paymentStatus: cleanText(s.paymentStatus || 'unpaid', 30),
+            listingExpiresAt: cleanText(s.listingExpiresAt || '', 20),
+            listingNote: cleanText(s.listingNote || '', 150),
             services: Array.isArray(s.services)
               ? s.services.filter(sv => sv && typeof sv === 'object').map(sv => ({
                   name: cleanText(sv.name, 80),
@@ -2253,10 +2432,11 @@
                   duration: cleanText(sv.duration, 120)
                 })).filter(sv => sv.name)
               : []
-          };
+          });
         }).filter(s => !deletedSet.has(s.id));
 
-        const studioIdSet = new Set(cleanStudios.map(s => s.id));
+        const mergedStudios = applyListingMetaToStudios(cleanStudios, cleanSite.studioListings);
+        const studioIdSet = new Set(mergedStudios.map(s => s.id));
         const cleanCollabs = Array.isArray(raw.collaborations)
           ? raw.collaborations.filter(c => c && typeof c === 'object').map((c, idx) => {
               const loc = cleanText(c.location || '', 50);
@@ -2330,7 +2510,7 @@
           fontSizes: cleanFontSizes,
           stats: buildStatsState(raw.stats),
           site: cleanSite,
-          studios: cleanStudios,
+          studios: mergedStudios,
           collaborations: cleanCollabs,
           savedIds: cleanSavedIds,
           compareIds: cleanCompareIds,
@@ -2369,7 +2549,7 @@
           const builtSite = buildSiteState(parsed.site, isLegacy);
           const deletedSet = new Set(Array.isArray(builtSite.deletedStudioIds) ? builtSite.deletedStudioIds : []);
           const loadedStudios = Array.isArray(parsed.studios)
-            ? normalizeListCities(parsed.studios).filter(s => !deletedSet.has(s.id))
+            ? applyListingMetaToStudios(normalizeListCities(parsed.studios).filter(s => !deletedSet.has(s.id)), builtSite.studioListings)
             : fallback.studios;
           return {
             fontScale: [0.9, 1, 1.15, 1.3].includes(rawScale) ? rawScale : 1,
@@ -2908,14 +3088,14 @@
             <section class="stack">
               <div class="card stack" style="gap:14px;">
                 <div>
-                  <span class="pill pill-sage">${esc(st.profileBadge)}</span>
-                  <h1 class="section-heading" style="margin-top:10px;">${esc(st.profileTitle)}</h1>
+                  ${st.profileBadge ? `<span class="pill pill-sage">${esc(st.profileBadge)}</span>` : ''}
+                  <h1 class="section-heading" style="${st.profileBadge ? 'margin-top:10px;' : ''}">${esc(st.profileTitle)}</h1>
                   ${st.profileSub ? `<p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.profileSub)}</p>` : ''}
                 </div>
                 ${applySubmittedStudioName ? `
                   <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                     <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applySubmittedStudioName)}」的進駐申請！</p>
-                    <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的 Instagram / LINE 與您確認實拍作品與服務資訊，審核通過後即會公開上架。</p>
+                    <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的聯繫方式與您確認實拍作品、上架方案與相關設定，審核確認後即會公開上架。</p>
                   </div>
                 ` : ''}
                 <form id="apply-form" class="stack" style="gap:12px;">
@@ -2969,7 +3149,7 @@
                     </div>
                     <div id="apply-services-list">${renderApplyServicesHTML()}</div>
                   </div>
-                  <button type="submit" class="btn btn-forest">送出創始工作室進駐申請</button>
+                  <button type="submit" class="btn btn-forest">送出工作室進駐申請</button>
                 </form>
               </div>
 
@@ -2998,8 +3178,10 @@
       }
 
       function renderAdminStudioForm() {
-        const d = draftStudio;
+        const d = normalizeStudioListingFields(draftStudio);
+        draftStudio = d;
         const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
+        const disableDate = (d.listingPlan === 'unset' || d.listingPlan === 'unlimited');
         return `
           <div class="card stack" style="gap:14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
@@ -3037,6 +3219,30 @@
                   </label>
                 </div>
               </div>
+
+              <div class="admin-site-group" style="padding:12px 14px; gap:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                  <strong class="sub-text" style="color:var(--forest);">📅 上架期限與付款控管（須設定方案與到期日，到期將自動隱藏）</strong>
+                  ${getListingBadgeHTML(d)}
+                </div>
+                <div class="grid-3">
+                  <div>
+                    <label class="label">上架方案與付款狀態</label>
+                    <select class="select" id="admin-draft-listing-plan" data-draft="listingPlan">
+                      ${LISTING_PLANS.map(p => `<option value="${esc(p.value)}" ${d.listingPlan === p.value ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="label">上架到期日（超過此日期自動隱藏）</label>
+                    <input class="input" type="date" id="admin-draft-listing-expires" data-draft="listingExpiresAt" value="${esc(d.listingExpiresAt)}" ${disableDate ? 'disabled' : ''} />
+                  </div>
+                  <div>
+                    <label class="label">收款／期限備註（選填）</label>
+                    <input class="input" data-draft="listingNote" value="${esc(d.listingNote || '')}" maxlength="150" placeholder="例如：12/08 匯款末五碼 12345" />
+                  </div>
+                </div>
+              </div>
+
               <div><label class="label">詳細地址／交通說明</label><input class="input" data-draft="address" value="${esc(d.address)}" maxlength="150" /></div>
               <div><label class="label">預約規則說明</label><input class="input" data-draft="bookingInfo" value="${esc(d.bookingInfo)}" maxlength="150" /></div>
               <div><label class="label">封面圖片網址（支援 https://）</label><input class="input" data-draft="coverImage" value="${esc(d.coverImage)}" /></div>
@@ -3154,6 +3360,7 @@
         const main = document.getElementById('main-content');
         if (!main) return;
         const pendingCount = state.studios.filter(s => s.status === 'pending').length;
+        const expiredOrUnpaidCount = state.studios.filter(s => s.status !== 'pending' && !isStudioActiveForPublic(s)).length;
         const useCloud = isSupabaseConfigured();
 
         let bodyHTML = '';
@@ -3163,20 +3370,43 @@
           bodyHTML = renderAdminCollabForm();
         } else if (adminTab === 'studios') {
           const pending = state.studios.filter(s => s.status === 'pending');
-          const approved = state.studios.filter(s => s.status !== 'pending');
+          const expiredOrUnpaid = state.studios.filter(s => s.status !== 'pending' && !isStudioActiveForPublic(s));
+          const activeList = state.studios.filter(isStudioActiveForPublic);
           bodyHTML = `
             ${pending.length > 0 ? `
               <div class="card" style="border-color:var(--bronze); background:#FFF9F2;">
                 <h2 class="section-heading" style="color:var(--bronze); margin-bottom:10px;">⏳ 待審核進駐申請 (${pending.length})</h2>
+                <p class="sub-text" style="color:var(--muted); margin-bottom:10px;">提醒：申請進駐不代表即免費上架，請點擊「⚙️ 設定方案並審核」自行指派體驗期限、收款狀態或暫不開通。</p>
                 ${pending.map(s => `
                   <div class="admin-row">
                     <div>
                       <strong>${esc(s.name)}</strong> <span class="pill pill-peach">${esc(s.category)}・${esc(s.location)}</span>
-                      <div class="sub-text" style="color:var(--muted);">IG: ${esc(s.ig || '未填寫')} ｜ LINE: ${esc(s.line || '無')} ｜ 起價 $${Number(s.minPrice || 0).toLocaleString()}</div>
+                      <div style="margin-top:4px;">${getListingBadgeHTML(s)}</div>
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">IG: ${esc(s.ig || '未填寫')} ｜ LINE: ${esc(s.line || '無')} ｜ 起價 $${Number(s.minPrice || 0).toLocaleString()}</div>
                       <div class="sub-text">${esc(s.tagline)}</div>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                      <button type="button" class="btn btn-forest btn-sm" data-action="admin-approve-studio" data-id="${esc(s.id)}">✓ 核准上架</button>
+                      <button type="button" class="btn btn-forest btn-sm" data-action="admin-open-listing-modal" data-id="${esc(s.id)}" data-mode="approve">⚙️ 設定方案並審核</button>
+                      <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+            ${expiredOrUnpaid.length > 0 ? `
+              <div class="card" style="border-color:var(--danger); background:#FFF5F5;">
+                <h2 class="section-heading" style="color:var(--danger); margin-bottom:10px;">⏰ 已到期／未確認付款（前台已自動隱藏：${expiredOrUnpaid.length}）</h2>
+                <p class="sub-text" style="color:var(--muted); margin-bottom:10px;">以下工作室已超過上架期限或尚未確認付款，前台已自動隱藏。完成付款確認後點擊「💳 確認付款並續約上架」即可重新公開。</p>
+                ${expiredOrUnpaid.map(s => `
+                  <div class="admin-row">
+                    <div>
+                      <strong>${esc(s.name)}</strong>
+                      <div style="margin-top:4px;">${getListingBadgeHTML(s)}</div>
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(s.category)} ・ ${esc(s.location)} ・ $${Number(s.minPrice || 0).toLocaleString()}起${s.listingNote ? ` ｜ 備註：${esc(s.listingNote)}` : ''}</div>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" class="btn btn-forest btn-sm" data-action="admin-open-listing-modal" data-id="${esc(s.id)}" data-mode="renew">💳 確認付款並續約上架</button>
                       <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
                       <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
                     </div>
@@ -3186,23 +3416,28 @@
             ` : ''}
             <div class="card">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                <h2 class="section-heading">已上架工作室 (${approved.length})</h2>
+                <h2 class="section-heading">已上架工作室（有效期限內：${activeList.length}）</h2>
                 <button type="button" class="btn btn-forest btn-sm" data-action="admin-new-studio">+ 新增工作室</button>
               </div>
-              ${approved.map(s => `
-                <div class="admin-row">
-                  <div>
-                    <strong>${esc(s.name)}</strong>
-                    ${s.certified ? '<span class="admin-badge">✓ 優質認證</span>' : ''}
-                    <div class="sub-text" style="color:var(--muted);">${esc(s.category)} ・ ${esc(s.location)} ・ $${Number(s.minPrice || 0).toLocaleString()}起</div>
+              ${activeList.length === 0
+                ? `<p class="sub-text" style="color:var(--muted);">目前尚無有效上架中的工作室。</p>`
+                : activeList.map(s => `
+                  <div class="admin-row">
+                    <div>
+                      <strong>${esc(s.name)}</strong>
+                      ${s.certified ? '<span class="admin-badge">✓ 優質認證</span>' : ''}
+                      <div style="margin-top:4px;">${getListingBadgeHTML(s)}</div>
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(s.category)} ・ ${esc(s.location)} ・ $${Number(s.minPrice || 0).toLocaleString()}起${s.listingNote ? ` ｜ 備註：${esc(s.listingNote)}` : ''}</div>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" class="btn btn-peach btn-sm" data-action="admin-open-listing-modal" data-id="${esc(s.id)}" data-mode="adjust">📅 調整期限</button>
+                      <button type="button" class="btn btn-sage btn-sm" data-action="admin-toggle-cert" data-id="${esc(s.id)}">${s.certified ? '取消認證' : '授予認證'}</button>
+                      <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
+                    </div>
                   </div>
-                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                    <button type="button" class="btn btn-sage btn-sm" data-action="admin-toggle-cert" data-id="${esc(s.id)}">${s.certified ? '取消認證' : '授予認證'}</button>
-                    <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
-                    <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
-                  </div>
-                </div>
-              `).join('')}
+                `).join('')
+              }
             </div>
           `;
         } else if (adminTab === 'collabs') {
@@ -3575,7 +3810,7 @@
           </div>
 
           <div class="admin-tabs">
-            <button type="button" class="admin-tab-btn ${adminTab === 'studios' ? 'active' : ''}" data-action="admin-tab" data-tab="studios">工作室管理 ${pendingCount > 0 ? `(${pendingCount} 待審)` : ''}</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'studios' ? 'active' : ''}" data-action="admin-tab" data-tab="studios">工作室管理 ${pendingCount > 0 ? `(${pendingCount} 待審)` : ''}${expiredOrUnpaidCount > 0 ? ` (${expiredOrUnpaidCount} 待續約)` : ''}</button>
             <button type="button" class="admin-tab-btn ${adminTab === 'collabs' ? 'active' : ''}" data-action="admin-tab" data-tab="collabs">跨店合作</button>
             <button type="button" class="admin-tab-btn ${adminTab === 'comments' ? 'active' : ''}" data-action="admin-tab" data-tab="comments">留言管理</button>
             <button type="button" class="admin-tab-btn ${adminTab === 'inquiries' ? 'active' : ''}" data-action="admin-tab" data-tab="inquiries">預約詢問 (${state.inquiries.length})</button>
@@ -3687,6 +3922,84 @@
           const inp = document.getElementById('admin-email-input') || document.getElementById('admin-pw-input');
           if (inp && !inp.disabled) inp.focus();
         }, 50);
+      }
+
+      function openListingPlanModal(studioId, mode) {
+        const s = state.studios.find(x => x.id === studioId);
+        if (!s) return;
+        currentStudioId = null;
+        currentCollabId = null;
+        const norm = normalizeStudioListingFields(s);
+        let defaultPlan = norm.listingPlan;
+        let defaultExpires = norm.listingExpiresAt;
+
+        if (mode === 'renew') {
+          if (defaultPlan === 'unset' || defaultPlan === 'free_3m' || defaultPlan === 'custom_trial') {
+            defaultPlan = 'paid_3m';
+          }
+          const cfg = getListingPlanConfig(defaultPlan);
+          if (cfg.months > 0) {
+            defaultExpires = addMonthsToDateStr(getTodayDateStr(), cfg.months);
+          } else if (defaultPlan !== 'unlimited' && !isValidDateStr(defaultExpires)) {
+            defaultExpires = addMonthsToDateStr(getTodayDateStr(), 3);
+          }
+        } else if (mode === 'approve' && defaultPlan === 'unset') {
+          defaultPlan = 'unset';
+          defaultExpires = '';
+        }
+
+        const disableDate = (defaultPlan === 'unset' || defaultPlan === 'unlimited');
+        const modalTitle = mode === 'renew'
+          ? `確認付款並續約上架：${s.name}`
+          : mode === 'adjust'
+            ? `調整上架期限：${s.name}`
+            : `設定上架方案與審核：${s.name}`;
+
+        const box = document.getElementById('modal-box');
+        box.classList.remove('modal-box-sm', 'modal-box-lg');
+        box.innerHTML = `
+          <div class="modal-head">
+            <strong class="section-heading">${esc(modalTitle)}</strong>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
+          </div>
+          <div class="modal-body stack">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+              <span class="sub-text" style="color:var(--muted);">目前狀態：</span>
+              ${getListingBadgeHTML(norm)}
+            </div>
+            <div class="compare-notice">
+              💡 <strong>上架期限規則說明：</strong><br>
+              • 新申請進駐不代表即免費上架，須由後台選擇核准方案（例如：免費體驗 3 個月，或已確認收款上架 1/3/6/12 個月）。<br>
+              • 超過到期日（今日 &gt; 到期日）系統將自動於前台隱藏該工作室，須確認付款並續約設定新期限後才可再次公開上架。
+            </div>
+            <form id="listing-plan-form" class="stack" style="margin-top:0; gap:12px;" data-studio-id="${esc(s.id)}">
+              <div>
+                <label class="label" for="listing-modal-plan">上架方案與付款狀態 *</label>
+                <select class="select" id="listing-modal-plan" name="listingPlan">
+                  ${LISTING_PLANS.map(p => `<option value="${esc(p.value)}" ${defaultPlan === p.value ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="label" for="listing-modal-expires">上架到期日（超過此日期後自動隱藏）</label>
+                <input class="input" type="date" id="listing-modal-expires" name="listingExpiresAt" value="${esc(defaultExpires)}" min="${getTodayDateStr()}" ${disableDate ? 'disabled' : ''} />
+              </div>
+              <div>
+                <label class="label" for="listing-modal-note">收款／期限備註（選填，僅後台可見）</label>
+                <input class="input" id="listing-modal-note" name="listingNote" value="${esc(norm.listingNote || '')}" maxlength="150" placeholder="例如：2026/12/08 匯款末五碼 12345、首期免費體驗 3 個月等" />
+              </div>
+              <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:700;">
+                <input type="checkbox" name="certified" ${s.certified ? 'checked' : ''} /> 同時授予「✓ 優質認證」標章
+              </label>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
+                <button type="submit" class="btn btn-forest">確認儲存並套用</button>
+              </div>
+            </form>
+          </div>
+        `;
+        document.getElementById('modal-backdrop').classList.remove('hidden');
+        box.scrollTop = 0;
+        lockBodyScroll();
       }
 
       function renderCommentsSectionHTML(studioId, justPosted) {
@@ -4013,7 +4326,7 @@
               <p class="body-text" style="margin-bottom:8px;"><strong>3. 服務品質：</strong>評估用料來源、環境衛生與接待體驗。</p>
               <p class="body-text"><strong>4. 可信度與評價：</strong>長期追蹤真實顧客回饋，絕不販售標章。</p>
             </div>
-            <button class="btn btn-forest" data-action="cert-apply">立即申請進駐成為創始夥伴</button>
+            <button class="btn btn-forest" data-action="cert-apply">立即申請進駐成為夥伴</button>
           </div>
         `;
         document.getElementById('modal-backdrop').classList.remove('hidden');
@@ -4289,23 +4602,15 @@
           const valEl = document.getElementById('fs-val-' + k); if (valEl) valEl.textContent = nextVal + ' px';
         } else if (act === 'reset-font-sizes') {
           state.fontSizes = { ...DEFAULT_FONT_SIZES }; saveState(); applyFontSettings(); await syncSiteSettingsToSupabase(); renderAdmin(); showToast('已恢復 Logo 與各區塊預設大小');
-        } else if (act === 'admin-approve-studio') {
-          const targetId = el.dataset.id;
-          let approvedStudio = null;
-          state.studios = state.studios.map(s => { if (s.id === targetId) { approvedStudio = { ...s, status: 'approved' }; return approvedStudio; } return s; });
-          if (approvedStudio && isSupabaseConfigured() && isAdminAuthed) {
-            try {
-              const { error } = await getSupabaseClient().from('studios').upsert(toSupabaseStudio(approvedStudio));
-              if (error) { showToast('雲端核准失敗：' + error.message); return; }
-            } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
-          }
-          saveState(); renderAdmin(); renderFooter(); showToast(`已核准「${approvedStudio ? approvedStudio.name : ''}」並上架至前台探索頁！`);
+        } else if (act === 'admin-open-listing-modal') {
+          openListingPlanModal(el.dataset.id, el.dataset.mode || 'approve');
         } else if (act === 'admin-new-studio') {
           const newId = 'studio-' + Date.now();
           draftStudio = {
             id: newId, name: '新個人工作室', category: CATEGORIES[0], city: '台北', location: '台北大安區',
             address: '全預約制工作室（預約後提供詳細地址）', style: '', minPrice: 1200,
-            baseSavedCount: 0, certified: false, status: 'approved', discountRate: 'default',
+            baseSavedCount: 0, certified: false, status: 'pending', discountRate: 'default',
+            listingPlan: 'unset', paymentStatus: 'unpaid', listingExpiresAt: '', listingNote: '',
             tagline: '請輸入一句話介紹...', story: '請輸入品牌故事...',
             coverImage: 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
             bookingInfo: '採預約制', ig: '@your.studio', igUrl: '', line: '@yourstudio', lineUrl: '',
@@ -4315,7 +4620,7 @@
         } else if (act === 'admin-edit-studio') {
           const found = state.studios.find(x => x.id === el.dataset.id);
           if (found) {
-            draftStudio = JSON.parse(JSON.stringify(found));
+            draftStudio = normalizeStudioListingFields(JSON.parse(JSON.stringify(found)));
             draftStudio.city = normalizeCity(draftStudio.city, draftStudio.location);
             draftStudio.status = draftStudio.status === 'pending' ? 'pending' : 'approved';
             if (draftStudio.discountRate === undefined) draftStudio.discountRate = 'default';
@@ -4378,6 +4683,10 @@
             state.compareIds = (state.compareIds || []).filter(id => id !== delId);
             state.comments = (state.comments || []).filter(c => c.studioId !== delId);
             state.collaborations = state.collaborations.map(c => ({ ...c, studioIds: (c.studioIds || []).filter(sid => sid !== delId) }));
+            if (state.site.studioListings && state.site.studioListings[delId]) {
+              delete state.site.studioListings[delId];
+              if (isSupabaseConfigured() && isAdminAuthed) await syncSiteSettingsToSupabase();
+            }
             saveState(); renderAdmin(); renderFooter(); showToast('已刪除工作室');
           }
         } else if (act === 'draft-add-service' && draftStudio) {
@@ -4522,6 +4831,23 @@
           if (isAdminAuthed) scheduleSiteSettingsSync();
           showToast('已調整整體字體大小'); return;
         }
+        if (t.id === 'listing-modal-plan') {
+          const cfg = getListingPlanConfig(t.value);
+          const expInp = document.getElementById('listing-modal-expires');
+          if (expInp) {
+            if (t.value === 'unset' || t.value === 'unlimited') {
+              expInp.value = '';
+              expInp.disabled = true;
+            } else if (cfg.months > 0) {
+              expInp.disabled = false;
+              expInp.value = addMonthsToDateStr(getTodayDateStr(), cfg.months);
+            } else {
+              expInp.disabled = false;
+              if (!expInp.value) expInp.value = addMonthsToDateStr(getTodayDateStr(), 3);
+            }
+          }
+          return;
+        }
         if (t.id === 'global-discount-select') {
           const rate = Number(t.value), opt = getDiscountOption(rate), promoInp = document.getElementById('global-promo-input');
           if (promoInp && rate < 0.999) {
@@ -4551,6 +4877,23 @@
             const adminDistSel = document.getElementById('admin-studio-district-select');
             if (adminDistSel) adminDistSel.innerHTML = districtOptionsHTML(t.value, '');
             draftStudio.location = buildStudioLocation(t.value, '');
+          }
+          if (t.dataset.draft === 'listingPlan') {
+            const cfg = getListingPlanConfig(t.value);
+            draftStudio.paymentStatus = cfg.paymentStatus;
+            const expInp = document.getElementById('admin-draft-listing-expires');
+            if (t.value === 'unset' || t.value === 'unlimited') {
+              draftStudio.listingExpiresAt = '';
+              if (expInp) { expInp.value = ''; expInp.disabled = true; }
+            } else if (cfg.months > 0) {
+              draftStudio.listingExpiresAt = addMonthsToDateStr(getTodayDateStr(), cfg.months);
+              if (expInp) { expInp.disabled = false; expInp.value = draftStudio.listingExpiresAt; }
+            } else {
+              if (!isValidDateStr(draftStudio.listingExpiresAt)) {
+                draftStudio.listingExpiresAt = addMonthsToDateStr(getTodayDateStr(), 3);
+              }
+              if (expInp) { expInp.disabled = false; expInp.value = draftStudio.listingExpiresAt; }
+            }
           }
         }
         if (draftStudio && t.dataset.draftDistrict) {
@@ -4685,6 +5028,59 @@
               }
             }
           }
+        } else if (form.id === 'listing-plan-form') {
+          const studioId = form.dataset.studioId;
+          const target = state.studios.find(x => x.id === studioId);
+          if (!target) return;
+          const fd = new FormData(form);
+          const plan = cleanText(fd.get('listingPlan'), 30) || 'unset';
+          const cfg = getListingPlanConfig(plan);
+          const expiresAt = cleanText(fd.get('listingExpiresAt'), 20);
+          const listingNote = cleanText(fd.get('listingNote'), 150);
+          const certified = fd.has('certified');
+
+          if (plan !== 'unset' && plan !== 'unlimited') {
+            if (!isValidDateStr(expiresAt)) {
+              showToast('請選擇有效的上架到期日'); return;
+            }
+            if (calcRemainingDays(expiresAt) < 0) {
+              showToast('上架到期日不可早於今日'); return;
+            }
+          }
+
+          const updated = normalizeStudioListingFields({
+            ...target,
+            certified: certified,
+            listingPlan: plan,
+            paymentStatus: cfg.paymentStatus,
+            listingExpiresAt: (plan === 'unset' || plan === 'unlimited') ? '' : expiresAt,
+            listingNote: listingNote,
+            status: plan === 'unset' ? 'pending' : 'approved'
+          });
+
+          if (isSupabaseConfigured() && isAdminAuthed) {
+            try {
+              const { error } = await getSupabaseClient().from('studios').upsert(toSupabaseStudio(updated));
+              if (error) { showToast('雲端更新失敗：' + error.message); return; }
+              syncListingRecord(updated);
+              await syncSiteSettingsToSupabase();
+            } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
+          } else {
+            syncListingRecord(updated);
+          }
+
+          state.studios = state.studios.map(s => s.id === studioId ? updated : s);
+          saveState();
+          closeModal(false);
+          renderAdmin();
+          renderFooter();
+          if (updated.status === 'pending') {
+            showToast(`已將「${updated.name}」設為未開通／待付款狀態（前台隱藏中）`);
+          } else if (updated.listingPlan === 'unlimited') {
+            showToast(`已核准「${updated.name}」無期限上架！`);
+          } else {
+            showToast(`已核准「${updated.name}」上架至 ${updated.listingExpiresAt}！`);
+          }
         } else if (form.id === 'change-pw-form') {
           if (!isLocalTestEnv() || isSupabaseConfigured()) return;
           const fd = new FormData(form), newPw = String(fd.get('newPassword') || '').trim();
@@ -4708,10 +5104,23 @@
           draftStudio.coverImage = safeUrl(draftStudio.coverImage, '');
           draftStudio.minPrice = Math.min(1000000, Math.max(0, Number(draftStudio.minPrice) || 0));
           draftStudio.status = draftStudio.status === 'pending' ? 'pending' : 'approved';
+          draftStudio = normalizeStudioListingFields(draftStudio);
+
+          if (draftStudio.status === 'approved') {
+            if (draftStudio.listingPlan === 'unset' || draftStudio.paymentStatus === 'unpaid') {
+              showToast('已核准上架須選擇上架方案（如免費體驗 3 個月或已確認付款方案），否則請將上架狀態設為「待審核」');
+              return;
+            }
+            if (draftStudio.listingPlan !== 'unlimited' && !isValidDateStr(draftStudio.listingExpiresAt)) {
+              showToast('請設定有效的上架到期日'); return;
+            }
+          }
+
           const savedItem = JSON.parse(JSON.stringify(draftStudio));
           if (Array.isArray(state.site.deletedStudioIds) && state.site.deletedStudioIds.includes(savedItem.id)) {
             state.site.deletedStudioIds = state.site.deletedStudioIds.filter(id => id !== savedItem.id);
           }
+          syncListingRecord(savedItem);
           if (isSupabaseConfigured() && isAdminAuthed) {
             try {
               const { error } = await getSupabaseClient().from('studios').upsert(toSupabaseStudio(savedItem));
@@ -4866,6 +5275,10 @@
             certified: false,
             status: 'pending',
             discountRate: 'default',
+            listingPlan: 'unset',
+            paymentStatus: 'unpaid',
+            listingExpiresAt: '',
+            listingNote: '',
             tagline: finalTagline,
             story: story || finalTagline || '歡迎預約體驗。',
             coverImage: safeUrl(applyDraftCoverImage, '') || 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
@@ -4894,7 +5307,7 @@
             applyDraftServices = [{ name: '', price: '', duration: '' }];
             applySubmittedStudioName = newStudio.name;
             renderAll();
-            showToast(`已送出「${newStudio.name}」進駐申請，待管理員核准後上架！`);
+            showToast(`已送出「${newStudio.name}」進駐申請，待後台審核與設定上架方案後生效！`);
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
