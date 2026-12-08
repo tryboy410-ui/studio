@@ -2109,8 +2109,10 @@
               p_action: action,
               p_customer_name: inqObj ? (inqObj.customerName || '') : '',
               p_contact: inqObj ? (inqObj.contact || '') : '',
-              p_date_pref: inqObj ? (inqObj.datePref || '未指定日期') : '未指定日期',
-              p_note: inqObj ? (inqObj.note || '') : ''
+              p_date_pref: inqObj ? (inqObj.datePref || '') : '',
+              p_note: inqObj ? (inqObj.note || '') : '',
+              p_studio_name: inqObj ? (inqObj.studioName || '') : '',
+              p_service: inqObj ? (inqObj.service || '') : ''
             });
             if (!error && data && data.ok) return { ok: true };
             if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
@@ -2167,8 +2169,8 @@
 
       function cloudSyncFailMessage(res, baseText) {
         if (res && res.reason === 'already_approved') return '此申請已由管理員核准上架，無法自行異動或收回，請聯繫平台管理員';
-        if (res && res.reason === 'no_token') return baseText + '（此為舊版紀錄無雲端驗證碼，無法同步刪除雲端舊資料）';
-        return baseText + '（雲端未同步，請確認已在 Supabase 執行同步 SQL）';
+        if (res && res.reason === 'no_token') return baseText + '（此為舊版紀錄無雲端驗證碼，無法同步雲端舊資料）';
+        return baseText + '（雲端未同步，請確認已在 Supabase 執行最新同步 SQL）';
       }
 
       async function verifyAdminAuthSession() {
@@ -3557,7 +3559,7 @@
                              <div class="sub-text" style="font-weight:600;">詢問項目：${esc(inq.service)}</div>
                              <div class="sub-text" style="color:var(--muted); margin-top:4px;">稱呼：${esc(inq.customerName)} ｜ 電話：${esc(inq.contact)}</div>
                              <div class="sub-text" style="color:var(--muted); margin-top:2px;">期望日期：${esc(inq.datePref)} ｜ 送出日期：${esc(inq.createdAt)}${inq.updatedAt ? `（已編輯 ${esc(inq.updatedAt)}）` : ''}</div>
-                             ${inq.note ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">備註：${esc(inq.note)}</div>` : ''}
+                             ${inq.note ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">問題：${esc(inq.note)}</div>` : ''}
                              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
                                <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-inquiry" data-id="${esc(inq.id)}">編輯</button>
                                ${isRecalled
@@ -3976,7 +3978,7 @@
                       <div>
                         <strong>${esc(inq.customerName)}</strong>（${esc(inq.contact || '未提供')}）→ <strong>${esc(inq.studioName)}</strong>
                         <div class="sub-text" style="color:var(--muted);">項目：${esc(inq.service)} ｜ 日期：${esc(inq.datePref)} ｜ ${esc(inq.createdAt)}</div>
-                        ${inq.note ? `<div class="sub-text">備註：${esc(inq.note)}</div>` : ''}
+                        ${inq.note ? `<div class="sub-text">問題：${esc(inq.note)}</div>` : ''}
                       </div>
                       <div style="display:flex; gap:8px; align-items:center;">
                         <select class="select" style="width:auto;" data-inq-status="${esc(inq.id)}">
@@ -4611,8 +4613,8 @@
                 <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" value="${esc(inq.customerName)}" /></div>
                 <div><label class="label">台灣手機號碼 *</label><input class="input" type="tel" name="contact" required maxlength="20" value="${esc(inq.contact)}" placeholder="0912345678" inputmode="tel" /></div>
               </div>
-              <div><label class="label">期望預約日期（選填）</label><input class="input" type="date" name="datePref" value="${esc(dateVal)}" min="${getTodayDateStr()}" /></div>
-              <div><label class="label">備註（選填，上限 300 字）</label><textarea class="textarea" name="note" rows="3" maxlength="300">${esc(inq.note || '')}</textarea></div>
+              <div><label class="label">期望預約日期 *（必填）</label><input class="input" type="date" name="datePref" required value="${esc(dateVal)}" min="${getTodayDateStr()}" /></div>
+              <div><label class="label">問題 *（必填，上限 300 字）</label><textarea class="textarea" name="note" rows="3" required maxlength="300" placeholder="請輸入想詢問的問題...">${esc(inq.note || '')}</textarea></div>
               <div style="display:flex; gap:10px; justify-content:flex-end;">
                 <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
                 <button type="submit" class="btn btn-forest">儲存修改</button>
@@ -5269,8 +5271,8 @@
                 <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" placeholder="例如：林小姐" /></div>
                 <div><label class="label" for="inquiry-contact-input">台灣手機號碼 *</label><input class="input" type="tel" id="inquiry-contact-input" name="contact" required maxlength="20" placeholder="請輸入 09 開頭手機號碼（例如：0912345678）" inputmode="tel" /></div>
               </div>
-              <div><label class="label" for="inquiry-date-input">期望預約日期（選填，點擊選擇日期）</label><input class="input" type="date" id="inquiry-date-input" name="datePref" min="${getTodayDateStr()}" /></div>
-              <div><label class="label" for="inquiry-note-input">備註（選填，上限 300 字）</label><textarea class="textarea" id="inquiry-note-input" name="note" rows="2" maxlength="300" placeholder="例如：希望時段（下午）、客製文字內容、特殊需求等..."></textarea></div>
+              <div><label class="label" for="inquiry-date-input">期望預約日期 *（必填，點擊選擇日期）</label><input class="input" type="date" id="inquiry-date-input" name="datePref" required min="${getTodayDateStr()}" /></div>
+              <div><label class="label" for="inquiry-note-input">問題 *（必填，上限 300 字）</label><textarea class="textarea" id="inquiry-note-input" name="note" rows="2" required maxlength="300" placeholder="例如：希望時段（下午）、客製文字內容、想詢問的問題等..."></textarea></div>
               <button type="submit" class="btn btn-forest btn-sm">送出預約詢問</button>
             </form>
           `;
@@ -5286,8 +5288,8 @@
                 <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" placeholder="例如：林小姐" /></div>
                 <div><label class="label" for="collab-contact-input">台灣手機號碼 *</label><input class="input" type="tel" id="collab-contact-input" name="contact" required maxlength="20" placeholder="請輸入 09 開頭手機號碼（例如：0912345678）" inputmode="tel" /></div>
               </div>
-              <div><label class="label" for="collab-date-input">期望取貨／預約日期（選填）</label><input class="input" type="date" id="collab-date-input" name="datePref" min="${getTodayDateStr()}" /></div>
-              <div><label class="label" for="collab-note-input">客製備註（選填，上限 300 字）</label><textarea class="textarea" id="collab-note-input" name="note" rows="2" maxlength="300" placeholder="例如：刻字內容、喜愛色系／香氣、希望自取或宅配等..."></textarea></div>
+              <div><label class="label" for="collab-date-input">期望取貨／預約日期 *（必填，點擊選擇日期）</label><input class="input" type="date" id="collab-date-input" name="datePref" required min="${getTodayDateStr()}" /></div>
+              <div><label class="label" for="collab-note-input">問題 *（必填，上限 300 字）</label><textarea class="textarea" id="collab-note-input" name="note" rows="2" required maxlength="300" placeholder="例如：刻字內容、喜愛色系／香氣、希望自取或宅配、想詢問的問題等..."></textarea></div>
               <button type="submit" class="btn btn-forest btn-sm">送出跨店聯名預約詢問</button>
             </form>
           `;
@@ -5327,30 +5329,59 @@
         } else if (act === 'withdraw-sent-inquiry') {
           const id = el.dataset.id;
           const targetInq = state.inquiries.find(i => i.id === id);
-          if (!targetInq || !confirm('確定要收回這筆預約詢問紀錄嗎？')) return;
-          const cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'withdraw', targetInq);
-          state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '已收回' } : i);
-          saveState();
-          renderFront();
-          showToast(cloudRes.ok ? '已收回預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已收回'));
+          if (!targetInq) { showToast('找不到這筆預約詢問紀錄'); return; }
+          if (!confirm('確定要收回這筆預約詢問紀錄嗎？')) return;
+          const origBtnTxt = el.textContent;
+          el.disabled = true; el.textContent = '收回中...';
+          try {
+            const cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'withdraw', targetInq);
+            state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '已收回' } : i);
+            saveState();
+            renderFront();
+            showToast(cloudRes.ok ? '已收回預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已收回'));
+          } finally {
+            el.disabled = false; el.textContent = origBtnTxt;
+          }
         } else if (act === 'resubmit-sent-inquiry') {
           const id = el.dataset.id;
           const targetInq = state.inquiries.find(i => i.id === id);
-          if (!targetInq) return;
-          const cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'resubmit', targetInq);
-          state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '待回覆' } : i);
-          saveState();
-          renderFront();
-          showToast(cloudRes.ok ? '已重新送出預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已重送'));
+          if (!targetInq) { showToast('找不到這筆預約詢問紀錄'); return; }
+          const origBtnTxt = el.textContent;
+          el.disabled = true; el.textContent = '重送中...';
+          try {
+            let cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'resubmit', targetInq);
+            if (!cloudRes.ok && isSupabaseConfigured() && !targetInq.editToken) {
+              const newTok = generateEditToken();
+              const restoredInq = { ...targetInq, status: '待回覆' };
+              const { error: insErr } = await getSupabaseClient().from('inquiries').upsert(toSupabaseInquiry(restoredInq));
+              if (!insErr) {
+                await registerClientRecordInCloud('inquiries', restoredInq.id, newTok);
+                targetInq.editToken = newTok;
+                cloudRes = { ok: true };
+              }
+            }
+            state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '待回覆', editToken: targetInq.editToken || i.editToken || '' } : i);
+            saveState();
+            renderFront();
+            showToast(cloudRes.ok ? '已重新送出預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已重送'));
+          } finally {
+            el.disabled = false; el.textContent = origBtnTxt;
+          }
         } else if (act === 'delete-sent-inquiry') {
           const id = el.dataset.id;
           const targetInq = state.inquiries.find(i => i.id === id);
           if (!targetInq || !confirm('確定要刪除這筆預約詢問紀錄嗎？')) return;
-          const cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'delete', targetInq);
-          state.inquiries = state.inquiries.filter(i => i.id !== id);
-          saveState();
-          renderFront();
-          showToast(cloudRes.ok ? '已刪除預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
+          const origBtnTxt = el.textContent;
+          el.disabled = true; el.textContent = '刪除中...';
+          try {
+            const cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'delete', targetInq);
+            state.inquiries = state.inquiries.filter(i => i.id !== id);
+            saveState();
+            renderFront();
+            showToast(cloudRes.ok ? '已刪除預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
+          } finally {
+            el.disabled = false; el.textContent = origBtnTxt;
+          }
         } else if (act === 'edit-sent-app') {
           openEditSentAppModal(el.dataset.id);
         } else if (act === 'withdraw-sent-app') {
@@ -5425,9 +5456,7 @@
           const id = el.dataset.id;
           const targetApp = getMyApplications().find(a => a.id === id);
           if (!targetApp || !confirm(`確定要刪除「${targetApp.name}」的進駐申請紀錄嗎？`)) return;
-          const cloudRes = (targetApp.status === 'withdrawn')
-            ? await manageClientStudioAppInCloud(id, targetApp.editToken, 'delete', null)
-            : await manageClientStudioAppInCloud(id, targetApp.editToken, 'delete', null);
+          const cloudRes = await manageClientStudioAppInCloud(id, targetApp.editToken, 'delete', null);
           if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
             showToast(cloudSyncFailMessage(cloudRes, ''));
             await syncFromSupabase(false);
@@ -6120,17 +6149,21 @@
           const normalizedContact = cleanText(fd.get('contact'), 20).replace(/[\s-]+/g, '');
           const rawDate = cleanText(fd.get('datePref'), 20);
           const note = cleanText(fd.get('note'), 300);
+          if (form.elements.customerName) form.elements.customerName.value = customerName;
+          if (form.elements.contact) form.elements.contact.value = normalizedContact;
+          if (form.elements.note) form.elements.note.value = note;
           if (!customerName) { showToast('請輸入您的稱呼（不可為純空白）'); return; }
           if (!isValidTwPhone(normalizedContact)) { showToast('請輸入正確的台灣手機號碼（09 開頭共 10 碼）'); return; }
-          if (rawDate && (!isValidDateStr(rawDate) || rawDate < getTodayDateStr())) {
-            showToast('請選擇有效且不早於今日的預約日期'); return;
+          if (!rawDate || !isValidDateStr(rawDate) || rawDate < getTodayDateStr()) {
+            showToast('請選擇有效且不早於今日的期望預約日期（必填）'); return;
           }
+          if (!note) { showToast('請填寫問題內容（必填，不可為純空白）'); return; }
           const nextStatus = orig.status === '已收回' ? '待回覆' : orig.status;
           const updated = {
             ...orig,
             customerName: customerName,
             contact: normalizedContact,
-            datePref: rawDate || '未指定日期',
+            datePref: rawDate,
             note: note,
             status: nextStatus,
             updatedAt: new Date().toLocaleDateString('zh-TW')
@@ -6631,9 +6664,10 @@
 
           if (!customerName) { showToast('請輸入您的稱呼（不可為純空白）'); return; }
           if (!isValidTwPhone(normalizedContact)) { showToast('請輸入正確的台灣手機號碼（09 開頭共 10 碼）'); return; }
-          if (rawDate && (!isValidDateStr(rawDate) || rawDate < getTodayDateStr())) {
-            showToast('請選擇有效且不早於今日的預約日期'); return;
+          if (!rawDate || !isValidDateStr(rawDate) || rawDate < getTodayDateStr()) {
+            showToast('請選擇有效且不早於今日的期望預約日期（必填）'); return;
           }
+          if (!note) { showToast('請填寫想詢問的問題（必填，不可為純空白）'); return; }
           const st = getApprovedStudios().find(x => x.id === form.dataset.studioId);
           if (!st) return;
 
@@ -6645,7 +6679,7 @@
             service: cleanText(form.dataset.service, 120),
             customerName: customerName,
             contact: normalizedContact,
-            datePref: rawDate || '未指定日期',
+            datePref: rawDate,
             note: note,
             createdAt: new Date().toLocaleDateString('zh-TW'),
             updatedAt: '',
@@ -6695,9 +6729,10 @@
 
           if (!customerName) { showToast('請輸入您的稱呼（不可為純空白）'); return; }
           if (!isValidTwPhone(normalizedContact)) { showToast('請輸入正確的台灣手機號碼（09 開頭共 10 碼）'); return; }
-          if (rawDate && (!isValidDateStr(rawDate) || rawDate < getTodayDateStr())) {
-            showToast('請選擇有效且不早於今日的預約日期'); return;
+          if (!rawDate || !isValidDateStr(rawDate) || rawDate < getTodayDateStr()) {
+            showToast('請選擇有效且不早於今日的期望取貨／預約日期（必填）'); return;
           }
+          if (!note) { showToast('請填寫想詢問的問題（必填，不可為純空白）'); return; }
 
           const editToken = generateEditToken();
           const newInq = {
@@ -6707,7 +6742,7 @@
             service: cleanText(form.dataset.service || '跨店聯名套餐', 120),
             customerName: customerName,
             contact: normalizedContact,
-            datePref: rawDate || '未指定日期',
+            datePref: rawDate,
             note: note,
             createdAt: new Date().toLocaleDateString('zh-TW'),
             updatedAt: '',
