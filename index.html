@@ -1595,7 +1595,9 @@
           ctaStudioBtn: '立即申請進駐 →',
           footerCopy: '© 2026 室嶼 SHIYU · 陪你找尋契合的獨立工作室',
           studioListings: {},
-          deletedStudioIds: []
+          deletedStudioIds: [],
+          deletedCollabIds: [],
+          deletedCommentIds: []
         },
         studios: [],
         collaborations: [],
@@ -1635,6 +1637,8 @@
       let supabaseClientCache = null;
       let siteSettingsSyncTimer = null;
       let lockedScrollY = 0;
+      let lastCloudSyncAt = 0;
+      let isCloudSyncing = false;
 
       function renderApplyServicesHTML() {
         return (applyDraftServices || []).map((srv, idx) => `
@@ -1917,6 +1921,7 @@
 
       function normalizeSupabaseCollab(row) {
         if (!row || typeof row !== 'object') return null;
+        if (row.status === 'deleted') return null;
         const parseArr = (v) => {
           if (Array.isArray(v)) return v;
           if (typeof v === 'string') { try { const p = JSON.parse(v); return Array.isArray(p) ? p : []; } catch (e) {} }
@@ -1956,7 +1961,7 @@
           orig_price: Math.max(0, Number(c.origPrice) || 0),
           combo_price: Math.max(0, Number(c.comboPrice) || 0),
           certified: Boolean(c.certified),
-          status: c.status === 'pending' ? 'pending' : 'approved',
+          status: c.status === 'pending' ? 'pending' : (c.status === 'deleted' ? 'deleted' : 'approved'),
           cover_image: safeUrl(c.coverImage, ''),
           tagline: cleanText(c.tagline || '', 180),
           description: cleanText(c.description || '', 1000),
@@ -2056,7 +2061,10 @@
       function scheduleSiteSettingsSync() {
         if (!isSupabaseConfigured() || !isAdminAuthed) return;
         clearTimeout(siteSettingsSyncTimer);
-        siteSettingsSyncTimer = setTimeout(() => { syncSiteSettingsToSupabase(); }, 600);
+        siteSettingsSyncTimer = setTimeout(() => {
+          siteSettingsSyncTimer = null;
+          syncSiteSettingsToSupabase();
+        }, 600);
       }
 
       async function syncStudioSaveCountToSupabase(studioId, delta) {
@@ -2082,9 +2090,19 @@
         }
       }
 
+      async function fetchTableRows(client, tableName) {
+        let res = await client.from(tableName).select('*').order('created_at', { ascending: false });
+        if (res && res.error) {
+          res = await client.from(tableName).select('*');
+        }
+        return res;
+      }
+
       async function pushAllStateToSupabase(showMessage) {
         const client = getSupabaseClient();
-        if (!client || !isAdminAuthed) return false;
+        if (!client) return false;
+        const authed = await verifyAdminAuthSession();
+        if (!authed) return false;
         try {
           if (Array.isArray(state.studios) && state.studios.length > 0) {
             state.studios.forEach(syncListingRecord);
@@ -2103,7 +2121,8 @@
             const { error } = await client.from('inquiries').upsert(state.inquiries.map(toSupabaseInquiry));
             if (error) throw error;
           }
-          await syncSiteSettingsToSupabase();
+          const siteOk = await syncSiteSettingsToSupabase();
+          if (!siteOk) throw new Error('site_settings 寫入失敗，請檢查管理員權限');
           const { error: statErr } = await client.from('site_stats').update({
             total_views: Math.max(0, Number(state.stats && state.stats.totalViews) || 0),
             updated_at: new Date().toISOString()
@@ -2121,16 +2140,19 @@
       async function syncFromSupabase(showDoneToast) {
         const client = getSupabaseClient();
         if (!client) return;
+        if (isCloudSyncing && !showDoneToast) return;
+        isCloudSyncing = true;
         let syncErrMsg = '';
         try {
           const authed = await verifyAdminAuthSession();
 
           const { data: sbSite, error: siteErr } = await client
             .from('site_settings').select('*').eq('id', 1).maybeSingle();
+          const hasCloudSite = Boolean(!siteErr && sbSite && sbSite.site && typeof sbSite.site === 'object' && Object.keys(sbSite.site).length > 0);
           if (siteErr) {
             console.error('讀取 site_settings 失敗：', siteErr);
           } else if (sbSite) {
-            if (sbSite.site && typeof sbSite.site === 'object' && Object.keys(sbSite.site).length > 0) {
+            if (hasCloudSite) {
               state.site = buildSiteState(sbSite.site, false);
             }
             if (sbSite.font_scale !== undefined && sbSite.font_scale !== null) {
@@ -2142,11 +2164,11 @@
             }
           }
 
-          const deletedSet = new Set(Array.isArray(state.site && state.site.deletedStudioIds) ? state.site.deletedStudioIds : []);
+          const deletedStudioSet = new Set(Array.isArray(state.site && state.site.deletedStudioIds) ? state.site.deletedStudioIds : []);
+          const deletedCollabSet = new Set(Array.isArray(state.site && state.site.deletedCollabIds) ? state.site.deletedCollabIds : []);
+          const deletedCommentSet = new Set(Array.isArray(state.site && state.site.deletedCommentIds) ? state.site.deletedCommentIds : []);
 
-          const { data: sbStudios, error: stErr } = await client
-            .from('studios').select('*').order('created_at', { ascending: false });
-
+          const { data: sbStudios, error: stErr } = await fetchTableRows(client, 'studios');
           if (stErr) {
             console.error('讀取 studios 失敗：', stErr);
             syncErrMsg = '工作室資料讀取失敗：' + stErr.message;
@@ -2155,37 +2177,44 @@
               const mapped = sbStudios
                 .map(normalizeSupabaseStudio)
                 .filter(Boolean)
-                .filter(s => !deletedSet.has(s.id));
+                .filter(s => !deletedStudioSet.has(s.id));
               state.studios = applyListingMetaToStudios(mapped, state.site && state.site.studioListings);
-            } else if (authed) {
+            } else if (authed && !hasCloudSite && state.studios.length > 0) {
               await pushAllStateToSupabase(false);
+            } else {
+              state.studios = [];
             }
           }
 
-          const { data: sbCollabs, error: colErr } = await client
-            .from('collaborations').select('*').order('created_at', { ascending: false });
+          const { data: sbCollabs, error: colErr } = await fetchTableRows(client, 'collaborations');
           if (colErr) {
             console.error('讀取 collaborations 失敗：', colErr);
-          } else if (Array.isArray(sbCollabs) && sbCollabs.length > 0) {
-            const mappedCol = sbCollabs.map(normalizeSupabaseCollab).filter(Boolean);
-            if (mappedCol.length > 0) state.collaborations = mappedCol;
+            if (!syncErrMsg) syncErrMsg = '跨店合作讀取失敗：' + colErr.message;
+          } else if (Array.isArray(sbCollabs)) {
+            const mappedCol = sbCollabs
+              .map(normalizeSupabaseCollab)
+              .filter(Boolean)
+              .filter(c => !deletedCollabSet.has(c.id));
+            if (sbCollabs.length > 0 || !authed || hasCloudSite || state.collaborations.length === 0) {
+              state.collaborations = mappedCol;
+            }
           }
 
-          const { data: sbComments, error: cmtErr } = await client
-            .from('comments').select('*').order('created_at', { ascending: false });
+          const { data: sbComments, error: cmtErr } = await fetchTableRows(client, 'comments');
           if (cmtErr) {
             console.error('讀取 comments 失敗：', cmtErr);
-          } else if (Array.isArray(sbComments) && sbComments.length > 0) {
-            const mappedCmt = sbComments.map(normalizeSupabaseComment).filter(Boolean);
-            if (mappedCmt.length > 0) state.comments = mappedCmt;
+          } else if (Array.isArray(sbComments)) {
+            state.comments = sbComments
+              .map(normalizeSupabaseComment)
+              .filter(Boolean)
+              .filter(c => !deletedCommentSet.has(c.id));
           }
 
           if (authed) {
-            const { data: sbInq, error: inqErr } = await client
-              .from('inquiries').select('*').order('created_at', { ascending: false });
+            const { data: sbInq, error: inqErr } = await fetchTableRows(client, 'inquiries');
             if (inqErr) {
               console.error('讀取 inquiries 失敗：', inqErr);
-              if (!syncErrMsg) syncErrMsg = '預約諮詢讀取失敗：' + inqErr.message;
+              if (!syncErrMsg) syncErrMsg = '預約詢問讀取失敗：' + inqErr.message;
             } else if (Array.isArray(sbInq)) {
               state.inquiries = sbInq.map(normalizeSupabaseInquiry).filter(Boolean);
             }
@@ -2223,14 +2252,40 @@
             }
           }
 
+          lastCloudSyncAt = Date.now();
           saveState();
-          if (!(viewMode === 'admin' && (editingStudioId || editingCollabId))) {
+
+          const isEditingAdmin = (viewMode === 'admin' && (editingStudioId || editingCollabId));
+          const activeEl = document.activeElement;
+          const isTypingInForm = Boolean(
+            activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) &&
+            (activeEl.closest('#apply-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#site-edit-form'))
+          );
+
+          if (!isEditingAdmin && (!isTypingInForm || showDoneToast)) {
             renderAll();
           } else {
             renderFooter();
           }
-          if (currentStudioId) openStudioModal(currentStudioId, false);
-          else if (currentCollabId) openCollabModal(currentCollabId, false);
+
+          if (currentStudioId) {
+            if (!getApprovedStudios().some(x => x.id === currentStudioId)) {
+              closeModal(true);
+            } else {
+              const inqBox = document.getElementById('inquiry-box');
+              const isModalFormActive = Boolean((inqBox && !inqBox.classList.contains('hidden')) || (activeEl && (activeEl.closest('#studio-comment-form') || activeEl.closest('#inquiry-form'))));
+              if (!isModalFormActive || showDoneToast) openStudioModal(currentStudioId, false);
+            }
+          } else if (currentCollabId) {
+            if (!getApprovedCollabs().some(x => x.id === currentCollabId)) {
+              closeModal(true);
+            } else {
+              const collabBox = document.getElementById('collab-inquiry-box');
+              const isModalFormActive = Boolean((collabBox && !collabBox.classList.contains('hidden')) || (activeEl && activeEl.closest('#collab-inquiry-form')));
+              if (!isModalFormActive || showDoneToast) openCollabModal(currentCollabId, false);
+            }
+          }
+
           if (showDoneToast) {
             if (syncErrMsg) showToast(syncErrMsg);
             else showToast('已從 Supabase 雲端取得最新資料！');
@@ -2238,6 +2293,8 @@
         } catch (err) {
           console.warn('Supabase 同步略過或發生錯誤，已改用本機資料顯示：', err);
           if (showDoneToast) showToast('雲端同步連線失敗，請檢查網路或控制台錯誤');
+        } finally {
+          isCloudSyncing = false;
         }
       }
 
@@ -2342,7 +2399,9 @@
           helpCustomerItems: Array.isArray(ps.helpCustomerItems) ? ps.helpCustomerItems : DEFAULT_DATA.site.helpCustomerItems,
           helpStudioItems: Array.isArray(ps.helpStudioItems) ? ps.helpStudioItems : DEFAULT_DATA.site.helpStudioItems,
           studioListings: cleanListings,
-          deletedStudioIds: Array.isArray(ps.deletedStudioIds) ? ps.deletedStudioIds.map(x => cleanText(x, 80)).filter(Boolean) : []
+          deletedStudioIds: Array.isArray(ps.deletedStudioIds) ? ps.deletedStudioIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
+          deletedCollabIds: Array.isArray(ps.deletedCollabIds) ? ps.deletedCollabIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
+          deletedCommentIds: Array.isArray(ps.deletedCommentIds) ? ps.deletedCommentIds.map(x => cleanText(x, 80)).filter(Boolean) : []
         };
         if (merged.profileBadge === '創始工作室招募計畫') {
           merged.profileBadge = '';
@@ -2417,7 +2476,7 @@
         Object.keys(DEFAULT_DATA.site).forEach((k) => {
           const defVal = DEFAULT_DATA.site[k];
           const srcVal = raw.site[k];
-          if (k === 'studioListings' || k === 'deletedStudioIds') return;
+          if (k === 'studioListings' || k === 'deletedStudioIds' || k === 'deletedCollabIds' || k === 'deletedCommentIds') return;
           if (k === 'heroImg1' || k === 'heroImg2' || k === 'heroImg3') {
             cleanSite[k] = safeUrl(srcVal !== undefined ? srcVal : defVal, defVal);
           } else if (k === 'defaultDiscountRate') {
@@ -2455,7 +2514,15 @@
         cleanSite.deletedStudioIds = Array.isArray(raw.site.deletedStudioIds)
           ? raw.site.deletedStudioIds.map(x => cleanText(x, 80)).filter(Boolean)
           : [];
+        cleanSite.deletedCollabIds = Array.isArray(raw.site.deletedCollabIds)
+          ? raw.site.deletedCollabIds.map(x => cleanText(x, 80)).filter(Boolean)
+          : [];
+        cleanSite.deletedCommentIds = Array.isArray(raw.site.deletedCommentIds)
+          ? raw.site.deletedCommentIds.map(x => cleanText(x, 80)).filter(Boolean)
+          : [];
         const deletedSet = new Set(cleanSite.deletedStudioIds);
+        const deletedCollabSet = new Set(cleanSite.deletedCollabIds);
+        const deletedCommentSet = new Set(cleanSite.deletedCommentIds);
 
         const cleanStudios = raw.studios.filter(s => s && typeof s === 'object' && s.status !== 'deleted').map((s, idx) => {
           const loc = cleanText(s.location || '', 40);
@@ -2500,7 +2567,7 @@
         const mergedStudios = applyListingMetaToStudios(cleanStudios, cleanSite.studioListings);
         const studioIdSet = new Set(mergedStudios.map(s => s.id));
         const cleanCollabs = Array.isArray(raw.collaborations)
-          ? raw.collaborations.filter(c => c && typeof c === 'object').map((c, idx) => {
+          ? raw.collaborations.filter(c => c && typeof c === 'object' && c.status !== 'deleted').map((c, idx) => {
               const loc = cleanText(c.location || '', 50);
               return {
                 id: cleanText(c.id || ('collab-imp-' + idx), 80),
@@ -2525,7 +2592,7 @@
                     })).filter(inc => inc.studioName || inc.item)
                   : []
               };
-            })
+            }).filter(c => !deletedCollabSet.has(c.id))
           : [];
 
         const cleanFontSizes = { ...DEFAULT_FONT_SIZES };
@@ -2564,7 +2631,7 @@
               author: cleanText(cmt.author || '', 30),
               text: cleanText(cmt.text || '', 300),
               createdAt: cleanText(cmt.createdAt || '', 30)
-            })).filter(cmt => cmt.author && cmt.text)
+            })).filter(cmt => cmt.author && cmt.text && !deletedCommentSet.has(cmt.id))
           : [];
 
         return {
@@ -2610,20 +2677,28 @@
           }
           const builtSite = buildSiteState(parsed.site, isLegacy);
           const deletedSet = new Set(Array.isArray(builtSite.deletedStudioIds) ? builtSite.deletedStudioIds : []);
+          const deletedCollabSet = new Set(Array.isArray(builtSite.deletedCollabIds) ? builtSite.deletedCollabIds : []);
+          const deletedCommentSet = new Set(Array.isArray(builtSite.deletedCommentIds) ? builtSite.deletedCommentIds : []);
           const loadedStudios = Array.isArray(parsed.studios)
             ? applyListingMetaToStudios(normalizeListCities(parsed.studios).filter(s => !deletedSet.has(s.id)), builtSite.studioListings)
             : fallback.studios;
+          const loadedCollabs = Array.isArray(parsed.collaborations)
+            ? normalizeListCities(parsed.collaborations).filter(c => !deletedCollabSet.has(c.id))
+            : fallback.collaborations;
+          const loadedComments = Array.isArray(parsed.comments)
+            ? parsed.comments.filter(c => c && !deletedCommentSet.has(c.id))
+            : fallback.comments;
           return {
             fontScale: [0.9, 1, 1.15, 1.3].includes(rawScale) ? rawScale : 1,
             fontSizes: fontSizes,
             stats: buildStatsState(parsed.stats),
             site: builtSite,
             studios: loadedStudios,
-            collaborations: Array.isArray(parsed.collaborations) ? normalizeListCities(parsed.collaborations) : fallback.collaborations,
+            collaborations: loadedCollabs,
             savedIds: Array.isArray(parsed.savedIds) ? parsed.savedIds : fallback.savedIds,
             compareIds: Array.isArray(parsed.compareIds) ? parsed.compareIds.slice(0, MAX_COMPARE) : [],
             inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
-            comments: Array.isArray(parsed.comments) ? parsed.comments : fallback.comments
+            comments: loadedComments
           };
         } catch (e) { return fallback; }
       }
@@ -4819,10 +4894,19 @@
           const target = state.studios.find(s => s.id === el.dataset.id);
           if (!target) return;
           const nextCert = !target.certified;
-          if (isSupabaseConfigured() && isAdminAuthed) {
+          if (isSupabaseConfigured()) {
+            const authedNow = await verifyAdminAuthSession();
+            if (!authedNow) {
+              showToast('管理員登入已逾時，請重新登入後再操作');
+              openAdminLoginModal();
+              return;
+            }
             try {
-              const { error } = await getSupabaseClient().from('studios').update({ certified: nextCert }).eq('id', el.dataset.id);
-              if (error) { showToast('雲端更新失敗：' + error.message); return; }
+              const { data: updRows, error } = await getSupabaseClient().from('studios').update({ certified: nextCert }).eq('id', el.dataset.id).select('id');
+              if (error || !Array.isArray(updRows) || updRows.length === 0) {
+                showToast('雲端更新失敗：' + (error ? error.message : '資料庫未開放 UPDATE 權限'));
+                return;
+              }
             } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
           state.studios = state.studios.map(s => s.id === el.dataset.id ? { ...s, certified: nextCert } : s);
@@ -4915,10 +4999,36 @@
         else if (act === 'admin-del-collab') {
           if (confirm('確定要刪除這個跨店合作企劃嗎？')) {
             const delId = el.dataset.id;
-            if (isSupabaseConfigured() && isAdminAuthed) {
+            if (isSupabaseConfigured()) {
+              const authedNow = await verifyAdminAuthSession();
+              if (!authedNow) {
+                showToast('管理員登入已逾時，請重新登入後再刪除');
+                openAdminLoginModal();
+                return;
+              }
               try {
-                const { error } = await getSupabaseClient().from('collaborations').delete().eq('id', delId);
-                if (error) { showToast('雲端刪除失敗：' + error.message); return; }
+                const c = getSupabaseClient();
+                const { data: delRows, error: delErr } = await c.from('collaborations').delete().eq('id', delId).select('id');
+                let cloudRemoved = Boolean(!delErr && Array.isArray(delRows) && delRows.length > 0);
+                if (!cloudRemoved) {
+                  const { data: stillRow, error: checkErr } = await c.from('collaborations').select('id').eq('id', delId).maybeSingle();
+                  if (!checkErr && !stillRow) {
+                    cloudRemoved = true;
+                  } else {
+                    const { data: updRows, error: updErr } = await c.from('collaborations').update({ status: 'deleted' }).eq('id', delId).select('id');
+                    const softUpdated = Boolean(!updErr && Array.isArray(updRows) && updRows.length > 0);
+                    if (!Array.isArray(state.site.deletedCollabIds)) state.site.deletedCollabIds = [];
+                    if (!state.site.deletedCollabIds.includes(delId)) state.site.deletedCollabIds.push(delId);
+                    const siteSaved = await syncSiteSettingsToSupabase();
+                    cloudRemoved = softUpdated || siteSaved;
+                    if (!cloudRemoved) {
+                      state.site.deletedCollabIds = state.site.deletedCollabIds.filter(id => id !== delId);
+                      const errDetail = (delErr && delErr.message) || (updErr && updErr.message) || '資料庫未開放 DELETE 權限';
+                      showToast('雲端刪除失敗：' + errDetail);
+                      return;
+                    }
+                  }
+                }
               } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
             }
             state.collaborations = state.collaborations.filter(c => c.id !== delId);
@@ -4933,20 +5043,58 @@
           renderAdmin();
         } else if (act === 'admin-del-comment') {
           const delId = el.dataset.id;
-          if (isSupabaseConfigured() && isAdminAuthed) {
+          if (isSupabaseConfigured()) {
+            const authedNow = await verifyAdminAuthSession();
+            if (!authedNow) {
+              showToast('管理員登入已逾時，請重新登入後再刪除');
+              openAdminLoginModal();
+              return;
+            }
             try {
-              const { error } = await getSupabaseClient().from('comments').delete().eq('id', delId);
-              if (error) { showToast('雲端刪除失敗：' + error.message); return; }
+              const c = getSupabaseClient();
+              const { data: delRows, error: delErr } = await c.from('comments').delete().eq('id', delId).select('id');
+              let cloudRemoved = Boolean(!delErr && Array.isArray(delRows) && delRows.length > 0);
+              if (!cloudRemoved) {
+                const { data: stillRow, error: checkErr } = await c.from('comments').select('id').eq('id', delId).maybeSingle();
+                if (!checkErr && !stillRow) {
+                  cloudRemoved = true;
+                } else {
+                  if (!Array.isArray(state.site.deletedCommentIds)) state.site.deletedCommentIds = [];
+                  if (!state.site.deletedCommentIds.includes(delId)) state.site.deletedCommentIds.push(delId);
+                  const siteSaved = await syncSiteSettingsToSupabase();
+                  cloudRemoved = siteSaved;
+                  if (!cloudRemoved) {
+                    state.site.deletedCommentIds = state.site.deletedCommentIds.filter(id => id !== delId);
+                    showToast('雲端刪除失敗：' + ((delErr && delErr.message) || '資料庫未開放 DELETE 權限'));
+                    return;
+                  }
+                }
+              }
             } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
           state.comments = (state.comments || []).filter(c => c.id !== delId);
           saveState(); renderAdmin(); showToast('已刪除留言');
         } else if (act === 'admin-del-inq') {
           const delId = el.dataset.id;
-          if (isSupabaseConfigured() && isAdminAuthed) {
+          if (isSupabaseConfigured()) {
+            const authedNow = await verifyAdminAuthSession();
+            if (!authedNow) {
+              showToast('管理員登入已逾時，請重新登入後再刪除');
+              openAdminLoginModal();
+              return;
+            }
             try {
-              const { error } = await getSupabaseClient().from('inquiries').delete().eq('id', delId);
-              if (error) { showToast('雲端刪除失敗：' + error.message); return; }
+              const c = getSupabaseClient();
+              const { data: delRows, error: delErr } = await c.from('inquiries').delete().eq('id', delId).select('id');
+              let cloudRemoved = Boolean(!delErr && Array.isArray(delRows) && delRows.length > 0);
+              if (!cloudRemoved) {
+                const { data: stillRow, error: checkErr } = await c.from('inquiries').select('id').eq('id', delId).maybeSingle();
+                if (!checkErr && !stillRow) cloudRemoved = true;
+              }
+              if (!cloudRemoved) {
+                showToast('雲端刪除失敗：' + ((delErr && delErr.message) || '資料庫未開放 DELETE 權限'));
+                return;
+              }
             } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
           state.inquiries = state.inquiries.filter(i => i.id !== delId);
@@ -5078,10 +5226,19 @@
         }
         if (t.dataset.inqStatus) {
           const inqId = t.dataset.inqStatus, nextStatus = t.value;
-          if (isSupabaseConfigured() && isAdminAuthed) {
+          if (isSupabaseConfigured()) {
+            const authedNow = await verifyAdminAuthSession();
+            if (!authedNow) {
+              showToast('管理員登入已逾時，請重新登入後再修改');
+              openAdminLoginModal();
+              return;
+            }
             try {
-              const { error } = await getSupabaseClient().from('inquiries').update({ status: nextStatus }).eq('id', inqId);
-              if (error) { showToast('雲端更新狀態失敗：' + error.message); return; }
+              const { data: updRows, error } = await getSupabaseClient().from('inquiries').update({ status: nextStatus }).eq('id', inqId).select('id');
+              if (error || !Array.isArray(updRows) || updRows.length === 0) {
+                showToast('雲端更新狀態失敗：' + (error ? error.message : '資料庫未開放 UPDATE 權限'));
+                return;
+              }
             } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
           state.inquiries = state.inquiries.map(i => i.id === inqId ? { ...i, status: nextStatus } : i);
@@ -5224,15 +5381,29 @@
             status: plan === 'unset' ? 'pending' : 'approved'
           });
 
-          if (isSupabaseConfigured() && isAdminAuthed) {
+          if (Array.isArray(state.site.deletedStudioIds) && state.site.deletedStudioIds.includes(updated.id)) {
+            state.site.deletedStudioIds = state.site.deletedStudioIds.filter(id => id !== updated.id);
+          }
+          syncListingRecord(updated);
+
+          if (isSupabaseConfigured()) {
+            const authedNow = await verifyAdminAuthSession();
+            if (!authedNow) {
+              showToast('管理員登入已逾時，請重新登入後再儲存');
+              openAdminLoginModal();
+              return;
+            }
             try {
-              const { error } = await getSupabaseClient().from('studios').upsert(toSupabaseStudio(updated));
-              if (error) { showToast('雲端更新失敗：' + error.message); return; }
-              syncListingRecord(updated);
-              await syncSiteSettingsToSupabase();
+              const { data: upRows, error } = await getSupabaseClient().from('studios').upsert(toSupabaseStudio(updated)).select('id');
+              if (error || !Array.isArray(upRows) || upRows.length === 0) {
+                showToast('雲端更新失敗：' + (error ? error.message : '資料庫未開放寫入權限'));
+                return;
+              }
+              const siteOk = await syncSiteSettingsToSupabase();
+              if (!siteOk) {
+                showToast('工作室已更新，但上架期限設定同步失敗，請檢查 site_settings 權限');
+              }
             } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
-          } else {
-            syncListingRecord(updated);
           }
 
           state.studios = state.studios.map(s => s.id === studioId ? updated : s);
@@ -5287,10 +5458,19 @@
             state.site.deletedStudioIds = state.site.deletedStudioIds.filter(id => id !== savedItem.id);
           }
           syncListingRecord(savedItem);
-          if (isSupabaseConfigured() && isAdminAuthed) {
+          if (isSupabaseConfigured()) {
+            const authedNow = await verifyAdminAuthSession();
+            if (!authedNow) {
+              showToast('管理員登入已逾時，請重新登入後再儲存');
+              openAdminLoginModal();
+              return;
+            }
             try {
-              const { error } = await getSupabaseClient().from('studios').upsert(toSupabaseStudio(savedItem));
-              if (error) { showToast('雲端儲存失敗：' + error.message); return; }
+              const { data: upRows, error } = await getSupabaseClient().from('studios').upsert(toSupabaseStudio(savedItem)).select('id');
+              if (error || !Array.isArray(upRows) || upRows.length === 0) {
+                showToast('雲端儲存失敗：' + (error ? error.message : '資料庫未開放寫入權限'));
+                return;
+              }
               await syncSiteSettingsToSupabase();
             } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
@@ -5307,10 +5487,24 @@
           draftCollab.coverImage = safeUrl(draftCollab.coverImage, '');
           draftCollab.status = draftCollab.status === 'pending' ? 'pending' : 'approved';
           const savedCollab = JSON.parse(JSON.stringify(draftCollab));
-          if (isSupabaseConfigured() && isAdminAuthed) {
+          const hadDeleted = Array.isArray(state.site.deletedCollabIds) && state.site.deletedCollabIds.includes(savedCollab.id);
+          if (hadDeleted) {
+            state.site.deletedCollabIds = state.site.deletedCollabIds.filter(id => id !== savedCollab.id);
+          }
+          if (isSupabaseConfigured()) {
+            const authedNow = await verifyAdminAuthSession();
+            if (!authedNow) {
+              showToast('管理員登入已逾時，請重新登入後再儲存');
+              openAdminLoginModal();
+              return;
+            }
             try {
-              const { error } = await getSupabaseClient().from('collaborations').upsert(toSupabaseCollab(savedCollab));
-              if (error) { showToast('雲端儲存失敗：' + error.message); return; }
+              const { data: upRows, error } = await getSupabaseClient().from('collaborations').upsert(toSupabaseCollab(savedCollab)).select('id');
+              if (error || !Array.isArray(upRows) || upRows.length === 0) {
+                showToast('雲端儲存失敗：' + (error ? error.message : '資料庫未開放寫入權限'));
+                return;
+              }
+              if (hadDeleted) await syncSiteSettingsToSupabase();
             } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
           const idx = state.collaborations.findIndex(x => x.id === savedCollab.id);
@@ -5355,8 +5549,18 @@
           if (fd.has('statTodayViews')) state.stats.todayViews = Math.max(0, parseInt(fd.get('statTodayViews'), 10) || 0);
           state.stats.todayDate = getTodayDateStr();
           saveState(); renderHeader(); renderFooter();
-          if (isSupabaseConfigured() && isAdminAuthed) {
-            await syncSiteSettingsToSupabase();
+          if (isSupabaseConfigured()) {
+            const authedNow = await verifyAdminAuthSession();
+            if (!authedNow) {
+              showToast('管理員登入已逾時，請重新登入後再儲存');
+              openAdminLoginModal();
+              return;
+            }
+            const siteOk = await syncSiteSettingsToSupabase();
+            if (!siteOk) {
+              showToast('雲端同步 site_settings 失敗，請確認管理員權限');
+              return;
+            }
             try {
               await getSupabaseClient().from('site_stats').update({
                 total_views: state.stats.totalViews,
@@ -5640,6 +5844,28 @@
           } finally {
             setFormSubmitting(form, false);
           }
+        }
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          if (siteSettingsSyncTimer && isSupabaseConfigured() && isAdminAuthed) {
+            clearTimeout(siteSettingsSyncTimer);
+            siteSettingsSyncTimer = null;
+            syncSiteSettingsToSupabase();
+          }
+        } else if (document.visibilityState === 'visible') {
+          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 15000)) {
+            syncFromSupabase(false);
+          }
+        }
+      });
+
+      window.addEventListener('pagehide', () => {
+        if (siteSettingsSyncTimer && isSupabaseConfigured() && isAdminAuthed) {
+          clearTimeout(siteSettingsSyncTimer);
+          siteSettingsSyncTimer = null;
+          syncSiteSettingsToSupabase();
         }
       });
 
