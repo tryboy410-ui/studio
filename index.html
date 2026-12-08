@@ -979,6 +979,20 @@
       const MAX_COMPARE = 6;
       const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 
+      function generateEditToken() {
+        try {
+          if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+          }
+          if (window.crypto && window.crypto.getRandomValues) {
+            const arr = new Uint8Array(16);
+            window.crypto.getRandomValues(arr);
+            return Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
+          }
+        } catch (e) {}
+        return 'tok-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2);
+      }
+
       function safeUrl(rawUrl, fallback) {
         const fb = (typeof fallback === 'string') ? fallback : '';
         if (rawUrl == null) return fb;
@@ -1609,7 +1623,7 @@
         myComments: [],
         localHiddenCommentIds: []
       };
-      let state = loadState();
+            let state = loadState();
       recordPageView();
 
       let isAdminAuthed = getLocalSessionAuth();
@@ -1866,7 +1880,7 @@
 
       function normalizeSupabaseStudio(row) {
         if (!row || typeof row !== 'object') return null;
-        if (row.status === 'deleted') return null;
+        if (row.status === 'deleted' || row.status === 'withdrawn') return null;
         let parsedServices = row.services;
         if (typeof parsedServices === 'string') {
           try { parsedServices = JSON.parse(parsedServices); } catch (e) { parsedServices = []; }
@@ -2033,6 +2047,128 @@
           note: cleanText(inq.note || '', 300),
           status: ['待回覆', '已聯繫確認', '已完成', '已收回'].includes(inq.status) ? inq.status : '待回覆'
         };
+      }
+
+      async function registerClientRecordInCloud(tableName, id, token) {
+        const client = getSupabaseClient();
+        if (!client || !id || !token) return false;
+        try {
+          const { data, error } = await client.rpc('register_client_record', {
+            p_table: tableName,
+            p_id: id,
+            p_token: token
+          });
+          if (error) return false;
+          return Boolean(data);
+        } catch (err) {
+          return false;
+        }
+      }
+
+      async function manageClientCommentInCloud(id, token, action, cmtObj) {
+        const client = getSupabaseClient();
+        if (!client) return { ok: true, localOnly: true };
+        try {
+          if (token) {
+            const { data, error } = await client.rpc('client_manage_comment', {
+              p_id: id,
+              p_token: token,
+              p_action: action,
+              p_studio_id: cmtObj ? (cmtObj.studioId || '') : '',
+              p_studio_name: cmtObj ? (cmtObj.studioName || '') : '',
+              p_author: cmtObj ? (cmtObj.author || '') : '',
+              p_text: cmtObj ? (cmtObj.text || '') : ''
+            });
+            if (!error && data && data.ok) return { ok: true };
+            if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
+          }
+          if (action === 'edit' && cmtObj) {
+            const { data: rows, error: e2 } = await client.from('comments').update({ author: cmtObj.author, text: cmtObj.text }).eq('id', id).select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+          } else if (action === 'withdraw' || action === 'delete') {
+            const { data: rows, error: e2 } = await client.from('comments').delete().eq('id', id).select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+          } else if (action === 'resubmit' && cmtObj) {
+            const { data: rows, error: e2 } = await client.from('comments').upsert(toSupabaseComment(cmtObj)).select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+          }
+          return { ok: false, reason: token ? 'rpc_missing' : 'no_token' };
+        } catch (err) {
+          return { ok: false, reason: 'network' };
+        }
+      }
+
+      async function manageClientInquiryInCloud(id, token, action, inqObj) {
+        const client = getSupabaseClient();
+        if (!client) return { ok: true, localOnly: true };
+        try {
+          if (token) {
+            const { data, error } = await client.rpc('client_manage_inquiry', {
+              p_id: id,
+              p_token: token,
+              p_action: action,
+              p_customer_name: inqObj ? (inqObj.customerName || '') : '',
+              p_contact: inqObj ? (inqObj.contact || '') : '',
+              p_date_pref: inqObj ? (inqObj.datePref || '未指定日期') : '未指定日期',
+              p_note: inqObj ? (inqObj.note || '') : ''
+            });
+            if (!error && data && data.ok) return { ok: true };
+            if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
+          }
+          if (action === 'edit' && inqObj) {
+            const { data: rows, error: e2 } = await client.from('inquiries').update(toSupabaseInquiry(inqObj)).eq('id', id).select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+          } else if (action === 'withdraw') {
+            const { data: rows, error: e2 } = await client.from('inquiries').update({ status: '已收回' }).eq('id', id).select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+          } else if (action === 'resubmit') {
+            const { data: rows, error: e2 } = await client.from('inquiries').update({ status: '待回覆' }).eq('id', id).select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+          } else if (action === 'delete') {
+            const { data: rows, error: e2 } = await client.from('inquiries').delete().eq('id', id).select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+          }
+          return { ok: false, reason: token ? 'rpc_missing' : 'no_token' };
+        } catch (err) {
+          return { ok: false, reason: 'network' };
+        }
+      }
+
+      async function manageClientStudioAppInCloud(id, token, action, studioObj) {
+        const client = getSupabaseClient();
+        if (!client) return { ok: true, localOnly: true };
+        try {
+          const payload = studioObj ? toSupabaseStudio(studioObj) : {};
+          if (token) {
+            const { data, error } = await client.rpc('client_manage_studio_app', {
+              p_id: id,
+              p_token: token,
+              p_action: action,
+              p_payload: payload
+            });
+            if (!error && data && data.ok) return { ok: true };
+            if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
+          }
+          if (action === 'edit' && studioObj) {
+            const { data: rows, error: e2 } = await client.from('studios').update(payload).eq('id', id).eq('status', 'pending').select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+          } else if (action === 'withdraw' || action === 'delete') {
+            const { data: rows, error: e2 } = await client.from('studios').delete().eq('id', id).eq('status', 'pending').select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+          } else if (action === 'resubmit' && studioObj) {
+            const { data: rows, error: e2 } = await client.from('studios').upsert(payload).select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+          }
+          return { ok: false, reason: token ? 'rpc_missing' : 'no_token' };
+        } catch (err) {
+          return { ok: false, reason: 'network' };
+        }
+      }
+
+      function cloudSyncFailMessage(res, baseText) {
+        if (res && res.reason === 'already_approved') return '此申請已由管理員核准上架，無法自行異動或收回，請聯繫平台管理員';
+        if (res && res.reason === 'no_token') return baseText + '（此為舊版紀錄無雲端驗證碼，無法同步刪除雲端舊資料）';
+        return baseText + '（雲端未同步，請確認已在 Supabase 執行同步 SQL）';
       }
 
       async function verifyAdminAuthSession() {
@@ -2229,21 +2365,10 @@
           if (cmtErr) {
             console.error('讀取 comments 失敗：', cmtErr);
           } else if (Array.isArray(sbComments)) {
-            const myCmtMap = new Map();
-            (Array.isArray(state.myComments) ? state.myComments : []).forEach(mc => {
-              if (mc && mc.id) myCmtMap.set(mc.id, mc);
-            });
             state.comments = sbComments
               .map(normalizeSupabaseComment)
               .filter(Boolean)
-              .filter(c => !deletedCommentSet.has(c.id) && !localHiddenCmtSet.has(c.id))
-              .map(c => {
-                const localMine = myCmtMap.get(c.id);
-                if (localMine && localMine.status === 'active' && localMine.updatedAt) {
-                  return { ...c, author: localMine.author, text: localMine.text };
-                }
-                return c;
-              });
+              .filter(c => !deletedCommentSet.has(c.id) && !localHiddenCmtSet.has(c.id));
           }
 
           if (authed) {
@@ -2252,7 +2377,14 @@
               console.error('讀取 inquiries 失敗：', inqErr);
               if (!syncErrMsg) syncErrMsg = '預約詢問讀取失敗：' + inqErr.message;
             } else if (Array.isArray(sbInq)) {
-              state.inquiries = sbInq.map(normalizeSupabaseInquiry).filter(Boolean);
+              const tokenMap = new Map();
+              (Array.isArray(state.inquiries) ? state.inquiries : []).forEach(x => {
+                if (x && x.id && x.editToken) tokenMap.set(x.id, x.editToken);
+              });
+              state.inquiries = sbInq.map(normalizeSupabaseInquiry).filter(Boolean).map(inq => ({
+                ...inq,
+                editToken: tokenMap.get(inq.id) || ''
+              }));
             }
           }
 
@@ -2524,6 +2656,7 @@
           const district = cleanText(a.district || extractDistrictFromLocation(city, a.location), 40);
           return {
             id: cleanText(a.id || ('studio-app-' + idx), 80),
+            editToken: cleanText(a.editToken || '', 80),
             name: cleanText(a.name || '未命名工作室', 40) || '未命名工作室',
             category: cleanText(a.category || CATEGORIES[0], 40) || CATEGORIES[0],
             city: city,
@@ -2557,6 +2690,7 @@
         if (!Array.isArray(rawCmts)) return [];
         return rawCmts.filter(c => c && typeof c === 'object').map((c, idx) => ({
           id: cleanText(c.id || ('mycmt-' + idx), 80),
+          editToken: cleanText(c.editToken || '', 80),
           studioId: cleanText(c.studioId || '', 80),
           studioName: cleanText(c.studioName || '', 60),
           author: cleanText(c.author || '', 30),
@@ -2712,6 +2846,7 @@
         const cleanInquiries = Array.isArray(raw.inquiries)
           ? raw.inquiries.filter(inq => inq && typeof inq === 'object').map((inq, idx) => ({
               id: cleanText(inq.id || ('inq-imp-' + idx), 80),
+              editToken: cleanText(inq.editToken || '', 80),
               studioName: cleanText(inq.studioName || '', 80),
               service: cleanText(inq.service || '', 120),
               customerName: cleanText(inq.customerName || '', 30),
@@ -2823,7 +2958,7 @@
         el.textContent = String(msg || '');
         el.classList.remove('hidden');
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => { el.classList.add('hidden'); }, 2600);
+        toastTimer = setTimeout(() => { el.classList.add('hidden'); }, 3000);
       }
 
       function applyFontSettings() {
@@ -3412,7 +3547,7 @@
                   : `<div style="display:flex; flex-direction:column; gap:10px;">
                        ${state.inquiries.map(inq => {
                          const isRecalled = inq.status === '已收回';
-                         const pillCls = inq.status === '已完成' ? 'pill-sage' : (isRecalled ? 'pill-peach' : 'pill-peach');
+                         const pillCls = inq.status === '已完成' ? 'pill-sage' : 'pill-peach';
                          return `
                            <div class="comment-item">
                              <div class="comment-item-head">
@@ -3511,8 +3646,7 @@
           `;
         }
       }
-
-      function renderAdminStudioForm() {
+            function renderAdminStudioForm() {
         const d = normalizeStudioListingFields(draftStudio);
         draftStudio = d;
         const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
@@ -4186,7 +4320,8 @@
           renderFront();
         }
       }
-            function updateExpireCountdowns() {
+
+      function updateExpireCountdowns() {
         const els = document.querySelectorAll('[data-expire-countdown]');
         if (els && els.length > 0) {
           let needAdminRefresh = false;
@@ -5191,51 +5326,52 @@
           openEditSentInquiryModal(el.dataset.id);
         } else if (act === 'withdraw-sent-inquiry') {
           const id = el.dataset.id;
-          if (!confirm('確定要收回這筆預約詢問紀錄嗎？')) return;
+          const targetInq = state.inquiries.find(i => i.id === id);
+          if (!targetInq || !confirm('確定要收回這筆預約詢問紀錄嗎？')) return;
+          const cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'withdraw', targetInq);
           state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '已收回' } : i);
           saveState();
-          if (isSupabaseConfigured()) {
-            try { await getSupabaseClient().from('inquiries').update({ status: '已收回' }).eq('id', id); } catch (err) {}
-          }
           renderFront();
-          showToast('已收回預約詢問紀錄');
+          showToast(cloudRes.ok ? '已收回預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已收回'));
         } else if (act === 'resubmit-sent-inquiry') {
           const id = el.dataset.id;
+          const targetInq = state.inquiries.find(i => i.id === id);
+          if (!targetInq) return;
+          const cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'resubmit', targetInq);
           state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '待回覆' } : i);
           saveState();
-          if (isSupabaseConfigured()) {
-            try { await getSupabaseClient().from('inquiries').update({ status: '待回覆' }).eq('id', id); } catch (err) {}
-          }
           renderFront();
-          showToast('已重新送出預約詢問紀錄');
+          showToast(cloudRes.ok ? '已重新送出預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已重送'));
         } else if (act === 'delete-sent-inquiry') {
           const id = el.dataset.id;
-          if (!confirm('確定要從本裝置刪除這筆預約詢問紀錄嗎？')) return;
+          const targetInq = state.inquiries.find(i => i.id === id);
+          if (!targetInq || !confirm('確定要刪除這筆預約詢問紀錄嗎？')) return;
+          const cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'delete', targetInq);
           state.inquiries = state.inquiries.filter(i => i.id !== id);
           saveState();
-          if (isSupabaseConfigured()) {
-            try { await getSupabaseClient().from('inquiries').delete().eq('id', id); } catch (err) {}
-          }
           renderFront();
-          showToast('已刪除預約詢問紀錄');
+          showToast(cloudRes.ok ? '已刪除預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
         } else if (act === 'edit-sent-app') {
           openEditSentAppModal(el.dataset.id);
         } else if (act === 'withdraw-sent-app') {
           const id = el.dataset.id;
           const targetApp = getMyApplications().find(a => a.id === id);
           if (!targetApp || !confirm(`確定要收回「${targetApp.name}」的進駐申請嗎？`)) return;
+          const cloudRes = await manageClientStudioAppInCloud(id, targetApp.editToken, 'withdraw', null);
+          if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
+            showToast(cloudSyncFailMessage(cloudRes, ''));
+            await syncFromSupabase(false);
+            return;
+          }
           state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'withdrawn' } : a);
           const localSt = state.studios.find(s => s.id === id);
           if (localSt && localSt.status === 'pending') {
             state.studios = state.studios.filter(s => s.id !== id);
-            if (isSupabaseConfigured()) {
-              try { await getSupabaseClient().from('studios').delete().eq('id', id).eq('status', 'pending'); } catch (err) {}
-            }
           }
           saveState();
           renderFront();
           renderFooter();
-          showToast('已收回進駐申請');
+          showToast(cloudRes.ok ? '已收回進駐申請（已同步從後台撤回）' : cloudSyncFailMessage(cloudRes, '本機已收回'));
         } else if (act === 'resubmit-sent-app') {
           const id = el.dataset.id;
           const targetApp = getMyApplications().find(a => a.id === id);
@@ -5267,46 +5403,57 @@
             lineUrl: safeHrefUrl(targetApp.lineUrl),
             services: Array.isArray(targetApp.services) ? targetApp.services : []
           };
-          if (isSupabaseConfigured()) {
-            try { await getSupabaseClient().from('studios').upsert(toSupabaseStudio(rebuiltStudio)); } catch (err) {}
+          let cloudRes = await manageClientStudioAppInCloud(id, targetApp.editToken, 'resubmit', rebuiltStudio);
+          if (!cloudRes.ok && isSupabaseConfigured() && !targetApp.editToken) {
+            const newTok = generateEditToken();
+            const { error: insErr } = await getSupabaseClient().from('studios').insert(toSupabaseStudio(rebuiltStudio));
+            if (!insErr) {
+              await registerClientRecordInCloud('studios', rebuiltStudio.id, newTok);
+              targetApp.editToken = newTok;
+              cloudRes = { ok: true };
+            }
           }
-          state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'pending' } : a);
+          state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'pending', editToken: targetApp.editToken || a.editToken || '' } : a);
           if (!state.studios.some(s => s.id === id)) {
             state.studios.unshift(rebuiltStudio);
           }
           saveState();
           renderFront();
           renderFooter();
-          showToast(`已重新送出「${targetApp.name}」進駐申請`);
+          showToast(cloudRes.ok ? `已重新送出「${targetApp.name}」進駐申請（已同步至雲端）` : cloudSyncFailMessage(cloudRes, '本機已重送'));
         } else if (act === 'delete-sent-app') {
           const id = el.dataset.id;
           const targetApp = getMyApplications().find(a => a.id === id);
           if (!targetApp || !confirm(`確定要刪除「${targetApp.name}」的進駐申請紀錄嗎？`)) return;
+          const cloudRes = (targetApp.status === 'withdrawn')
+            ? await manageClientStudioAppInCloud(id, targetApp.editToken, 'delete', null)
+            : await manageClientStudioAppInCloud(id, targetApp.editToken, 'delete', null);
+          if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
+            showToast(cloudSyncFailMessage(cloudRes, ''));
+            await syncFromSupabase(false);
+            return;
+          }
           state.myApplications = getMyApplications().filter(a => a.id !== id);
           const localSt = state.studios.find(s => s.id === id);
           if (localSt && localSt.status === 'pending') {
             state.studios = state.studios.filter(s => s.id !== id);
-            if (isSupabaseConfigured()) {
-              try { await getSupabaseClient().from('studios').delete().eq('id', id).eq('status', 'pending'); } catch (err) {}
-            }
           }
           saveState();
           renderFront();
           renderFooter();
-          showToast('已刪除進駐申請紀錄');
+          showToast(cloudRes.ok ? '已刪除進駐申請紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
         } else if (act === 'edit-sent-comment') {
           openEditSentCommentModal(el.dataset.id, el.dataset.from === 'modal' ? currentStudioId : '');
         } else if (act === 'withdraw-sent-comment') {
           const id = el.dataset.id;
-          if (!confirm('確定要收回這則留言嗎？')) return;
+          const targetCmt = getMyComments().find(c => c.id === id);
+          if (!targetCmt || !confirm('確定要收回這則留言嗎？')) return;
           const fromModalStudio = el.dataset.from === 'modal' ? currentStudioId : '';
+          const cloudRes = await manageClientCommentInCloud(id, targetCmt.editToken, 'withdraw', targetCmt);
           state.myComments = getMyComments().map(c => c.id === id ? { ...c, status: 'withdrawn' } : c);
           if (!Array.isArray(state.localHiddenCommentIds)) state.localHiddenCommentIds = [];
           if (!state.localHiddenCommentIds.includes(id)) state.localHiddenCommentIds.push(id);
           state.comments = (state.comments || []).filter(c => c.id !== id);
-          if (isSupabaseConfigured()) {
-            try { await getSupabaseClient().from('comments').delete().eq('id', id); } catch (err) {}
-          }
           saveState();
           if (fromModalStudio) {
             const cmtSec = document.getElementById('studio-comments-section');
@@ -5314,13 +5461,11 @@
           }
           if (frontTab === 'explore') renderExploreResults();
           else renderFront();
-          showToast('已收回留言');
+          showToast(cloudRes.ok ? '已收回留言（已同步從雲端撤下）' : cloudSyncFailMessage(cloudRes, '本機已收回'));
         } else if (act === 'resubmit-sent-comment') {
           const id = el.dataset.id;
           const targetCmt = getMyComments().find(c => c.id === id);
           if (!targetCmt) return;
-          state.myComments = getMyComments().map(c => c.id === id ? { ...c, status: 'active' } : c);
-          state.localHiddenCommentIds = (state.localHiddenCommentIds || []).filter(x => x !== id);
           const restored = {
             id: targetCmt.id,
             studioId: targetCmt.studioId,
@@ -5329,28 +5474,36 @@
             text: targetCmt.text,
             createdAt: targetCmt.createdAt || new Date().toLocaleDateString('zh-TW')
           };
+          let cloudRes = await manageClientCommentInCloud(id, targetCmt.editToken, 'resubmit', restored);
+          if (!cloudRes.ok && isSupabaseConfigured() && !targetCmt.editToken) {
+            const newTok = generateEditToken();
+            const { error: insErr } = await getSupabaseClient().from('comments').insert(toSupabaseComment(restored));
+            if (!insErr) {
+              await registerClientRecordInCloud('comments', restored.id, newTok);
+              targetCmt.editToken = newTok;
+              cloudRes = { ok: true };
+            }
+          }
+          state.myComments = getMyComments().map(c => c.id === id ? { ...c, status: 'active', editToken: targetCmt.editToken || c.editToken || '' } : c);
+          state.localHiddenCommentIds = (state.localHiddenCommentIds || []).filter(x => x !== id);
           if (!(state.comments || []).some(c => c.id === id)) {
             if (!Array.isArray(state.comments)) state.comments = [];
             state.comments.unshift(restored);
           }
-          if (isSupabaseConfigured()) {
-            try { await getSupabaseClient().from('comments').upsert(toSupabaseComment(restored)); } catch (err) {}
-          }
           saveState();
           if (frontTab === 'explore') renderExploreResults();
           else renderFront();
-          showToast('已重新發布留言');
+          showToast(cloudRes.ok ? '已重新發布留言（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已重發'));
         } else if (act === 'delete-sent-comment') {
           const id = el.dataset.id;
-          if (!confirm('確定要刪除這則留言紀錄嗎？')) return;
+          const targetCmt = getMyComments().find(c => c.id === id);
+          if (!targetCmt || !confirm('確定要刪除這則留言紀錄嗎？')) return;
           const fromModalStudio = el.dataset.from === 'modal' ? currentStudioId : '';
+          const cloudRes = await manageClientCommentInCloud(id, targetCmt.editToken, 'delete', targetCmt);
           state.myComments = getMyComments().filter(c => c.id !== id);
           if (!Array.isArray(state.localHiddenCommentIds)) state.localHiddenCommentIds = [];
           if (!state.localHiddenCommentIds.includes(id)) state.localHiddenCommentIds.push(id);
           state.comments = (state.comments || []).filter(c => c.id !== id);
-          if (isSupabaseConfigured()) {
-            try { await getSupabaseClient().from('comments').delete().eq('id', id); } catch (err) {}
-          }
           saveState();
           if (fromModalStudio) {
             const cmtSec = document.getElementById('studio-comments-section');
@@ -5358,7 +5511,7 @@
           }
           if (frontTab === 'explore') renderExploreResults();
           else renderFront();
-          showToast('已刪除留言紀錄');
+          showToast(cloudRes.ok ? '已刪除留言紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
         } else if (act === 'clear-apply-cover') {
           applyDraftCoverImage = '';
           const inp = document.getElementById('apply-cover-input');
@@ -5982,14 +6135,12 @@
             status: nextStatus,
             updatedAt: new Date().toLocaleDateString('zh-TW')
           };
+          const cloudRes = await manageClientInquiryInCloud(id, orig.editToken, 'edit', updated);
           state.inquiries = state.inquiries.map(i => i.id === id ? updated : i);
           saveState();
-          if (isSupabaseConfigured()) {
-            try { await getSupabaseClient().from('inquiries').update(toSupabaseInquiry(updated)).eq('id', id); } catch (err) {}
-          }
           closeModal(false);
           renderFront();
-          showToast('已更新預約詢問紀錄');
+          showToast(cloudRes.ok ? '已更新預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已更新'));
         } else if (form.id === 'edit-sent-app-form' && editingSentAppDraft) {
           const id = form.dataset.id;
           const orig = getMyApplications().find(x => x.id === id);
@@ -6056,11 +6207,12 @@
             updatedAt: new Date().toLocaleDateString('zh-TW')
           };
 
-          state.myApplications = getMyApplications().map(a => a.id === id ? updatedApp : a);
-          const localSt = state.studios.find(s => s.id === id);
-          if (localSt && localSt.status === 'pending' && updatedApp.status !== 'withdrawn') {
+          let cloudRes = { ok: true };
+          if (updatedApp.status !== 'withdrawn') {
+            const localSt = state.studios.find(s => s.id === id) || {};
             const updatedStudio = {
               ...localSt,
+              id: updatedApp.id,
               name: updatedApp.name,
               category: updatedApp.category,
               city: updatedApp.city,
@@ -6070,21 +6222,33 @@
               minPrice: updatedApp.minPrice,
               tagline: updatedApp.tagline,
               story: updatedApp.story,
+              coverImage: updatedApp.coverImage,
               line: updatedApp.line,
               lineUrl: updatedApp.lineUrl,
               ig: updatedApp.ig,
               igUrl: updatedApp.igUrl,
-              services: updatedApp.services
+              services: updatedApp.services,
+              status: 'pending'
             };
-            state.studios = state.studios.map(s => s.id === id ? updatedStudio : s);
-            if (isSupabaseConfigured()) {
-              try { await getSupabaseClient().from('studios').update(toSupabaseStudio(updatedStudio)).eq('id', id); } catch (err) {}
+            cloudRes = await manageClientStudioAppInCloud(id, orig.editToken, 'edit', updatedStudio);
+            if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
+              showToast(cloudSyncFailMessage(cloudRes, ''));
+              closeModal(false);
+              await syncFromSupabase(false);
+              return;
             }
+            state.studios = state.studios.map(s => s.id === id ? updatedStudio : s);
           }
+
+          state.myApplications = getMyApplications().map(a => a.id === id ? updatedApp : a);
           saveState();
           closeModal(false);
           renderFront();
-          showToast('已更新進駐申請紀錄');
+          if (updatedApp.status === 'withdrawn') {
+            showToast('已更新申請內容（目前為已收回狀態，點擊「重新送出」即可送審）');
+          } else {
+            showToast(cloudRes.ok ? '已更新進駐申請（已同步至雲端與後台）' : cloudSyncFailMessage(cloudRes, '本機已更新'));
+          }
         } else if (form.id === 'edit-sent-comment-form') {
           const id = form.dataset.id;
           const reopenStudioId = form.dataset.reopenStudioId || '';
@@ -6100,12 +6264,13 @@
             text: text,
             updatedAt: new Date().toLocaleDateString('zh-TW')
           };
+          let cloudRes = { ok: true };
+          if (updatedCmt.status === 'active') {
+            cloudRes = await manageClientCommentInCloud(id, orig.editToken, 'edit', updatedCmt);
+          }
           state.myComments = getMyComments().map(c => c.id === id ? updatedCmt : c);
           state.comments = (state.comments || []).map(c => c.id === id ? { ...c, author: author, text: text } : c);
           saveState();
-          if (isSupabaseConfigured() && updatedCmt.status === 'active') {
-            try { await getSupabaseClient().from('comments').update({ author: author, text: text }).eq('id', id); } catch (err) {}
-          }
           if (reopenStudioId) {
             openStudioModal(reopenStudioId, false, true);
           } else {
@@ -6113,7 +6278,11 @@
           }
           if (frontTab === 'explore') renderExploreResults();
           else renderFront();
-          showToast('已更新留言內容');
+          if (updatedCmt.status === 'withdrawn') {
+            showToast('已更新留言內容（目前為已收回狀態，點擊「重新發布」即可公開顯示）');
+          } else {
+            showToast(cloudRes.ok ? '已更新留言內容（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已更新'));
+          }
         } else if (form.id === 'change-pw-form') {
           if (!isLocalTestEnv() || isSupabaseConfigured()) return;
           const fd = new FormData(form), newPw = String(fd.get('newPassword') || '').trim();
@@ -6328,6 +6497,7 @@
           const finalServices = cleanedServices;
 
           const finalTagline = tagline || '新申請加入之獨立創作者。';
+          const editToken = generateEditToken();
           const newStudio = {
             id: 'studio-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             name: name,
@@ -6364,12 +6534,14 @@
                 showToast('雲端送出失敗：' + error.message);
                 return;
               }
+              await registerClientRecordInCloud('studios', newStudio.id, editToken);
             }
             checkRateLimit('apply', 20000, true);
             state.studios.unshift(newStudio);
             if (!Array.isArray(state.myApplications)) state.myApplications = [];
             state.myApplications.unshift({
               ...newStudio,
+              editToken: editToken,
               district: district,
               createdAt: new Date().toLocaleDateString('zh-TW'),
               updatedAt: ''
@@ -6400,6 +6572,7 @@
           const st = getApprovedStudios().find(x => x.id === studioId);
           if (!st) return;
 
+          const editToken = generateEditToken();
           const newCmt = {
             id: 'cmt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             studioId: studioId,
@@ -6417,6 +6590,7 @@
                 showToast('雲端送出失敗：' + error.message);
                 return;
               }
+              await registerClientRecordInCloud('comments', newCmt.id, editToken);
             }
             checkRateLimit('comment', 10000, true);
             if (!Array.isArray(state.comments)) state.comments = [];
@@ -6424,6 +6598,7 @@
             if (!Array.isArray(state.myComments)) state.myComments = [];
             state.myComments.unshift({
               ...newCmt,
+              editToken: editToken,
               updatedAt: '',
               status: 'active'
             });
@@ -6462,8 +6637,10 @@
           const st = getApprovedStudios().find(x => x.id === form.dataset.studioId);
           if (!st) return;
 
+          const editToken = generateEditToken();
           const newInq = {
             id: 'inq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            editToken: editToken,
             studioName: st.name,
             service: cleanText(form.dataset.service, 120),
             customerName: customerName,
@@ -6483,6 +6660,7 @@
                 showToast('雲端送出失敗：' + error.message);
                 return;
               }
+              await registerClientRecordInCloud('inquiries', newInq.id, editToken);
             }
             checkRateLimit('inquiry', 15000, true);
             state.inquiries.unshift(newInq);
@@ -6521,8 +6699,10 @@
             showToast('請選擇有效且不早於今日的預約日期'); return;
           }
 
+          const editToken = generateEditToken();
           const newInq = {
             id: 'inq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            editToken: editToken,
             studioName: '[跨店聯名] ' + cleanText(form.dataset.partners || '', 80),
             service: cleanText(form.dataset.service || '跨店聯名套餐', 120),
             customerName: customerName,
@@ -6542,6 +6722,7 @@
                 showToast('雲端送出失敗：' + error.message);
                 return;
               }
+              await registerClientRecordInCloud('inquiries', newInq.id, editToken);
             }
             checkRateLimit('inquiry', 15000, true);
             state.inquiries.unshift(newInq);
