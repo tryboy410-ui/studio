@@ -1604,9 +1604,11 @@
         savedIds: [],
         compareIds: [],
         inquiries: [],
-        comments: []
+        comments: [],
+        myApplications: [],
+        myComments: [],
+        localHiddenCommentIds: []
       };
-
       let state = loadState();
       recordPageView();
 
@@ -1622,6 +1624,7 @@
       let draftStudio = null;
       let editingCollabId = null;
       let draftCollab = null;
+      let editingSentAppDraft = null;
       let filters = { q: '', city: '全部', district: '全部', category: '全部', budget: '全部' };
       let collabFilters = { q: '', city: '全部', tag: '全部' };
       let lastHandledHash = '';
@@ -1647,6 +1650,18 @@
             <input class="input" data-apply-srv-idx="${idx}" data-apply-srv-field="price" value="${esc(srv.price)}" required maxlength="40" placeholder="價格 *（如 $1,200）" />
             <input class="input" data-apply-srv-idx="${idx}" data-apply-srv-field="duration" value="${esc(srv.duration)}" maxlength="120" placeholder="時長或備註（如：90 分鐘）" />
             <button type="button" class="btn btn-danger btn-sm" data-action="apply-del-service" data-idx="${idx}">刪除</button>
+          </div>
+        `).join('');
+      }
+
+      function renderSentAppServicesHTML() {
+        const list = (editingSentAppDraft && Array.isArray(editingSentAppDraft.services)) ? editingSentAppDraft.services : [];
+        return list.map((srv, idx) => `
+          <div class="service-edit-row">
+            <input class="input" data-sent-srv-idx="${idx}" data-sent-srv-field="name" value="${esc(srv.name)}" required maxlength="80" placeholder="項目名稱 *" />
+            <input class="input" data-sent-srv-idx="${idx}" data-sent-srv-field="price" value="${esc(srv.price)}" required maxlength="40" placeholder="價格 *" />
+            <input class="input" data-sent-srv-idx="${idx}" data-sent-srv-field="duration" value="${esc(srv.duration)}" maxlength="120" placeholder="時長或備註" />
+            <button type="button" class="btn btn-danger btn-sm" data-action="sent-app-del-service" data-idx="${idx}">刪除</button>
           </div>
         `).join('');
       }
@@ -2002,7 +2017,7 @@
           contact: cleanText(row.contact || '', 40),
           datePref: cleanText(row.date_pref || '未指定日期', 30),
           note: cleanText(row.note || '', 300),
-          status: ['待回覆', '已聯繫確認', '已完成'].includes(row.status) ? row.status : '待回覆',
+          status: ['待回覆', '已聯繫確認', '已完成', '已收回'].includes(row.status) ? row.status : '待回覆',
           createdAt: row.created_at ? new Date(row.created_at).toLocaleDateString('zh-TW') : ''
         };
       }
@@ -2016,7 +2031,7 @@
           contact: cleanText(inq.contact, 40),
           date_pref: cleanText(inq.datePref || '未指定日期', 30),
           note: cleanText(inq.note || '', 300),
-          status: ['待回覆', '已聯繫確認', '已完成'].includes(inq.status) ? inq.status : '待回覆'
+          status: ['待回覆', '已聯繫確認', '已完成', '已收回'].includes(inq.status) ? inq.status : '待回覆'
         };
       }
 
@@ -2167,6 +2182,7 @@
           const deletedStudioSet = new Set(Array.isArray(state.site && state.site.deletedStudioIds) ? state.site.deletedStudioIds : []);
           const deletedCollabSet = new Set(Array.isArray(state.site && state.site.deletedCollabIds) ? state.site.deletedCollabIds : []);
           const deletedCommentSet = new Set(Array.isArray(state.site && state.site.deletedCommentIds) ? state.site.deletedCommentIds : []);
+          const localHiddenCmtSet = new Set(Array.isArray(state.localHiddenCommentIds) ? state.localHiddenCommentIds : []);
 
           const { data: sbStudios, error: stErr } = await fetchTableRows(client, 'studios');
           if (stErr) {
@@ -2179,6 +2195,15 @@
                 .filter(Boolean)
                 .filter(s => !deletedStudioSet.has(s.id));
               state.studios = applyListingMetaToStudios(mapped, state.site && state.site.studioListings);
+              if (Array.isArray(state.myApplications)) {
+                state.myApplications = state.myApplications.map((app) => {
+                  const matched = state.studios.find(x => x.id === app.id);
+                  if (matched && app.status !== 'withdrawn') {
+                    return { ...app, status: matched.status };
+                  }
+                  return app;
+                });
+              }
             } else if (authed && !hasCloudSite && state.studios.length > 0) {
               await pushAllStateToSupabase(false);
             } else {
@@ -2204,10 +2229,21 @@
           if (cmtErr) {
             console.error('讀取 comments 失敗：', cmtErr);
           } else if (Array.isArray(sbComments)) {
+            const myCmtMap = new Map();
+            (Array.isArray(state.myComments) ? state.myComments : []).forEach(mc => {
+              if (mc && mc.id) myCmtMap.set(mc.id, mc);
+            });
             state.comments = sbComments
               .map(normalizeSupabaseComment)
               .filter(Boolean)
-              .filter(c => !deletedCommentSet.has(c.id));
+              .filter(c => !deletedCommentSet.has(c.id) && !localHiddenCmtSet.has(c.id))
+              .map(c => {
+                const localMine = myCmtMap.get(c.id);
+                if (localMine && localMine.status === 'active' && localMine.updatedAt) {
+                  return { ...c, author: localMine.author, text: localMine.text };
+                }
+                return c;
+              });
           }
 
           if (authed) {
@@ -2259,7 +2295,7 @@
           const activeEl = document.activeElement;
           const isTypingInForm = Boolean(
             activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) &&
-            (activeEl.closest('#apply-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#site-edit-form'))
+            (activeEl.closest('#apply-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-inquiry-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-comment-form'))
           );
 
           if (!isEditingAdmin && (!isTypingInForm || showDoneToast)) {
@@ -2273,7 +2309,7 @@
               closeModal(true);
             } else {
               const inqBox = document.getElementById('inquiry-box');
-              const isModalFormActive = Boolean((inqBox && !inqBox.classList.contains('hidden')) || (activeEl && (activeEl.closest('#studio-comment-form') || activeEl.closest('#inquiry-form'))));
+              const isModalFormActive = Boolean((inqBox && !inqBox.classList.contains('hidden')) || (activeEl && (activeEl.closest('#studio-comment-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#edit-sent-comment-form'))));
               if (!isModalFormActive || showDoneToast) openStudioModal(currentStudioId, false);
             }
           } else if (currentCollabId) {
@@ -2354,7 +2390,20 @@
       }
 
       function getStudioComments(studioId) {
-        return (state.comments || []).filter(c => c.studioId === studioId);
+        const hiddenSet = new Set(Array.isArray(state.localHiddenCommentIds) ? state.localHiddenCommentIds : []);
+        return (state.comments || []).filter(c => c.studioId === studioId && !hiddenSet.has(c.id));
+      }
+
+      function getMyApplications() {
+        return Array.isArray(state.myApplications) ? state.myApplications : [];
+      }
+
+      function getMyComments() {
+        return Array.isArray(state.myComments) ? state.myComments : [];
+      }
+
+      function isMyCommentId(cmtId) {
+        return getMyComments().some(c => c.id === cmtId);
       }
 
       function getCompareStudios() {
@@ -2466,6 +2515,56 @@
       function safeJsonReviver(key, value) {
         if (key === '__proto__' || key === 'constructor' || key === 'prototype') return undefined;
         return value;
+      }
+
+      function sanitizeSentApplications(rawApps) {
+        if (!Array.isArray(rawApps)) return [];
+        return rawApps.filter(a => a && typeof a === 'object').map((a, idx) => {
+          const city = normalizeCity(a.city, a.location);
+          const district = cleanText(a.district || extractDistrictFromLocation(city, a.location), 40);
+          return {
+            id: cleanText(a.id || ('studio-app-' + idx), 80),
+            name: cleanText(a.name || '未命名工作室', 40) || '未命名工作室',
+            category: cleanText(a.category || CATEGORIES[0], 40) || CATEGORIES[0],
+            city: city,
+            district: district,
+            location: cleanText(a.location || buildStudioLocation(city, district), 40),
+            address: cleanText(a.address || '', 150),
+            bookingInfo: cleanText(a.bookingInfo || '', 150),
+            minPrice: Math.min(1000000, Math.max(0, Number(a.minPrice) || 0)),
+            tagline: cleanText(a.tagline || '', 180),
+            story: cleanText(a.story || '', 1000),
+            coverImage: safeUrl(a.coverImage, ''),
+            line: cleanText(a.line || '', 100),
+            lineUrl: safeHrefUrl(a.lineUrl),
+            ig: cleanText(a.ig || '', 100),
+            igUrl: safeHrefUrl(a.igUrl),
+            services: Array.isArray(a.services)
+              ? a.services.filter(sv => sv && typeof sv === 'object').map(sv => ({
+                  name: cleanText(sv.name, 80),
+                  price: cleanText(sv.price, 40),
+                  duration: cleanText(sv.duration, 120)
+                })).filter(sv => sv.name)
+              : [],
+            status: ['pending', 'approved', 'withdrawn'].includes(a.status) ? a.status : 'pending',
+            createdAt: cleanText(a.createdAt || '', 30),
+            updatedAt: cleanText(a.updatedAt || '', 30)
+          };
+        });
+      }
+
+      function sanitizeSentComments(rawCmts) {
+        if (!Array.isArray(rawCmts)) return [];
+        return rawCmts.filter(c => c && typeof c === 'object').map((c, idx) => ({
+          id: cleanText(c.id || ('mycmt-' + idx), 80),
+          studioId: cleanText(c.studioId || '', 80),
+          studioName: cleanText(c.studioName || '', 60),
+          author: cleanText(c.author || '', 30),
+          text: cleanText(c.text || '', 300),
+          createdAt: cleanText(c.createdAt || '', 30),
+          updatedAt: cleanText(c.updatedAt || '', 30),
+          status: c.status === 'withdrawn' ? 'withdrawn' : 'active'
+        })).filter(c => c.author && c.text);
       }
 
       function sanitizeImportedData(raw) {
@@ -2620,7 +2719,8 @@
               datePref: cleanText(inq.datePref || '未指定日期', 30),
               note: cleanText(inq.note || '', 300),
               createdAt: cleanText(inq.createdAt || '', 30),
-              status: ['待回覆', '已聯繫確認', '已完成'].includes(inq.status) ? inq.status : '待回覆'
+              updatedAt: cleanText(inq.updatedAt || '', 30),
+              status: ['待回覆', '已聯繫確認', '已完成', '已收回'].includes(inq.status) ? inq.status : '待回覆'
             }))
           : [];
         const cleanComments = Array.isArray(raw.comments)
@@ -2644,7 +2744,12 @@
           savedIds: cleanSavedIds,
           compareIds: cleanCompareIds,
           inquiries: cleanInquiries,
-          comments: cleanComments
+          comments: cleanComments,
+          myApplications: sanitizeSentApplications(raw.myApplications),
+          myComments: sanitizeSentComments(raw.myComments),
+          localHiddenCommentIds: Array.isArray(raw.localHiddenCommentIds)
+            ? raw.localHiddenCommentIds.map(x => cleanText(x, 80)).filter(Boolean)
+            : []
         };
       }
 
@@ -2698,7 +2803,12 @@
             savedIds: Array.isArray(parsed.savedIds) ? parsed.savedIds : fallback.savedIds,
             compareIds: Array.isArray(parsed.compareIds) ? parsed.compareIds.slice(0, MAX_COMPARE) : [],
             inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
-            comments: loadedComments
+            comments: loadedComments,
+            myApplications: sanitizeSentApplications(parsed.myApplications),
+            myComments: sanitizeSentComments(parsed.myComments),
+            localHiddenCommentIds: Array.isArray(parsed.localHiddenCommentIds)
+              ? parsed.localHiddenCommentIds.map(x => cleanText(x, 80)).filter(Boolean)
+              : []
           };
         } catch (e) { return fallback; }
       }
@@ -3221,6 +3331,8 @@
             </section>
           `;
         } else if (frontTab === 'profile') {
+          const myApps = getMyApplications();
+          const myCmts = getMyComments();
           main.innerHTML = `
             <section class="stack">
               <div class="card stack" style="gap:14px;">
@@ -3291,21 +3403,107 @@
               </div>
 
               <div class="card stack" style="gap:12px;">
-                <h2 class="section-heading">${esc(st.inquiriesTitle)} (${state.inquiries.length})</h2>
+                <div>
+                  <h2 class="section-heading">${esc(st.inquiriesTitle)} (${state.inquiries.length})</h2>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您在本裝置送出的預約詢問，可隨時編輯內容、收回或刪除。</p>
+                </div>
                 ${state.inquiries.length === 0
                   ? `<p class="sub-text" style="color:var(--muted);">尚無預約詢問紀錄。點擊任一工作室的服務項目即可送出預約詢問。</p>`
                   : `<div style="display:flex; flex-direction:column; gap:10px;">
-                       ${state.inquiries.map(inq => `
-                         <div class="comment-item">
-                           <div class="comment-item-head">
-                             <strong class="body-text">${esc(inq.studioName)}</strong>
-                             <span class="pill ${inq.status === '已完成' ? 'pill-sage' : 'pill-peach'}">${esc(inq.status)}</span>
+                       ${state.inquiries.map(inq => {
+                         const isRecalled = inq.status === '已收回';
+                         const pillCls = inq.status === '已完成' ? 'pill-sage' : (isRecalled ? 'pill-peach' : 'pill-peach');
+                         return `
+                           <div class="comment-item">
+                             <div class="comment-item-head">
+                               <strong class="body-text">${esc(inq.studioName)}</strong>
+                               <span class="pill ${pillCls}">${esc(inq.status)}</span>
+                             </div>
+                             <div class="sub-text" style="font-weight:600;">詢問項目：${esc(inq.service)}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:4px;">稱呼：${esc(inq.customerName)} ｜ 電話：${esc(inq.contact)}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">期望日期：${esc(inq.datePref)} ｜ 送出日期：${esc(inq.createdAt)}${inq.updatedAt ? `（已編輯 ${esc(inq.updatedAt)}）` : ''}</div>
+                             ${inq.note ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">備註：${esc(inq.note)}</div>` : ''}
+                             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-inquiry" data-id="${esc(inq.id)}">編輯</button>
+                               ${isRecalled
+                                 ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-inquiry" data-id="${esc(inq.id)}">重新送出</button>`
+                                 : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-inquiry" data-id="${esc(inq.id)}">收回</button>`
+                               }
+                               <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-inquiry" data-id="${esc(inq.id)}">刪除</button>
+                             </div>
                            </div>
-                           <div class="sub-text" style="font-weight:600;">詢問項目：${esc(inq.service)}</div>
-                           <div class="sub-text" style="color:var(--muted); margin-top:4px;">期望日期：${esc(inq.datePref)} ｜ 送出日期：${esc(inq.createdAt)}</div>
-                           ${inq.note ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">備註：${esc(inq.note)}</div>` : ''}
-                         </div>
-                       `).join('')}
+                         `;
+                       }).join('')}
+                     </div>`
+                }
+              </div>
+
+              <div class="card stack" style="gap:12px;">
+                <div>
+                  <h2 class="section-heading">我的工作室進駐申請紀錄 (${myApps.length})</h2>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您在本裝置送出的進駐申請資料，可隨時編輯內容、收回申請或刪除紀錄。</p>
+                </div>
+                ${myApps.length === 0
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無在本裝置送出的進駐申請紀錄。</p>`
+                  : `<div style="display:flex; flex-direction:column; gap:10px;">
+                       ${myApps.map(app => {
+                         const statusLabel = app.status === 'approved' ? '已核准上架' : (app.status === 'withdrawn' ? '已收回' : '待審核');
+                         const statusCls = app.status === 'approved' ? 'pill-sage' : 'pill-peach';
+                         return `
+                           <div class="comment-item">
+                             <div class="comment-item-head">
+                               <strong class="body-text">${esc(app.name)}</strong>
+                               <span class="pill ${statusCls}">${statusLabel}</span>
+                             </div>
+                             <div class="sub-text" style="font-weight:600;">${esc(app.category)} ・ ${esc(app.location)} ・ $${Number(app.minPrice || 0).toLocaleString()}起</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:4px;">地址：${esc(app.address)}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">規則：${esc(app.bookingInfo)}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">送出日期：${esc(app.createdAt || '')}${app.updatedAt ? `（已編輯 ${esc(app.updatedAt)}）` : ''}</div>
+                             ${app.tagline ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">理念：${esc(app.tagline)}</div>` : ''}
+                             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-app" data-id="${esc(app.id)}">編輯</button>
+                               ${app.status === 'withdrawn'
+                                 ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-app" data-id="${esc(app.id)}">重新送出</button>`
+                                 : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-app" data-id="${esc(app.id)}">收回</button>`
+                               }
+                               <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-app" data-id="${esc(app.id)}">刪除</button>
+                             </div>
+                           </div>
+                         `;
+                       }).join('')}
+                     </div>`
+                }
+              </div>
+
+              <div class="card stack" style="gap:12px;">
+                <div>
+                  <h2 class="section-heading">我的公開留言紀錄 (${myCmts.length})</h2>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您在本裝置送出的工作室留言，可隨時編輯內容、收回或刪除。</p>
+                </div>
+                ${myCmts.length === 0
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無在本裝置送出的留言紀錄。</p>`
+                  : `<div style="display:flex; flex-direction:column; gap:10px;">
+                       ${myCmts.map(cmt => {
+                         const isRecalled = cmt.status === 'withdrawn';
+                         return `
+                           <div class="comment-item">
+                             <div class="comment-item-head">
+                               <strong class="body-text">${esc(cmt.studioName || '工作室')}（${esc(cmt.author)}）</strong>
+                               <span class="pill ${isRecalled ? 'pill-peach' : 'pill-sage'}">${isRecalled ? '已收回' : '已發布'}</span>
+                             </div>
+                             <div class="body-text" style="margin-top:4px;">${esc(cmt.text)}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:4px;">送出日期：${esc(cmt.createdAt || '')}${cmt.updatedAt ? `（已編輯 ${esc(cmt.updatedAt)}）` : ''}</div>
+                             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-comment" data-id="${esc(cmt.id)}">編輯</button>
+                               ${isRecalled
+                                 ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-comment" data-id="${esc(cmt.id)}">重新發布</button>`
+                                 : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-comment" data-id="${esc(cmt.id)}">收回</button>`
+                               }
+                               <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-comment" data-id="${esc(cmt.id)}">刪除</button>
+                             </div>
+                           </div>
+                         `;
+                       }).join('')}
                      </div>`
                 }
               </div>
@@ -3648,7 +3846,7 @@
                       </div>
                       <div style="display:flex; gap:8px; align-items:center;">
                         <select class="select" style="width:auto;" data-inq-status="${esc(inq.id)}">
-                          ${['待回覆', '已聯繫確認', '已完成'].map(stOpt => `<option value="${stOpt}" ${inq.status === stOpt ? 'selected' : ''}>${stOpt}</option>`).join('')}
+                          ${['待回覆', '已聯繫確認', '已完成', '已收回'].map(stOpt => `<option value="${stOpt}" ${inq.status === stOpt ? 'selected' : ''}>${stOpt}</option>`).join('')}
                         </select>
                         <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-inq" data-id="${esc(inq.id)}">刪除</button>
                       </div>
@@ -3852,7 +4050,6 @@
                 <button type="button" class="btn btn-ivory btn-sm" data-action="reset-font-sizes">↺ 恢復全部預設大小</button>
               </div>
 
-              <!-- 即時效果預覽區 -->
               <div class="card" style="background:var(--linen); border:1.5px solid var(--forest); padding:16px;">
                 <div class="preview-pane-label">👁️ 即時效果預覽區（調整下方任一滑桿，此區會立刻跟著變大變小）</div>
                 <div style="display:flex; flex-direction:column; gap:12px;">
@@ -4257,6 +4454,136 @@
         lockBodyScroll();
       }
 
+      function openEditSentInquiryModal(id) {
+        const inq = state.inquiries.find(x => x.id === id);
+        if (!inq) return;
+        currentStudioId = null;
+        currentCollabId = null;
+        const dateVal = isValidDateStr(inq.datePref) ? inq.datePref : '';
+        const box = document.getElementById('modal-box');
+        box.classList.remove('modal-box-sm', 'modal-box-lg');
+        box.innerHTML = `
+          <div class="modal-head">
+            <strong class="section-heading">編輯預約詢問紀錄</strong>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
+          </div>
+          <div class="modal-body stack">
+            <div class="compare-notice">
+              對象：<strong>${esc(inq.studioName)}</strong><br>項目：${esc(inq.service)}
+            </div>
+            <form id="edit-sent-inquiry-form" class="stack" style="margin-top:0; gap:12px;" data-id="${esc(inq.id)}">
+              <div class="grid-2">
+                <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" value="${esc(inq.customerName)}" /></div>
+                <div><label class="label">台灣手機號碼 *</label><input class="input" type="tel" name="contact" required maxlength="20" value="${esc(inq.contact)}" placeholder="0912345678" inputmode="tel" /></div>
+              </div>
+              <div><label class="label">期望預約日期（選填）</label><input class="input" type="date" name="datePref" value="${esc(dateVal)}" min="${getTodayDateStr()}" /></div>
+              <div><label class="label">備註（選填，上限 300 字）</label><textarea class="textarea" name="note" rows="3" maxlength="300">${esc(inq.note || '')}</textarea></div>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
+                <button type="submit" class="btn btn-forest">儲存修改</button>
+              </div>
+            </form>
+          </div>
+        `;
+        document.getElementById('modal-backdrop').classList.remove('hidden');
+        box.scrollTop = 0;
+        lockBodyScroll();
+      }
+
+      function openEditSentAppModal(id) {
+        const app = getMyApplications().find(x => x.id === id);
+        if (!app) return;
+        currentStudioId = null;
+        currentCollabId = null;
+        editingSentAppDraft = JSON.parse(JSON.stringify(app));
+        if (!Array.isArray(editingSentAppDraft.services) || editingSentAppDraft.services.length === 0) {
+          editingSentAppDraft.services = [{ name: '', price: '', duration: '' }];
+        }
+        const city = normalizeCity(editingSentAppDraft.city, editingSentAppDraft.location);
+        editingSentAppDraft.city = city;
+        const box = document.getElementById('modal-box');
+        box.classList.remove('modal-box-sm', 'modal-box-lg');
+        box.innerHTML = `
+          <div class="modal-head">
+            <strong class="section-heading">編輯進駐申請：${esc(app.name)}</strong>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
+          </div>
+          <div class="modal-body stack">
+            <form id="edit-sent-app-form" class="stack" style="margin-top:0; gap:12px;" data-id="${esc(app.id)}">
+              <div class="grid-2">
+                <div><label class="label">工作室名稱 *</label><input class="input" name="name" required maxlength="40" value="${esc(editingSentAppDraft.name)}" /></div>
+                <div>
+                  <label class="label">服務分類 *</label>
+                  <select class="select" name="category" required>
+                    ${CATEGORIES.map(c => `<option value="${esc(c)}" ${editingSentAppDraft.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div class="grid-3">
+                <div><label class="label">所在縣市 *</label><select class="select" name="city" id="sent-app-city-select" required>${cityOptionsHTML(city, false)}</select></div>
+                <div><label class="label">所在地區 *</label><select class="select" name="district" id="sent-app-district-select" required>${districtOptionsHTML(city, editingSentAppDraft.location)}</select></div>
+                <div><label class="label">最低起價 *</label><input class="input" type="number" name="minPrice" required min="0" max="1000000" value="${Number(editingSentAppDraft.minPrice || 0)}" /></div>
+              </div>
+              <div><label class="label">詳細地址／交通說明 *</label><input class="input" name="address" required maxlength="150" value="${esc(editingSentAppDraft.address)}" /></div>
+              <div><label class="label">預約規則說明 *</label><input class="input" name="bookingInfo" required maxlength="150" value="${esc(editingSentAppDraft.bookingInfo)}" /></div>
+              <div><label class="label">一句理念（上限 180 字）</label><input class="input" name="tagline" maxlength="180" value="${esc(editingSentAppDraft.tagline || '')}" /></div>
+              <div><label class="label">品牌故事（上限 1000 字）</label><textarea class="textarea" name="story" rows="3" maxlength="1000">${esc(editingSentAppDraft.story || '')}</textarea></div>
+              <div class="grid-2">
+                <div><label class="label">LINE ID / 顯示名稱（選填）</label><input class="input" name="line" maxlength="100" value="${esc(editingSentAppDraft.line || '')}" /></div>
+                <div><label class="label">自訂 LINE 連結網址（選填）</label><input class="input" name="lineUrl" value="${esc(editingSentAppDraft.lineUrl || '')}" /></div>
+              </div>
+              <div class="grid-2">
+                <div><label class="label">Instagram 帳號（選填）</label><input class="input" name="ig" maxlength="100" value="${esc(editingSentAppDraft.ig || '')}" /></div>
+                <div><label class="label">自訂 IG 連結網址（選填）</label><input class="input" name="igUrl" value="${esc(editingSentAppDraft.igUrl || '')}" /></div>
+              </div>
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <span class="label" style="margin:0;">服務項目與價格 *</span>
+                  <button type="button" class="btn btn-sage btn-sm" data-action="sent-app-add-service">+ 新增服務項目</button>
+                </div>
+                <div id="sent-app-services-list">${renderSentAppServicesHTML()}</div>
+              </div>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
+                <button type="submit" class="btn btn-forest">儲存修改</button>
+              </div>
+            </form>
+          </div>
+        `;
+        document.getElementById('modal-backdrop').classList.remove('hidden');
+        box.scrollTop = 0;
+        lockBodyScroll();
+      }
+
+      function openEditSentCommentModal(id, reopenStudioId) {
+        const cmt = getMyComments().find(x => x.id === id);
+        if (!cmt) return;
+        currentStudioId = null;
+        currentCollabId = null;
+        const box = document.getElementById('modal-box');
+        box.classList.remove('modal-box-sm', 'modal-box-lg');
+        box.innerHTML = `
+          <div class="modal-head">
+            <strong class="section-heading">編輯公開留言</strong>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
+          </div>
+          <div class="modal-body stack">
+            <div class="compare-notice">留言對象：<strong>${esc(cmt.studioName || '工作室')}</strong></div>
+            <form id="edit-sent-comment-form" class="stack" style="margin-top:0; gap:12px;" data-id="${esc(cmt.id)}" data-reopen-studio-id="${esc(reopenStudioId || '')}">
+              <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="author" required maxlength="30" value="${esc(cmt.author)}" /></div>
+              <div><label class="label">留言內容 *（上限 300 字）</label><textarea class="textarea" name="text" rows="3" required maxlength="300">${esc(cmt.text)}</textarea></div>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
+                <button type="submit" class="btn btn-forest">儲存修改</button>
+              </div>
+            </form>
+          </div>
+        `;
+        document.getElementById('modal-backdrop').classList.remove('hidden');
+        box.scrollTop = 0;
+        lockBodyScroll();
+      }
+
       function renderCommentsSectionHTML(studioId, justPosted) {
         const studioComments = getStudioComments(studioId);
         return `
@@ -4268,12 +4595,25 @@
           <div class="comments-list">
             ${studioComments.length === 0
               ? `<div class="sub-text" style="color:var(--muted); text-align:center; padding:12px 0;">目前還沒有留言，歡迎成為第一位留下心得的人！</div>`
-              : studioComments.map((cmt) => `
-                  <div class="comment-item">
-                    <div class="comment-item-head"><span class="comment-author">${esc(cmt.author)}</span><span class="comment-date">${esc(cmt.createdAt)}</span></div>
-                    <div class="body-text">${esc(cmt.text)}</div>
-                  </div>
-                `).join('')
+              : studioComments.map((cmt) => {
+                  const isMine = isMyCommentId(cmt.id);
+                  return `
+                    <div class="comment-item">
+                      <div class="comment-item-head">
+                        <span class="comment-author">${esc(cmt.author)}${isMine ? ' <span class="pill pill-sage" style="padding:1px 7px; font-size:10px;">我的留言</span>' : ''}</span>
+                        <span class="comment-date">${esc(cmt.createdAt)}</span>
+                      </div>
+                      <div class="body-text">${esc(cmt.text)}</div>
+                      ${isMine ? `
+                        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+                          <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-comment" data-id="${esc(cmt.id)}" data-from="modal">編輯</button>
+                          <button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-comment" data-id="${esc(cmt.id)}" data-from="modal">收回</button>
+                          <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-comment" data-id="${esc(cmt.id)}" data-from="modal">刪除</button>
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')
             }
           </div>
           <form id="studio-comment-form" class="comment-form-box stack" style="margin-top:0; gap:10px;" data-studio-id="${esc(studioId)}">
@@ -4592,6 +4932,7 @@
       function closeModal(shouldSyncHash) {
         if (shouldSyncHash === undefined) shouldSyncHash = true;
         clearAdminLockTimer();
+        editingSentAppDraft = null;
         document.getElementById('modal-backdrop').classList.add('hidden');
         unlockBodyScroll();
         if (currentStudioId || currentCollabId) {
@@ -4831,6 +5172,193 @@
           }
           const listEl = document.getElementById('apply-services-list');
           if (listEl) listEl.innerHTML = renderApplyServicesHTML();
+        } else if (act === 'sent-app-add-service' && editingSentAppDraft) {
+          if (!Array.isArray(editingSentAppDraft.services)) editingSentAppDraft.services = [];
+          editingSentAppDraft.services.push({ name: '', price: '', duration: '' });
+          const listEl = document.getElementById('sent-app-services-list');
+          if (listEl) listEl.innerHTML = renderSentAppServicesHTML();
+        } else if (act === 'sent-app-del-service' && editingSentAppDraft) {
+          if (Array.isArray(editingSentAppDraft.services)) {
+            if (editingSentAppDraft.services.length <= 1) {
+              showToast('至少需保留一項服務項目與價格');
+              return;
+            }
+            editingSentAppDraft.services.splice(Number(el.dataset.idx), 1);
+          }
+          const listEl = document.getElementById('sent-app-services-list');
+          if (listEl) listEl.innerHTML = renderSentAppServicesHTML();
+        } else if (act === 'edit-sent-inquiry') {
+          openEditSentInquiryModal(el.dataset.id);
+        } else if (act === 'withdraw-sent-inquiry') {
+          const id = el.dataset.id;
+          if (!confirm('確定要收回這筆預約詢問紀錄嗎？')) return;
+          state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '已收回' } : i);
+          saveState();
+          if (isSupabaseConfigured()) {
+            try { await getSupabaseClient().from('inquiries').update({ status: '已收回' }).eq('id', id); } catch (err) {}
+          }
+          renderFront();
+          showToast('已收回預約詢問紀錄');
+        } else if (act === 'resubmit-sent-inquiry') {
+          const id = el.dataset.id;
+          state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '待回覆' } : i);
+          saveState();
+          if (isSupabaseConfigured()) {
+            try { await getSupabaseClient().from('inquiries').update({ status: '待回覆' }).eq('id', id); } catch (err) {}
+          }
+          renderFront();
+          showToast('已重新送出預約詢問紀錄');
+        } else if (act === 'delete-sent-inquiry') {
+          const id = el.dataset.id;
+          if (!confirm('確定要從本裝置刪除這筆預約詢問紀錄嗎？')) return;
+          state.inquiries = state.inquiries.filter(i => i.id !== id);
+          saveState();
+          if (isSupabaseConfigured()) {
+            try { await getSupabaseClient().from('inquiries').delete().eq('id', id); } catch (err) {}
+          }
+          renderFront();
+          showToast('已刪除預約詢問紀錄');
+        } else if (act === 'edit-sent-app') {
+          openEditSentAppModal(el.dataset.id);
+        } else if (act === 'withdraw-sent-app') {
+          const id = el.dataset.id;
+          const targetApp = getMyApplications().find(a => a.id === id);
+          if (!targetApp || !confirm(`確定要收回「${targetApp.name}」的進駐申請嗎？`)) return;
+          state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'withdrawn' } : a);
+          const localSt = state.studios.find(s => s.id === id);
+          if (localSt && localSt.status === 'pending') {
+            state.studios = state.studios.filter(s => s.id !== id);
+            if (isSupabaseConfigured()) {
+              try { await getSupabaseClient().from('studios').delete().eq('id', id).eq('status', 'pending'); } catch (err) {}
+            }
+          }
+          saveState();
+          renderFront();
+          renderFooter();
+          showToast('已收回進駐申請');
+        } else if (act === 'resubmit-sent-app') {
+          const id = el.dataset.id;
+          const targetApp = getMyApplications().find(a => a.id === id);
+          if (!targetApp) return;
+          const rebuiltStudio = {
+            id: targetApp.id,
+            name: targetApp.name,
+            category: targetApp.category,
+            city: targetApp.city,
+            location: targetApp.location,
+            address: targetApp.address,
+            style: '',
+            minPrice: targetApp.minPrice,
+            baseSavedCount: 0,
+            certified: false,
+            status: 'pending',
+            discountRate: 'default',
+            listingPlan: 'unset',
+            paymentStatus: 'unpaid',
+            listingExpiresAt: '',
+            listingNote: '',
+            tagline: targetApp.tagline || '新申請加入之獨立創作者。',
+            story: targetApp.story || targetApp.tagline || '歡迎預約體驗。',
+            coverImage: safeUrl(targetApp.coverImage, '') || 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
+            bookingInfo: targetApp.bookingInfo,
+            ig: targetApp.ig || '',
+            igUrl: safeHrefUrl(targetApp.igUrl),
+            line: targetApp.line || '',
+            lineUrl: safeHrefUrl(targetApp.lineUrl),
+            services: Array.isArray(targetApp.services) ? targetApp.services : []
+          };
+          if (isSupabaseConfigured()) {
+            try { await getSupabaseClient().from('studios').upsert(toSupabaseStudio(rebuiltStudio)); } catch (err) {}
+          }
+          state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'pending' } : a);
+          if (!state.studios.some(s => s.id === id)) {
+            state.studios.unshift(rebuiltStudio);
+          }
+          saveState();
+          renderFront();
+          renderFooter();
+          showToast(`已重新送出「${targetApp.name}」進駐申請`);
+        } else if (act === 'delete-sent-app') {
+          const id = el.dataset.id;
+          const targetApp = getMyApplications().find(a => a.id === id);
+          if (!targetApp || !confirm(`確定要刪除「${targetApp.name}」的進駐申請紀錄嗎？`)) return;
+          state.myApplications = getMyApplications().filter(a => a.id !== id);
+          const localSt = state.studios.find(s => s.id === id);
+          if (localSt && localSt.status === 'pending') {
+            state.studios = state.studios.filter(s => s.id !== id);
+            if (isSupabaseConfigured()) {
+              try { await getSupabaseClient().from('studios').delete().eq('id', id).eq('status', 'pending'); } catch (err) {}
+            }
+          }
+          saveState();
+          renderFront();
+          renderFooter();
+          showToast('已刪除進駐申請紀錄');
+        } else if (act === 'edit-sent-comment') {
+          openEditSentCommentModal(el.dataset.id, el.dataset.from === 'modal' ? currentStudioId : '');
+        } else if (act === 'withdraw-sent-comment') {
+          const id = el.dataset.id;
+          if (!confirm('確定要收回這則留言嗎？')) return;
+          const fromModalStudio = el.dataset.from === 'modal' ? currentStudioId : '';
+          state.myComments = getMyComments().map(c => c.id === id ? { ...c, status: 'withdrawn' } : c);
+          if (!Array.isArray(state.localHiddenCommentIds)) state.localHiddenCommentIds = [];
+          if (!state.localHiddenCommentIds.includes(id)) state.localHiddenCommentIds.push(id);
+          state.comments = (state.comments || []).filter(c => c.id !== id);
+          if (isSupabaseConfigured()) {
+            try { await getSupabaseClient().from('comments').delete().eq('id', id); } catch (err) {}
+          }
+          saveState();
+          if (fromModalStudio) {
+            const cmtSec = document.getElementById('studio-comments-section');
+            if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(fromModalStudio, false);
+          }
+          if (frontTab === 'explore') renderExploreResults();
+          else renderFront();
+          showToast('已收回留言');
+        } else if (act === 'resubmit-sent-comment') {
+          const id = el.dataset.id;
+          const targetCmt = getMyComments().find(c => c.id === id);
+          if (!targetCmt) return;
+          state.myComments = getMyComments().map(c => c.id === id ? { ...c, status: 'active' } : c);
+          state.localHiddenCommentIds = (state.localHiddenCommentIds || []).filter(x => x !== id);
+          const restored = {
+            id: targetCmt.id,
+            studioId: targetCmt.studioId,
+            studioName: targetCmt.studioName,
+            author: targetCmt.author,
+            text: targetCmt.text,
+            createdAt: targetCmt.createdAt || new Date().toLocaleDateString('zh-TW')
+          };
+          if (!(state.comments || []).some(c => c.id === id)) {
+            if (!Array.isArray(state.comments)) state.comments = [];
+            state.comments.unshift(restored);
+          }
+          if (isSupabaseConfigured()) {
+            try { await getSupabaseClient().from('comments').upsert(toSupabaseComment(restored)); } catch (err) {}
+          }
+          saveState();
+          if (frontTab === 'explore') renderExploreResults();
+          else renderFront();
+          showToast('已重新發布留言');
+        } else if (act === 'delete-sent-comment') {
+          const id = el.dataset.id;
+          if (!confirm('確定要刪除這則留言紀錄嗎？')) return;
+          const fromModalStudio = el.dataset.from === 'modal' ? currentStudioId : '';
+          state.myComments = getMyComments().filter(c => c.id !== id);
+          if (!Array.isArray(state.localHiddenCommentIds)) state.localHiddenCommentIds = [];
+          if (!state.localHiddenCommentIds.includes(id)) state.localHiddenCommentIds.push(id);
+          state.comments = (state.comments || []).filter(c => c.id !== id);
+          if (isSupabaseConfigured()) {
+            try { await getSupabaseClient().from('comments').delete().eq('id', id); } catch (err) {}
+          }
+          saveState();
+          if (fromModalStudio) {
+            const cmtSec = document.getElementById('studio-comments-section');
+            if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(fromModalStudio, false);
+          }
+          if (frontTab === 'explore') renderExploreResults();
+          else renderFront();
+          showToast('已刪除留言紀錄');
         } else if (act === 'clear-apply-cover') {
           applyDraftCoverImage = '';
           const inp = document.getElementById('apply-cover-input');
@@ -5073,6 +5601,7 @@
             } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
           }
           state.comments = (state.comments || []).filter(c => c.id !== delId);
+          state.myComments = getMyComments().filter(c => c.id !== delId);
           saveState(); renderAdmin(); showToast('已刪除留言');
         } else if (act === 'admin-del-inq') {
           const delId = el.dataset.id;
@@ -5145,6 +5674,12 @@
           const sIdx = Number(t.dataset.applySrvIdx);
           if (applyDraftServices[sIdx]) applyDraftServices[sIdx][t.dataset.applySrvField] = t.value;
         }
+        if (editingSentAppDraft && t.dataset.sentSrvIdx !== undefined) {
+          const sIdx = Number(t.dataset.sentSrvIdx);
+          if (editingSentAppDraft.services && editingSentAppDraft.services[sIdx]) {
+            editingSentAppDraft.services[sIdx][t.dataset.sentSrvField] = t.value;
+          }
+        }
         if (draftStudio && t.dataset.draft) {
           draftStudio[t.dataset.draft] = t.dataset.draft === 'minPrice' ? Number(t.value) || 0 : t.value;
           if (['ig', 'line', 'igUrl', 'lineUrl'].includes(t.dataset.draft)) updateAdminSocialPreview();
@@ -5182,6 +5717,11 @@
         }
         if (t.id === 'apply-city-select') {
           const distSel = document.getElementById('apply-district-select');
+          if (distSel) distSel.innerHTML = districtOptionsHTML(t.value, '');
+          return;
+        }
+        if (t.id === 'sent-app-city-select') {
+          const distSel = document.getElementById('sent-app-district-select');
           if (distSel) distSel.innerHTML = districtOptionsHTML(t.value, '');
           return;
         }
@@ -5418,6 +5958,162 @@
           } else {
             showToast(`已核准「${updated.name}」上架至 ${formatDateTimeDisplay(updated.listingExpiresAt)}！`);
           }
+        } else if (form.id === 'edit-sent-inquiry-form') {
+          const id = form.dataset.id;
+          const orig = state.inquiries.find(x => x.id === id);
+          if (!orig) return;
+          const fd = new FormData(form);
+          const customerName = cleanText(fd.get('customerName'), 30);
+          const normalizedContact = cleanText(fd.get('contact'), 20).replace(/[\s-]+/g, '');
+          const rawDate = cleanText(fd.get('datePref'), 20);
+          const note = cleanText(fd.get('note'), 300);
+          if (!customerName) { showToast('請輸入您的稱呼（不可為純空白）'); return; }
+          if (!isValidTwPhone(normalizedContact)) { showToast('請輸入正確的台灣手機號碼（09 開頭共 10 碼）'); return; }
+          if (rawDate && (!isValidDateStr(rawDate) || rawDate < getTodayDateStr())) {
+            showToast('請選擇有效且不早於今日的預約日期'); return;
+          }
+          const nextStatus = orig.status === '已收回' ? '待回覆' : orig.status;
+          const updated = {
+            ...orig,
+            customerName: customerName,
+            contact: normalizedContact,
+            datePref: rawDate || '未指定日期',
+            note: note,
+            status: nextStatus,
+            updatedAt: new Date().toLocaleDateString('zh-TW')
+          };
+          state.inquiries = state.inquiries.map(i => i.id === id ? updated : i);
+          saveState();
+          if (isSupabaseConfigured()) {
+            try { await getSupabaseClient().from('inquiries').update(toSupabaseInquiry(updated)).eq('id', id); } catch (err) {}
+          }
+          closeModal(false);
+          renderFront();
+          showToast('已更新預約詢問紀錄');
+        } else if (form.id === 'edit-sent-app-form' && editingSentAppDraft) {
+          const id = form.dataset.id;
+          const orig = getMyApplications().find(x => x.id === id);
+          if (!orig) return;
+          const fd = new FormData(form);
+          const name = cleanText(fd.get('name'), 40);
+          const rawCategory = cleanText(fd.get('category'), 40);
+          const rawCity = cleanText(fd.get('city'), 20);
+          const district = cleanText(fd.get('district'), 40);
+          const address = cleanText(fd.get('address'), 150);
+          const bookingInfo = cleanText(fd.get('bookingInfo'), 150);
+          const tagline = cleanText(fd.get('tagline'), 180);
+          const story = cleanText(fd.get('story'), 1000);
+          const line = cleanText(fd.get('line'), 100);
+          const lineUrl = safeHrefUrl(fd.get('lineUrl'));
+          const ig = cleanText(fd.get('ig'), 100);
+          const igUrl = safeHrefUrl(fd.get('igUrl'));
+          const rawPriceStr = String(fd.get('minPrice') ?? '').trim();
+          const rawPrice = Number(rawPriceStr);
+
+          if (!name) { showToast('請填寫工作室名稱'); return; }
+          if (!rawCategory || !CATEGORIES.includes(rawCategory)) { showToast('請選擇服務分類'); return; }
+          if (!rawCity || !CITIES.includes(rawCity)) { showToast('請選擇所在縣市'); return; }
+          if (!district) { showToast('請選擇所在地區'); return; }
+          if (!address) { showToast('請填寫詳細地址／交通說明'); return; }
+          if (!bookingInfo) { showToast('請填寫預約規則說明'); return; }
+          if (!rawPriceStr || !Number.isFinite(rawPrice) || rawPrice < 0 || rawPrice > 1000000) {
+            showToast('最低起價須為 0 至 1,000,000 之間的數字'); return;
+          }
+          const rawServices = Array.isArray(editingSentAppDraft.services) ? editingSentAppDraft.services : [];
+          if (rawServices.length === 0) { showToast('請至少填寫一項服務項目與價格'); return; }
+          const cleanedServices = [];
+          for (let i = 0; i < rawServices.length; i++) {
+            const srv = rawServices[i] || {};
+            const sName = cleanText(srv.name, 80);
+            const sPrice = cleanText(srv.price, 40);
+            const sDuration = cleanText(srv.duration, 120) || '依預約說明';
+            if (!sName || !sPrice) {
+              showToast(`請完整填寫第 ${i + 1} 項服務項目的名稱與價格`); return;
+            }
+            cleanedServices.push({ name: sName, price: sPrice, duration: sDuration });
+          }
+
+          const city = normalizeCity(rawCity, district);
+          const location = buildStudioLocation(city, district);
+          const priceVal = Math.round(rawPrice);
+          const updatedApp = {
+            ...orig,
+            name: name,
+            category: rawCategory,
+            city: city,
+            district: district,
+            location: location,
+            address: address,
+            bookingInfo: bookingInfo,
+            minPrice: priceVal,
+            tagline: tagline || '新申請加入之獨立創作者。',
+            story: story || tagline || '歡迎預約體驗。',
+            line: line,
+            lineUrl: lineUrl,
+            ig: ig,
+            igUrl: igUrl,
+            services: cleanedServices,
+            updatedAt: new Date().toLocaleDateString('zh-TW')
+          };
+
+          state.myApplications = getMyApplications().map(a => a.id === id ? updatedApp : a);
+          const localSt = state.studios.find(s => s.id === id);
+          if (localSt && localSt.status === 'pending' && updatedApp.status !== 'withdrawn') {
+            const updatedStudio = {
+              ...localSt,
+              name: updatedApp.name,
+              category: updatedApp.category,
+              city: updatedApp.city,
+              location: updatedApp.location,
+              address: updatedApp.address,
+              bookingInfo: updatedApp.bookingInfo,
+              minPrice: updatedApp.minPrice,
+              tagline: updatedApp.tagline,
+              story: updatedApp.story,
+              line: updatedApp.line,
+              lineUrl: updatedApp.lineUrl,
+              ig: updatedApp.ig,
+              igUrl: updatedApp.igUrl,
+              services: updatedApp.services
+            };
+            state.studios = state.studios.map(s => s.id === id ? updatedStudio : s);
+            if (isSupabaseConfigured()) {
+              try { await getSupabaseClient().from('studios').update(toSupabaseStudio(updatedStudio)).eq('id', id); } catch (err) {}
+            }
+          }
+          saveState();
+          closeModal(false);
+          renderFront();
+          showToast('已更新進駐申請紀錄');
+        } else if (form.id === 'edit-sent-comment-form') {
+          const id = form.dataset.id;
+          const reopenStudioId = form.dataset.reopenStudioId || '';
+          const orig = getMyComments().find(x => x.id === id);
+          if (!orig) return;
+          const fd = new FormData(form);
+          const author = cleanText(fd.get('author'), 30);
+          const text = cleanText(fd.get('text'), 300);
+          if (!author || !text) { showToast('請輸入稱呼與留言內容（不可為純空白）'); return; }
+          const updatedCmt = {
+            ...orig,
+            author: author,
+            text: text,
+            updatedAt: new Date().toLocaleDateString('zh-TW')
+          };
+          state.myComments = getMyComments().map(c => c.id === id ? updatedCmt : c);
+          state.comments = (state.comments || []).map(c => c.id === id ? { ...c, author: author, text: text } : c);
+          saveState();
+          if (isSupabaseConfigured() && updatedCmt.status === 'active') {
+            try { await getSupabaseClient().from('comments').update({ author: author, text: text }).eq('id', id); } catch (err) {}
+          }
+          if (reopenStudioId) {
+            openStudioModal(reopenStudioId, false, true);
+          } else {
+            closeModal(false);
+          }
+          if (frontTab === 'explore') renderExploreResults();
+          else renderFront();
+          showToast('已更新留言內容');
         } else if (form.id === 'change-pw-form') {
           if (!isLocalTestEnv() || isSupabaseConfigured()) return;
           const fd = new FormData(form), newPw = String(fd.get('newPassword') || '').trim();
@@ -5671,6 +6367,13 @@
             }
             checkRateLimit('apply', 20000, true);
             state.studios.unshift(newStudio);
+            if (!Array.isArray(state.myApplications)) state.myApplications = [];
+            state.myApplications.unshift({
+              ...newStudio,
+              district: district,
+              createdAt: new Date().toLocaleDateString('zh-TW'),
+              updatedAt: ''
+            });
             saveState();
             form.reset();
             applyDraftCoverImage = '';
@@ -5718,6 +6421,12 @@
             checkRateLimit('comment', 10000, true);
             if (!Array.isArray(state.comments)) state.comments = [];
             state.comments.unshift(newCmt);
+            if (!Array.isArray(state.myComments)) state.myComments = [];
+            state.myComments.unshift({
+              ...newCmt,
+              updatedAt: '',
+              status: 'active'
+            });
             saveState();
             form.reset();
             const cmtSec = document.getElementById('studio-comments-section');
@@ -5762,6 +6471,7 @@
             datePref: rawDate || '未指定日期',
             note: note,
             createdAt: new Date().toLocaleDateString('zh-TW'),
+            updatedAt: '',
             status: '待回覆'
           };
 
@@ -5820,6 +6530,7 @@
             datePref: rawDate || '未指定日期',
             note: note,
             createdAt: new Date().toLocaleDateString('zh-TW'),
+            updatedAt: '',
             status: '待回覆'
           };
 
