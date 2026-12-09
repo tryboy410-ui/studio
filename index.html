@@ -956,7 +956,7 @@
 
   <!-- 提示訊息 -->
   <div class="toast hidden" id="toast"></div>
-    <script>
+  <script>
     const SUPABASE_URL = 'https://mkpqgqswvfocwtfrqmwk.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_TuML5B1VYW8KfXWmZqsnxg_gn1t0hiZ';
 
@@ -1620,6 +1620,7 @@
         inquiries: [],
         comments: [],
         myApplications: [],
+        myCollabApplications: [],
         myComments: [],
         localHiddenCommentIds: []
       };
@@ -1629,6 +1630,7 @@
       let isAdminAuthed = getLocalSessionAuth();
       let viewMode = 'front';
       let frontTab = 'home';
+      let applyMode = 'studio';
       let homeHelpRole = 'customer';
       let adminTab = 'studios';
       let adminStudioFilter = 'all';
@@ -1639,6 +1641,7 @@
       let editingCollabId = null;
       let draftCollab = null;
       let editingSentAppDraft = null;
+      let editingSentCollabAppDraft = null;
       let filters = { q: '', city: '全部', district: '全部', category: '全部', budget: '全部' };
       let collabFilters = { q: '', city: '全部', tag: '全部' };
       let lastHandledHash = '';
@@ -1648,6 +1651,10 @@
       let applyDraftCoverImage = '';
       let applyDraftServices = [{ name: '', price: '', duration: '' }];
       let isProcessingApplyImage = false;
+      let applyCollabSubmittedTitle = '';
+      let applyCollabDraftCoverImage = '';
+      let applyCollabDraftIncludes = [{ studioName: '', item: '' }, { studioName: '', item: '' }];
+      let isProcessingApplyCollabImage = false;
       const MAX_APPLY_IMG_BYTES = 2 * 1024 * 1024;
       let adminLockTimer = null;
       let toastTimer = null;
@@ -1676,6 +1683,27 @@
             <input class="input" data-sent-srv-idx="${idx}" data-sent-srv-field="price" value="${esc(srv.price)}" required maxlength="40" placeholder="價格 *" />
             <input class="input" data-sent-srv-idx="${idx}" data-sent-srv-field="duration" value="${esc(srv.duration)}" maxlength="120" placeholder="時長或備註" />
             <button type="button" class="btn btn-danger btn-sm" data-action="sent-app-del-service" data-idx="${idx}">刪除</button>
+          </div>
+        `).join('');
+      }
+
+      function renderApplyCollabIncludesHTML() {
+        return (applyCollabDraftIncludes || []).map((inc, idx) => `
+          <div class="collab-inc-edit-row">
+            <input class="input" data-apply-collab-inc-idx="${idx}" data-apply-collab-inc-field="studioName" value="${esc(inc.studioName)}" required maxlength="40" placeholder="提供店家名稱 *（如：暮色花藝）" />
+            <input class="input" data-apply-collab-inc-idx="${idx}" data-apply-collab-inc-field="item" value="${esc(inc.item)}" required maxlength="150" placeholder="提供項目內容 *（如：永生花桌花一份）" />
+            <button type="button" class="btn btn-danger btn-sm" data-action="apply-collab-del-inc" data-idx="${idx}">刪除</button>
+          </div>
+        `).join('');
+      }
+
+      function renderSentCollabAppIncludesHTML() {
+        const list = (editingSentCollabAppDraft && Array.isArray(editingSentCollabAppDraft.includes)) ? editingSentCollabAppDraft.includes : [];
+        return list.map((inc, idx) => `
+          <div class="collab-inc-edit-row">
+            <input class="input" data-sent-collab-inc-idx="${idx}" data-sent-collab-inc-field="studioName" value="${esc(inc.studioName)}" required maxlength="40" placeholder="提供店家名稱 *" />
+            <input class="input" data-sent-collab-inc-idx="${idx}" data-sent-collab-inc-field="item" value="${esc(inc.item)}" required maxlength="150" placeholder="提供項目內容 *" />
+            <button type="button" class="btn btn-danger btn-sm" data-action="sent-collab-app-del-inc" data-idx="${idx}">刪除</button>
           </div>
         `).join('');
       }
@@ -1950,7 +1978,7 @@
 
       function normalizeSupabaseCollab(row) {
         if (!row || typeof row !== 'object') return null;
-        if (row.status === 'deleted') return null;
+        if (row.status === 'deleted' || row.status === 'withdrawn') return null;
         const parseArr = (v) => {
           if (Array.isArray(v)) return v;
           if (typeof v === 'string') { try { const p = JSON.parse(v); return Array.isArray(p) ? p : []; } catch (e) {} }
@@ -2167,6 +2195,39 @@
         }
       }
 
+      async function manageClientCollabAppInCloud(id, token, action, collabObj) {
+        const client = getSupabaseClient();
+        if (!client) return { ok: true, localOnly: true };
+        try {
+          const payload = collabObj ? toSupabaseCollab(collabObj) : {};
+          if (token) {
+            try {
+              const { data, error } = await client.rpc('client_manage_collab_app', {
+                p_id: id,
+                p_token: token,
+                p_action: action,
+                p_payload: payload
+              });
+              if (!error && data && data.ok) return { ok: true };
+              if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
+            } catch (rpcErr) {}
+          }
+          if (action === 'edit' && collabObj) {
+            const { data: rows, error: e2 } = await client.from('collaborations').update(payload).eq('id', id).eq('status', 'pending').select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+          } else if (action === 'withdraw' || action === 'delete') {
+            const { data: rows, error: e2 } = await client.from('collaborations').delete().eq('id', id).eq('status', 'pending').select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+          } else if (action === 'resubmit' && collabObj) {
+            const { data: rows, error: e2 } = await client.from('collaborations').upsert(payload).select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+          }
+          return { ok: false, reason: token ? 'rpc_missing' : 'no_token' };
+        } catch (err) {
+          return { ok: false, reason: 'network' };
+        }
+      }
+
       function cloudSyncFailMessage(res, baseText) {
         if (res && res.reason === 'already_approved') return '此申請已由管理員核准上架，無法自行異動或收回，請聯繫平台管理員';
         if (res && res.reason === 'no_token') return baseText + '（此為舊版紀錄無雲端驗證碼，無法同步雲端舊資料）';
@@ -2361,6 +2422,15 @@
             if (sbCollabs.length > 0 || !authed || hasCloudSite || state.collaborations.length === 0) {
               state.collaborations = mappedCol;
             }
+            if (Array.isArray(state.myCollabApplications)) {
+              state.myCollabApplications = state.myCollabApplications.map((app) => {
+                const matched = state.collaborations.find(x => x.id === app.id);
+                if (matched && app.status !== 'withdrawn') {
+                  return { ...app, status: matched.status };
+                }
+                return app;
+              });
+            }
           }
 
           const { data: sbComments, error: cmtErr } = await fetchTableRows(client, 'comments');
@@ -2429,7 +2499,7 @@
           const activeEl = document.activeElement;
           const isTypingInForm = Boolean(
             activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) &&
-            (activeEl.closest('#apply-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-inquiry-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-comment-form'))
+            (activeEl.closest('#apply-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-inquiry-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form'))
           );
 
           if (!isEditingAdmin && (!isTypingInForm || showDoneToast)) {
@@ -2530,6 +2600,10 @@
 
       function getMyApplications() {
         return Array.isArray(state.myApplications) ? state.myApplications : [];
+      }
+
+      function getMyCollabApplications() {
+        return Array.isArray(state.myCollabApplications) ? state.myCollabApplications : [];
       }
 
       function getMyComments() {
@@ -2680,6 +2754,39 @@
                   price: cleanText(sv.price, 40),
                   duration: cleanText(sv.duration, 120)
                 })).filter(sv => sv.name)
+              : [],
+            status: ['pending', 'approved', 'withdrawn'].includes(a.status) ? a.status : 'pending',
+            createdAt: cleanText(a.createdAt || '', 30),
+            updatedAt: cleanText(a.updatedAt || '', 30)
+          };
+        });
+      }
+
+      function sanitizeSentCollabApplications(rawApps) {
+        if (!Array.isArray(rawApps)) return [];
+        return rawApps.filter(a => a && typeof a === 'object').map((a, idx) => {
+          const loc = cleanText(a.location || '', 50);
+          const city = normalizeCity(a.city, loc);
+          return {
+            id: cleanText(a.id || ('collab-app-' + idx), 80),
+            editToken: cleanText(a.editToken || '', 80),
+            title: cleanText(a.title || '跨店聯名組合', 80) || '跨店聯名組合',
+            tag: cleanText(a.tag || '雙店聯名', 30) || '雙店聯名',
+            city: city,
+            location: loc || cityLabel(city),
+            studioIds: Array.isArray(a.studioIds) ? a.studioIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
+            origPrice: Math.min(10000000, Math.max(0, Number(a.origPrice) || 0)),
+            comboPrice: Math.min(10000000, Math.max(0, Number(a.comboPrice) || 0)),
+            coverImage: safeUrl(a.coverImage, ''),
+            tagline: cleanText(a.tagline || '', 180),
+            description: cleanText(a.description || '', 1000),
+            bookingInfo: cleanText(a.bookingInfo || '', 150),
+            contactNote: cleanText(a.contactNote || '', 100),
+            includes: Array.isArray(a.includes)
+              ? a.includes.filter(inc => inc && typeof inc === 'object').map(inc => ({
+                  studioName: cleanText(inc.studioName, 40),
+                  item: cleanText(inc.item, 150)
+                })).filter(inc => inc.studioName || inc.item)
               : [],
             status: ['pending', 'approved', 'withdrawn'].includes(a.status) ? a.status : 'pending',
             createdAt: cleanText(a.createdAt || '', 30),
@@ -2883,6 +2990,7 @@
           inquiries: cleanInquiries,
           comments: cleanComments,
           myApplications: sanitizeSentApplications(raw.myApplications),
+          myCollabApplications: sanitizeSentCollabApplications(raw.myCollabApplications),
           myComments: sanitizeSentComments(raw.myComments),
           localHiddenCommentIds: Array.isArray(raw.localHiddenCommentIds)
             ? raw.localHiddenCommentIds.map(x => cleanText(x, 80)).filter(Boolean)
@@ -2942,6 +3050,7 @@
             inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
             comments: loadedComments,
             myApplications: sanitizeSentApplications(parsed.myApplications),
+            myCollabApplications: sanitizeSentCollabApplications(parsed.myCollabApplications),
             myComments: sanitizeSentComments(parsed.myComments),
             localHiddenCommentIds: Array.isArray(parsed.localHiddenCommentIds)
               ? parsed.localHiddenCommentIds.map(x => cleanText(x, 80)).filter(Boolean)
@@ -3469,7 +3578,9 @@
           `;
         } else if (frontTab === 'profile') {
           const myApps = getMyApplications();
+          const myCollabApps = getMyCollabApplications();
           const myCmts = getMyComments();
+          const approvedPartners = getApprovedStudios();
           main.innerHTML = `
             <section class="stack">
               <div class="card stack" style="gap:14px;">
@@ -3477,66 +3588,143 @@
                   ${st.profileBadge ? `<span class="pill pill-sage">${esc(st.profileBadge)}</span>` : ''}
                   <h1 class="section-heading" style="${st.profileBadge ? 'margin-top:10px;' : ''}">${esc(st.profileTitle)}</h1>
                   ${st.profileSub ? `<p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.profileSub)}</p>` : ''}
+                  <div style="display:inline-flex; background:var(--sand); padding:4px; border-radius:999px; border:1px solid var(--hairline); margin-top:12px; flex-wrap:wrap; gap:4px;">
+                    <button type="button" class="help-toggle-btn ${applyMode === 'studio' ? 'active' : ''}" data-action="switch-apply-mode" data-mode="studio">🏠 工作室進駐申請</button>
+                    <button type="button" class="help-toggle-btn ${applyMode === 'collab' ? 'active' : ''}" data-action="switch-apply-mode" data-mode="collab">🤝 跨店合作套餐申請</button>
+                  </div>
                 </div>
-                ${applySubmittedStudioName ? `
-                  <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
-                    <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applySubmittedStudioName)}」的進駐申請！</p>
-                    <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的聯繫方式與您確認實拍作品、上架方案與相關設定，審核確認後即會公開上架。</p>
-                  </div>
-                ` : ''}
-                <form id="apply-form" class="stack" style="gap:12px;">
-                  <div class="grid-2">
-                    <div><label class="label">工作室名稱 *</label><input class="input" name="name" required maxlength="40" placeholder="例如：暮色花藝工作室" /></div>
+                ${applyMode === 'studio' ? `
+                  ${applySubmittedStudioName ? `
+                    <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
+                      <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applySubmittedStudioName)}」的進駐申請！</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的聯繫方式與您確認實拍作品、上架方案與相關設定，審核確認後即會公開上架。</p>
+                    </div>
+                  ` : ''}
+                  <form id="apply-form" class="stack" style="gap:12px;">
+                    <div class="grid-2">
+                      <div><label class="label">工作室名稱 *</label><input class="input" name="name" required maxlength="40" placeholder="例如：暮色花藝工作室" /></div>
+                      <div>
+                        <label class="label">服務分類 *</label>
+                        <select class="select" name="category" required>
+                          <option value="" selected>請選擇分類</option>
+                          ${CATEGORIES.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+                        </select>
+                      </div>
+                    </div>
+                    <div class="grid-3">
+                      <div>
+                        <label class="label">所在縣市 *</label>
+                        <select class="select" name="city" id="apply-city-select" required>
+                          <option value="" selected>請選擇縣市</option>
+                          ${cityOptionsHTML('', false)}
+                        </select>
+                      </div>
+                      <div><label class="label">所在地區 *</label><select class="select" name="district" id="apply-district-select" required>${districtOptionsHTML('', '')}</select></div>
+                      <div><label class="label">最低起價（新台幣）*</label><input class="input" type="number" name="minPrice" required min="0" max="1000000" value="1000" /></div>
+                    </div>
+                    <div><label class="label">詳細地址／交通說明 *</label><input class="input" name="address" required maxlength="150" placeholder="例如：台北市大安區XX巷XX號/捷運忠孝復興站步行 5 分鐘" /></div>
+                    <div><label class="label">預約規則說明 *</label><input class="input" name="bookingInfo" required maxlength="150" placeholder="例如：每週二公休｜採預約制，客製項目請提前 3 日聯繫" /></div>
                     <div>
-                      <label class="label">服務分類 *</label>
-                      <select class="select" name="category" required>
-                        <option value="" selected>請選擇分類</option>
-                        ${CATEGORIES.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
-                      </select>
+                      <label class="label" for="apply-cover-input">代表工作室封面圖案（支援 JPG、PNG、WebP，檔案大小上限 2MB）</label>
+                      <input class="input" type="file" id="apply-cover-input" name="coverFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">只能上傳 2MB 以內的圖片（若未上傳將先使用預設封面）。</div>
+                      <div id="apply-cover-error" class="error-text hidden"></div>
+                      <div id="apply-cover-preview" class="${applyDraftCoverImage ? '' : 'hidden'}" style="margin-top:8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                        <img id="apply-cover-preview-img" src="${esc(safeUrl(applyDraftCoverImage, ''))}" alt="工作室圖案預覽" style="width:128px; height:80px; object-fit:cover; border-radius:12px; border:1px solid var(--hairline); background:var(--sand);" />
+                        <button type="button" class="btn btn-ivory btn-sm" data-action="clear-apply-cover">移除圖片</button>
+                      </div>
                     </div>
-                  </div>
-                  <div class="grid-3">
+                    <div><label class="label">一句理念（上限 180 字）</label><input class="input" name="tagline" maxlength="180" placeholder="用一句話介紹你們的風格特色與創作溫度..." /></div>
+                    <div><label class="label">品牌故事（上限 1000 字）</label><textarea class="textarea" name="story" rows="3" maxlength="1000" placeholder="分享品牌成立初衷、用料堅持、客製服務流程或擅長項目..."></textarea></div>
+                    <div class="grid-2">
+                      <div><label class="label">LINE ID / 顯示名稱（選填）</label><input class="input" name="line" maxlength="100" placeholder="例如：yourline" /></div>
+                      <div><label class="label">自訂 LINE 連結網址（選填）</label><input class="input" name="lineUrl" placeholder="https://lin.ee/..." /></div>
+                    </div>
+                    <div class="grid-2">
+                      <div><label class="label">Instagram 帳號（選填）</label><input class="input" name="ig" maxlength="100" placeholder="例如：your.studio" /></div>
+                      <div><label class="label">自訂 IG 連結網址（選填）</label><input class="input" name="igUrl" placeholder="https://www.instagram.com/..." /></div>
+                    </div>
                     <div>
-                      <label class="label">所在縣市 *</label>
-                      <select class="select" name="city" id="apply-city-select" required>
-                        <option value="" selected>請選擇縣市</option>
-                        ${cityOptionsHTML('', false)}
-                      </select>
+                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <span class="label" style="margin:0;">服務項目與價格 *</span>
+                        <button type="button" class="btn btn-sage btn-sm" data-action="apply-add-service">+ 新增服務項目</button>
+                      </div>
+                      <div id="apply-services-list">${renderApplyServicesHTML()}</div>
                     </div>
-                    <div><label class="label">所在地區 *</label><select class="select" name="district" id="apply-district-select" required>${districtOptionsHTML('', '')}</select></div>
-                    <div><label class="label">最低起價（新台幣）*</label><input class="input" type="number" name="minPrice" required min="0" max="1000000" value="1000" /></div>
-                  </div>
-                  <div><label class="label">詳細地址／交通說明 *</label><input class="input" name="address" required maxlength="150" placeholder="例如：台北市大安區XX巷XX號/捷運忠孝復興站步行 5 分鐘" /></div>
-                  <div><label class="label">預約規則說明 *</label><input class="input" name="bookingInfo" required maxlength="150" placeholder="例如：每週二公休｜採預約制，客製項目請提前 3 日聯繫" /></div>
-                  <div>
-                    <label class="label" for="apply-cover-input">代表工作室封面圖案（支援 JPG、PNG、WebP，檔案大小上限 2MB）</label>
-                    <input class="input" type="file" id="apply-cover-input" name="coverFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
-                    <div class="sub-text" style="color:var(--muted); margin-top:4px;">只能上傳 2MB 以內的圖片（若未上傳將先使用預設封面）。</div>
-                    <div id="apply-cover-error" class="error-text hidden"></div>
-                    <div id="apply-cover-preview" class="${applyDraftCoverImage ? '' : 'hidden'}" style="margin-top:8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-                      <img id="apply-cover-preview-img" src="${esc(safeUrl(applyDraftCoverImage, ''))}" alt="工作室圖案預覽" style="width:128px; height:80px; object-fit:cover; border-radius:12px; border:1px solid var(--hairline); background:var(--sand);" />
-                      <button type="button" class="btn btn-ivory btn-sm" data-action="clear-apply-cover">移除圖片</button>
+                    <button type="submit" class="btn btn-forest">送出工作室進駐申請</button>
+                  </form>
+                ` : `
+                  ${applyCollabSubmittedTitle ? `
+                    <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
+                      <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applyCollabSubmittedTitle)}」的跨店合作套餐申請！</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navCollab)}」專區。</p>
                     </div>
+                  ` : ''}
+                  <div class="compare-notice">
+                    🤝 歡迎兩間（含以上）風格相近的工作室聯手提案！套餐送出後需經平台審核通過，才會正式公開上架。
                   </div>
-                  <div><label class="label">一句理念（上限 180 字）</label><input class="input" name="tagline" maxlength="180" placeholder="用一句話介紹你們的風格特色與創作溫度..." /></div>
-                  <div><label class="label">品牌故事（上限 1000 字）</label><textarea class="textarea" name="story" rows="3" maxlength="1000" placeholder="分享品牌成立初衷、用料堅持、客製服務流程或擅長項目..."></textarea></div>
-                  <div class="grid-2">
-                    <div><label class="label">LINE ID / 顯示名稱（選填）</label><input class="input" name="line" maxlength="100" placeholder="例如：yourline" /></div>
-                    <div><label class="label">自訂 LINE 連結網址（選填）</label><input class="input" name="lineUrl" placeholder="https://lin.ee/..." /></div>
-                  </div>
-                  <div class="grid-2">
-                    <div><label class="label">Instagram 帳號（選填）</label><input class="input" name="ig" maxlength="100" placeholder="例如：your.studio" /></div>
-                    <div><label class="label">自訂 IG 連結網址（選填）</label><input class="input" name="igUrl" placeholder="https://www.instagram.com/..." /></div>
-                  </div>
-                  <div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                      <span class="label" style="margin:0;">服務項目與價格 *</span>
-                      <button type="button" class="btn btn-sage btn-sm" data-action="apply-add-service">+ 新增服務項目</button>
+                  <form id="apply-collab-form" class="stack" style="gap:12px;">
+                    <div class="grid-2">
+                      <div><label class="label">聯名套餐名稱 *</label><input class="input" name="title" required maxlength="80" placeholder="例如：七夕雙人浪漫花藝香氛組" /></div>
+                      <div>
+                        <label class="label">企劃類型 *</label>
+                        <select class="select" name="tag" required>
+                          <option value="" selected>請選擇類型</option>
+                          ${COLLAB_TAGS.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}
+                        </select>
+                      </div>
                     </div>
-                    <div id="apply-services-list">${renderApplyServicesHTML()}</div>
-                  </div>
-                  <button type="submit" class="btn btn-forest">送出工作室進駐申請</button>
-                </form>
+                    <div class="grid-2">
+                      <div>
+                        <label class="label">主要合作縣市 *</label>
+                        <select class="select" name="city" required>
+                          <option value="" selected>請選擇縣市</option>
+                          ${cityOptionsHTML('', false)}
+                        </select>
+                      </div>
+                      <div><label class="label">合作地區／取貨方式說明 *</label><input class="input" name="location" required maxlength="50" placeholder="例如：台北市大安區／可雙店自取或合併宅配" /></div>
+                    </div>
+                    <div class="grid-2">
+                      <div><label class="label">原價合計（新台幣）*</label><input class="input" type="number" name="origPrice" required min="0" max="10000000" value="2500" /></div>
+                      <div><label class="label">聯名優惠價（新台幣）*</label><input class="input" type="number" name="comboPrice" required min="0" max="10000000" value="2100" /></div>
+                    </div>
+                    ${approvedPartners.length > 0 ? `
+                      <div>
+                        <label class="label">勾選參與合作的已進駐工作室（選填，若夥伴尚未進駐可直接填寫於下方明細）</label>
+                        <div class="studio-check-grid">
+                          ${approvedPartners.map(p => `
+                            <label class="studio-check-item">
+                              <input type="checkbox" name="collabStudioIds" value="${esc(p.id)}" />
+                              <span>${esc(p.name)}</span>
+                            </label>
+                          `).join('')}
+                        </div>
+                      </div>
+                    ` : ''}
+                    <div>
+                      <label class="label" for="apply-collab-cover-input">套餐封面圖案（支援 JPG、PNG、WebP，檔案大小上限 2MB）</label>
+                      <input class="input" type="file" id="apply-collab-cover-input" name="coverFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">只能上傳 2MB 以內的圖片（若未上傳將先使用預設聯名封面）。</div>
+                      <div id="apply-collab-cover-error" class="error-text hidden"></div>
+                      <div id="apply-collab-cover-preview" class="${applyCollabDraftCoverImage ? '' : 'hidden'}" style="margin-top:8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                        <img id="apply-collab-cover-preview-img" src="${esc(safeUrl(applyCollabDraftCoverImage, ''))}" alt="套餐封面預覽" style="width:128px; height:80px; object-fit:cover; border-radius:12px; border:1px solid var(--hairline); background:var(--sand);" />
+                        <button type="button" class="btn btn-ivory btn-sm" data-action="clear-apply-collab-cover">移除圖片</button>
+                      </div>
+                    </div>
+                    <div><label class="label">預訂規則與出貨須知 *</label><input class="input" name="bookingInfo" required maxlength="150" placeholder="例如：需提前 5 個工作天預訂｜附雙店聯名限定包裝" /></div>
+                    <div><label class="label">申請窗口聯繫方式（選填，供審核聯繫確認用）</label><input class="input" name="contactNote" maxlength="100" placeholder="例如：LINE @yourline 或 0912345678（管理員審核上架前可編輯調整）" /></div>
+                    <div><label class="label">一句話亮點（上限 180 字）</label><input class="input" name="tagline" maxlength="180" placeholder="用一句話介紹這個聯名組合的魅力與適合贈禮情境..." /></div>
+                    <div><label class="label">企劃詳細說明（上限 1000 字）</label><textarea class="textarea" name="description" rows="3" maxlength="1000" placeholder="說明兩間店的合作理念、組合搭配內容、適合對象或加購規則..."></textarea></div>
+                    <div>
+                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <span class="label" style="margin:0;">套餐包含明細 *（至少一項）</span>
+                        <button type="button" class="btn btn-sage btn-sm" data-action="apply-collab-add-inc">+ 新增包含項目</button>
+                      </div>
+                      <div id="apply-collab-includes-list">${renderApplyCollabIncludesHTML()}</div>
+                    </div>
+                    <button type="submit" class="btn btn-forest">送出跨店合作套餐申請</button>
+                  </form>
+                `}
               </div>
 
               <div class="card stack" style="gap:12px;">
@@ -3614,6 +3802,44 @@
 
               <div class="card stack" style="gap:12px;">
                 <div>
+                  <h2 class="section-heading">我的跨店合作套餐申請紀錄 (${myCollabApps.length})</h2>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您在本裝置送出的跨店合作套餐申請，待審核期間可隨時編輯、收回或刪除。</p>
+                </div>
+                ${myCollabApps.length === 0
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無在本裝置送出的跨店合作套餐申請紀錄。</p>`
+                  : `<div style="display:flex; flex-direction:column; gap:10px;">
+                       ${myCollabApps.map(app => {
+                         const statusLabel = app.status === 'approved' ? '已核准上架' : (app.status === 'withdrawn' ? '已收回' : '待審核');
+                         const statusCls = app.status === 'approved' ? 'pill-sage' : 'pill-peach';
+                         const partnerNames = (app.includes || []).map(x => x.studioName).filter(Boolean).join(' × ');
+                         return `
+                           <div class="comment-item">
+                             <div class="comment-item-head">
+                               <strong class="body-text">${esc(app.title)}</strong>
+                               <span class="pill ${statusCls}">${statusLabel}</span>
+                             </div>
+                             <div class="sub-text" style="font-weight:600;">${esc(app.tag)} ・ ${esc(app.location || cityLabel(app.city))} ・ 聯名價 $${Number(app.comboPrice || 0).toLocaleString()}（原價 $${Number(app.origPrice || 0).toLocaleString()}）</div>
+                             ${partnerNames ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">合作店家：${esc(partnerNames)}</div>` : ''}
+                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">預訂須知：${esc(app.bookingInfo)}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">送出日期：${esc(app.createdAt || '')}${app.updatedAt ? `（已編輯 ${esc(app.updatedAt)}）` : ''}</div>
+                             ${app.tagline ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">亮點：${esc(app.tagline)}</div>` : ''}
+                             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-collab-app" data-id="${esc(app.id)}">編輯</button>
+                               ${app.status === 'withdrawn'
+                                 ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-collab-app" data-id="${esc(app.id)}">重新送出</button>`
+                                 : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-collab-app" data-id="${esc(app.id)}">收回</button>`
+                               }
+                               <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-collab-app" data-id="${esc(app.id)}">刪除</button>
+                             </div>
+                           </div>
+                         `;
+                       }).join('')}
+                     </div>`
+                }
+              </div>
+
+              <div class="card stack" style="gap:12px;">
+                <div>
                   <h2 class="section-heading">我的公開留言紀錄 (${myCmts.length})</h2>
                   <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您在本裝置送出的工作室留言，可隨時編輯內容、收回或刪除。</p>
                 </div>
@@ -3648,7 +3874,7 @@
           `;
         }
       }
-            function renderAdminStudioForm() {
+      function renderAdminStudioForm() {
         const d = normalizeStudioListingFields(draftStudio);
         draftStudio = d;
         const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
@@ -3787,7 +4013,7 @@
                   <label class="label">上架狀態</label>
                   <select class="select" data-collab-draft="status">
                     <option value="approved" ${d.status !== 'pending' ? 'selected' : ''}>已核准上架</option>
-                    <option value="pending" ${d.status === 'pending' ? 'selected' : ''}>隱藏草稿</option>
+                    <option value="pending" ${d.status === 'pending' ? 'selected' : ''}>待審核／隱藏草稿</option>
                   </select>
                 </div>
               </div>
@@ -3832,6 +4058,7 @@
         const main = document.getElementById('main-content');
         if (!main) return;
         const pendingCount = state.studios.filter(s => s.status === 'pending').length;
+        const pendingCollabCount = state.collaborations.filter(c => c.status === 'pending').length;
         const expiredOrUnpaidCount = state.studios.filter(s => s.status !== 'pending' && !isStudioActiveForPublic(s)).length;
         const useCloud = isSupabaseConfigured();
 
@@ -3929,24 +4156,50 @@
             ` : ''}
           `;
         } else if (adminTab === 'collabs') {
+          const pendingCollabs = state.collaborations.filter(c => c.status === 'pending');
+          const approvedCollabs = state.collaborations.filter(c => (c.status || 'approved') === 'approved');
           bodyHTML = `
+            ${pendingCollabs.length > 0 ? `
+              <div class="card" style="border-color:var(--bronze); background:#FFF9F2;">
+                <h2 class="section-heading" style="color:var(--bronze); margin-bottom:10px;">⏳ 待審核跨店合作套餐申請 (${pendingCollabs.length})</h2>
+                <p class="sub-text" style="color:var(--muted); margin-bottom:10px;">申請人送出的跨店合作套餐需經審核確認並核准後，才會公開顯示於前台「跨店合作」專區。</p>
+                ${pendingCollabs.map(c => `
+                  <div class="admin-row">
+                    <div>
+                      <strong>${esc(c.title)}</strong> <span class="pill pill-peach">${esc(c.tag)}・${esc(c.location || cityLabel(c.city))}</span>
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">合作店家：${esc(getCollabPartnerTitle(c))} ｜ 原價 $${Number(c.origPrice || 0).toLocaleString()} → 聯名價 $${Number(c.comboPrice || 0).toLocaleString()}</div>
+                      ${c.tagline ? `<div class="sub-text">${esc(c.tagline)}</div>` : ''}
+                      ${c.bookingInfo ? `<div class="sub-text" style="color:var(--muted);">須知：${esc(c.bookingInfo)}</div>` : ''}
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" class="btn btn-forest btn-sm" data-action="admin-approve-collab" data-id="${esc(c.id)}">✓ 核准上架</button>
+                      <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-collab" data-id="${esc(c.id)}">編輯</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-collab" data-id="${esc(c.id)}">刪除</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
             <div class="card">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-                <h2 class="section-heading">跨店合作企劃 (${state.collaborations.length})</h2>
+                <h2 class="section-heading">🟢 已上架跨店合作企劃 (${approvedCollabs.length})</h2>
                 <button type="button" class="btn btn-forest btn-sm" data-action="admin-new-collab">+ 新增跨店合作</button>
               </div>
-              ${state.collaborations.map(c => `
-                <div class="admin-row">
-                  <div>
-                    <strong>${esc(c.title)}</strong> <span class="pill pill-sage">${esc(c.tag)}</span>
-                    <div class="sub-text" style="color:var(--muted);">${esc(getCollabPartnerTitle(c))} ・ 聯名價 $${Number(c.comboPrice || 0).toLocaleString()}</div>
-                  </div>
-                  <div style="display:flex; gap:6px;">
-                    <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-collab" data-id="${esc(c.id)}">編輯</button>
-                    <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-collab" data-id="${esc(c.id)}">刪除</button>
-                  </div>
-                </div>
-              `).join('')}
+              ${approvedCollabs.length === 0
+                ? `<p class="sub-text" style="color:var(--muted);">目前尚無已上架的跨店合作企劃。</p>`
+                : approvedCollabs.map(c => `
+                    <div class="admin-row">
+                      <div>
+                        <strong>${esc(c.title)}</strong> <span class="pill pill-sage">${esc(c.tag)}</span>
+                        <div class="sub-text" style="color:var(--muted);">${esc(getCollabPartnerTitle(c))} ・ 聯名價 $${Number(c.comboPrice || 0).toLocaleString()}</div>
+                      </div>
+                      <div style="display:flex; gap:6px;">
+                        <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-collab" data-id="${esc(c.id)}">編輯</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-collab" data-id="${esc(c.id)}">刪除</button>
+                      </div>
+                    </div>
+                  `).join('')
+              }
             </div>
           `;
         } else if (adminTab === 'comments') {
@@ -4006,7 +4259,6 @@
                 👁️ 今日瀏覽：${Number(state.stats && state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats && state.stats.totalViews || 0).toLocaleString()} 人
               </div>
 
-              <!-- 全站導覽與優惠 -->
               <div class="admin-site-group">
                 <div class="admin-site-group-title">🌐 全站導覽列、優惠與統計</div>
                 <div class="grid-2">
@@ -4032,7 +4284,6 @@
                 </div>
               </div>
 
-              <!-- 首頁 ① 主視覺 -->
               <div class="admin-site-group">
                 <div class="admin-site-group-title">🏠 首頁 ① 主視覺大圖與標語</div>
                 <div class="grid-2">
@@ -4047,7 +4298,6 @@
                 </div>
               </div>
 
-              <!-- 首頁 ② 品牌命名由來 -->
               <div class="admin-site-group">
                 <div class="admin-site-group-title">🏝️ 首頁 ② 品牌命名由來區塊</div>
                 <div class="grid-2">
@@ -4057,7 +4307,6 @@
                 <div><label class="label">命名由來說明內容</label><textarea class="textarea" name="nameOriginDesc" rows="2">${esc(s.nameOriginDesc)}</textarea></div>
               </div>
 
-              <!-- 首頁 ③ 為什麼創立 & 三大堅持 & 金句 -->
               <div class="admin-site-group">
                 <div class="admin-site-group-title">💚 首頁 ③ 創立初衷、三大堅持與承諾金句</div>
                 <div class="grid-2">
@@ -4082,7 +4331,6 @@
                 </div>
               </div>
 
-              <!-- 首頁 ④ 幫你解決了什麼問題 -->
               <div class="admin-site-group">
                 <div class="admin-site-group-title">🤝 首頁 ④ 「幫你解決了什麼問題」雙欄對照區</div>
                 <div class="grid-2">
@@ -4123,7 +4371,6 @@
                 </div>
               </div>
 
-              <!-- 首頁 ⑤ 底部行動呼籲卡片與頁尾 -->
               <div class="admin-site-group">
                 <div class="admin-site-group-title">📣 首頁 ⑤ 底部行動卡片與頁尾版權</div>
                 <div class="grid-2">
@@ -4148,7 +4395,6 @@
                 <div><label class="label">網站最底部版權文字</label><input class="input" name="footerCopy" value="${esc(s.footerCopy)}" /></div>
               </div>
 
-              <!-- 其他分頁標題 -->
               <div class="admin-site-group">
                 <div class="admin-site-group-title">📄 其他分頁標題與副標</div>
                 <div class="grid-2">
@@ -4298,7 +4544,7 @@
 
           <div class="admin-tabs">
             <button type="button" class="admin-tab-btn ${adminTab === 'studios' ? 'active' : ''}" data-action="admin-tab" data-tab="studios">工作室管理 ${pendingCount > 0 ? `(${pendingCount} 待審)` : ''}${expiredOrUnpaidCount > 0 ? ` (${expiredOrUnpaidCount} 已隱藏)` : ''}</button>
-            <button type="button" class="admin-tab-btn ${adminTab === 'collabs' ? 'active' : ''}" data-action="admin-tab" data-tab="collabs">跨店合作</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'collabs' ? 'active' : ''}" data-action="admin-tab" data-tab="collabs">跨店合作 ${pendingCollabCount > 0 ? `(${pendingCollabCount} 待審)` : ''}</button>
             <button type="button" class="admin-tab-btn ${adminTab === 'comments' ? 'active' : ''}" data-action="admin-tab" data-tab="comments">留言管理</button>
             <button type="button" class="admin-tab-btn ${adminTab === 'inquiries' ? 'active' : ''}" data-action="admin-tab" data-tab="inquiries">預約詢問 (${state.inquiries.length})</button>
             <button type="button" class="admin-tab-btn ${adminTab === 'site' ? 'active' : ''}" data-action="admin-tab" data-tab="site">文案與優惠</button>
@@ -4692,6 +4938,80 @@
         lockBodyScroll();
       }
 
+      function openEditSentCollabAppModal(id) {
+        const app = getMyCollabApplications().find(x => x.id === id);
+        if (!app) return;
+        currentStudioId = null;
+        currentCollabId = null;
+        editingSentCollabAppDraft = JSON.parse(JSON.stringify(app));
+        if (!Array.isArray(editingSentCollabAppDraft.includes) || editingSentCollabAppDraft.includes.length === 0) {
+          editingSentCollabAppDraft.includes = [{ studioName: '', item: '' }];
+        }
+        const city = normalizeCity(editingSentCollabAppDraft.city, editingSentCollabAppDraft.location);
+        editingSentCollabAppDraft.city = city;
+        const approvedPartners = getApprovedStudios();
+        const box = document.getElementById('modal-box');
+        box.classList.remove('modal-box-sm', 'modal-box-lg');
+        box.innerHTML = `
+          <div class="modal-head">
+            <strong class="section-heading">編輯跨店合作套餐申請：${esc(app.title)}</strong>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
+          </div>
+          <div class="modal-body stack">
+            <form id="edit-sent-collab-app-form" class="stack" style="margin-top:0; gap:12px;" data-id="${esc(app.id)}">
+              <div class="grid-2">
+                <div><label class="label">聯名套餐名稱 *</label><input class="input" name="title" required maxlength="80" value="${esc(editingSentCollabAppDraft.title)}" /></div>
+                <div>
+                  <label class="label">企劃類型 *</label>
+                  <select class="select" name="tag" required>
+                    ${COLLAB_TAGS.map(t => `<option value="${esc(t)}" ${editingSentCollabAppDraft.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div><label class="label">主要合作縣市 *</label><select class="select" name="city" required>${cityOptionsHTML(city, false)}</select></div>
+                <div><label class="label">合作地區／取貨方式說明 *</label><input class="input" name="location" required maxlength="50" value="${esc(editingSentCollabAppDraft.location)}" /></div>
+              </div>
+              <div class="grid-2">
+                <div><label class="label">原價合計 *</label><input class="input" type="number" name="origPrice" required min="0" max="10000000" value="${Number(editingSentCollabAppDraft.origPrice || 0)}" /></div>
+                <div><label class="label">聯名優惠價 *</label><input class="input" type="number" name="comboPrice" required min="0" max="10000000" value="${Number(editingSentCollabAppDraft.comboPrice || 0)}" /></div>
+              </div>
+              ${approvedPartners.length > 0 ? `
+                <div>
+                  <label class="label">勾選參與合作的已進駐工作室（選填）</label>
+                  <div class="studio-check-grid">
+                    ${approvedPartners.map(p => `
+                      <label class="studio-check-item">
+                        <input type="checkbox" name="collabStudioIds" value="${esc(p.id)}" ${(editingSentCollabAppDraft.studioIds || []).includes(p.id) ? 'checked' : ''} />
+                        <span>${esc(p.name)}</span>
+                      </label>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
+              <div><label class="label">預訂規則與出貨須知 *</label><input class="input" name="bookingInfo" required maxlength="150" value="${esc(editingSentCollabAppDraft.bookingInfo)}" /></div>
+              <div><label class="label">申請窗口聯繫方式（選填）</label><input class="input" name="contactNote" maxlength="100" value="${esc(editingSentCollabAppDraft.contactNote || '')}" /></div>
+              <div><label class="label">一句話亮點（上限 180 字）</label><input class="input" name="tagline" maxlength="180" value="${esc(editingSentCollabAppDraft.tagline || '')}" /></div>
+              <div><label class="label">企劃詳細說明（上限 1000 字）</label><textarea class="textarea" name="description" rows="3" maxlength="1000">${esc(editingSentCollabAppDraft.description || '')}</textarea></div>
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <span class="label" style="margin:0;">套餐包含明細 *</span>
+                  <button type="button" class="btn btn-sage btn-sm" data-action="sent-collab-app-add-inc">+ 新增包含項目</button>
+                </div>
+                <div id="sent-collab-app-includes-list">${renderSentCollabAppIncludesHTML()}</div>
+              </div>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
+                <button type="submit" class="btn btn-forest">儲存修改</button>
+              </div>
+            </form>
+          </div>
+        `;
+        document.getElementById('modal-backdrop').classList.remove('hidden');
+        box.scrollTop = 0;
+        lockBodyScroll();
+      }
+
       function openEditSentCommentModal(id, reopenStudioId) {
         const cmt = getMyComments().find(x => x.id === id);
         if (!cmt) return;
@@ -4720,8 +5040,7 @@
         box.scrollTop = 0;
         lockBodyScroll();
       }
-
-      function renderCommentsSectionHTML(studioId, justPosted) {
+            function renderCommentsSectionHTML(studioId, justPosted) {
         const studioComments = getStudioComments(studioId);
         return `
           <div class="service-head-bar" style="justify-content:space-between; margin-bottom:12px;">
@@ -5070,6 +5389,7 @@
         if (shouldSyncHash === undefined) shouldSyncHash = true;
         clearAdminLockTimer();
         editingSentAppDraft = null;
+        editingSentCollabAppDraft = null;
         document.getElementById('modal-backdrop').classList.add('hidden');
         unlockBodyScroll();
         if (currentStudioId || currentCollabId) {
@@ -5143,10 +5463,16 @@
             applySubmittedStudioName = '';
             applyDraftCoverImage = '';
             applyDraftServices = [{ name: '', price: '', duration: '' }];
+            applyCollabSubmittedTitle = '';
+            applyCollabDraftCoverImage = '';
+            applyCollabDraftIncludes = [{ studioName: '', item: '' }, { studioName: '', item: '' }];
           }
           currentStudioId = null; currentCollabId = null;
           closeModal(false); syncHash('#' + frontTab); renderAll();
           window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else if (act === 'switch-apply-mode') {
+          applyMode = el.dataset.mode === 'collab' ? 'collab' : 'studio';
+          renderFront();
         } else if (act === 'switch-help-role') {
           homeHelpRole = el.dataset.role;
           const sec = document.getElementById('help-compare-section');
@@ -5309,6 +5635,21 @@
           }
           const listEl = document.getElementById('apply-services-list');
           if (listEl) listEl.innerHTML = renderApplyServicesHTML();
+        } else if (act === 'apply-collab-add-inc') {
+          if (!Array.isArray(applyCollabDraftIncludes)) applyCollabDraftIncludes = [];
+          applyCollabDraftIncludes.push({ studioName: '', item: '' });
+          const listEl = document.getElementById('apply-collab-includes-list');
+          if (listEl) listEl.innerHTML = renderApplyCollabIncludesHTML();
+        } else if (act === 'apply-collab-del-inc') {
+          if (Array.isArray(applyCollabDraftIncludes)) {
+            if (applyCollabDraftIncludes.length <= 1) {
+              showToast('至少需填寫一項套餐包含明細');
+              return;
+            }
+            applyCollabDraftIncludes.splice(Number(el.dataset.idx), 1);
+          }
+          const listEl = document.getElementById('apply-collab-includes-list');
+          if (listEl) listEl.innerHTML = renderApplyCollabIncludesHTML();
         } else if (act === 'sent-app-add-service' && editingSentAppDraft) {
           if (!Array.isArray(editingSentAppDraft.services)) editingSentAppDraft.services = [];
           editingSentAppDraft.services.push({ name: '', price: '', duration: '' });
@@ -5324,6 +5665,21 @@
           }
           const listEl = document.getElementById('sent-app-services-list');
           if (listEl) listEl.innerHTML = renderSentAppServicesHTML();
+        } else if (act === 'sent-collab-app-add-inc' && editingSentCollabAppDraft) {
+          if (!Array.isArray(editingSentCollabAppDraft.includes)) editingSentCollabAppDraft.includes = [];
+          editingSentCollabAppDraft.includes.push({ studioName: '', item: '' });
+          const listEl = document.getElementById('sent-collab-app-includes-list');
+          if (listEl) listEl.innerHTML = renderSentCollabAppIncludesHTML();
+        } else if (act === 'sent-collab-app-del-inc' && editingSentCollabAppDraft) {
+          if (Array.isArray(editingSentCollabAppDraft.includes)) {
+            if (editingSentCollabAppDraft.includes.length <= 1) {
+              showToast('至少需保留一項套餐包含明細');
+              return;
+            }
+            editingSentCollabAppDraft.includes.splice(Number(el.dataset.idx), 1);
+          }
+          const listEl = document.getElementById('sent-collab-app-includes-list');
+          if (listEl) listEl.innerHTML = renderSentCollabAppIncludesHTML();
         } else if (act === 'edit-sent-inquiry') {
           openEditSentInquiryModal(el.dataset.id);
         } else if (act === 'withdraw-sent-inquiry') {
@@ -5471,6 +5827,85 @@
           renderFront();
           renderFooter();
           showToast(cloudRes.ok ? '已刪除進駐申請紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
+        } else if (act === 'edit-sent-collab-app') {
+          openEditSentCollabAppModal(el.dataset.id);
+        } else if (act === 'withdraw-sent-collab-app') {
+          const id = el.dataset.id;
+          const targetApp = getMyCollabApplications().find(a => a.id === id);
+          if (!targetApp || !confirm(`確定要收回「${targetApp.title}」的跨店合作套餐申請嗎？`)) return;
+          const cloudRes = await manageClientCollabAppInCloud(id, targetApp.editToken, 'withdraw', null);
+          if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
+            showToast(cloudSyncFailMessage(cloudRes, ''));
+            await syncFromSupabase(false);
+            return;
+          }
+          state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? { ...a, status: 'withdrawn' } : a);
+          const localCol = state.collaborations.find(c => c.id === id);
+          if (localCol && localCol.status === 'pending') {
+            state.collaborations = state.collaborations.filter(c => c.id !== id);
+          }
+          saveState();
+          renderFront();
+          showToast(cloudRes.ok ? '已收回跨店合作套餐申請（已同步從後台撤回）' : cloudSyncFailMessage(cloudRes, '本機已收回'));
+        } else if (act === 'resubmit-sent-collab-app') {
+          const id = el.dataset.id;
+          const targetApp = getMyCollabApplications().find(a => a.id === id);
+          if (!targetApp) return;
+          const descWithContact = targetApp.contactNote
+            ? (targetApp.description ? `${targetApp.description}\n[審核聯繫：${targetApp.contactNote}]` : `[審核聯繫：${targetApp.contactNote}]`)
+            : (targetApp.description || '由獨立工作室聯名提案之合作企劃。');
+          const rebuiltCollab = {
+            id: targetApp.id,
+            title: targetApp.title,
+            tag: targetApp.tag,
+            city: targetApp.city,
+            location: targetApp.location,
+            studioIds: Array.isArray(targetApp.studioIds) ? targetApp.studioIds : [],
+            origPrice: Number(targetApp.origPrice || 0),
+            comboPrice: Number(targetApp.comboPrice || 0),
+            certified: false,
+            status: 'pending',
+            coverImage: safeUrl(targetApp.coverImage, '') || makeCoverSvg('#F3E6D8', '#E6EDE3', '#224937', targetApp.title, '跨店合作聯名企劃'),
+            tagline: targetApp.tagline || '雙店攜手推出的限定聯名優惠套餐。',
+            description: descWithContact,
+            bookingInfo: targetApp.bookingInfo,
+            includes: Array.isArray(targetApp.includes) ? targetApp.includes : []
+          };
+          let cloudRes = await manageClientCollabAppInCloud(id, targetApp.editToken, 'resubmit', rebuiltCollab);
+          if (!cloudRes.ok && isSupabaseConfigured() && !targetApp.editToken) {
+            const newTok = generateEditToken();
+            const { error: insErr } = await getSupabaseClient().from('collaborations').insert(toSupabaseCollab(rebuiltCollab));
+            if (!insErr) {
+              await registerClientRecordInCloud('collaborations', rebuiltCollab.id, newTok);
+              targetApp.editToken = newTok;
+              cloudRes = { ok: true };
+            }
+          }
+          state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? { ...a, status: 'pending', editToken: targetApp.editToken || a.editToken || '' } : a);
+          if (!state.collaborations.some(c => c.id === id)) {
+            state.collaborations.unshift(rebuiltCollab);
+          }
+          saveState();
+          renderFront();
+          showToast(cloudRes.ok ? `已重新送出「${targetApp.title}」套餐申請（已同步至雲端）` : cloudSyncFailMessage(cloudRes, '本機已重送'));
+        } else if (act === 'delete-sent-collab-app') {
+          const id = el.dataset.id;
+          const targetApp = getMyCollabApplications().find(a => a.id === id);
+          if (!targetApp || !confirm(`確定要刪除「${targetApp.title}」的跨店合作套餐申請紀錄嗎？`)) return;
+          const cloudRes = await manageClientCollabAppInCloud(id, targetApp.editToken, 'delete', null);
+          if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
+            showToast(cloudSyncFailMessage(cloudRes, ''));
+            await syncFromSupabase(false);
+            return;
+          }
+          state.myCollabApplications = getMyCollabApplications().filter(a => a.id !== id);
+          const localCol = state.collaborations.find(c => c.id === id);
+          if (localCol && localCol.status === 'pending') {
+            state.collaborations = state.collaborations.filter(c => c.id !== id);
+          }
+          saveState();
+          renderFront();
+          showToast(cloudRes.ok ? '已刪除跨店合作套餐申請紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
         } else if (act === 'edit-sent-comment') {
           openEditSentCommentModal(el.dataset.id, el.dataset.from === 'modal' ? currentStudioId : '');
         } else if (act === 'withdraw-sent-comment') {
@@ -5547,6 +5982,17 @@
           const prev = document.getElementById('apply-cover-preview');
           const prevImg = document.getElementById('apply-cover-preview-img');
           const errEl = document.getElementById('apply-cover-error');
+          if (inp) inp.value = '';
+          if (prevImg) prevImg.src = '';
+          if (prev) prev.classList.add('hidden');
+          if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+          showToast('已移除上傳圖片');
+        } else if (act === 'clear-apply-collab-cover') {
+          applyCollabDraftCoverImage = '';
+          const inp = document.getElementById('apply-collab-cover-input');
+          const prev = document.getElementById('apply-collab-cover-preview');
+          const prevImg = document.getElementById('apply-collab-cover-preview-img');
+          const errEl = document.getElementById('apply-collab-cover-error');
           if (inp) inp.value = '';
           if (prevImg) prevImg.src = '';
           if (prev) prev.classList.add('hidden');
@@ -5675,6 +6121,34 @@
         } else if (act === 'draft-del-service' && draftStudio) {
           if (Array.isArray(draftStudio.services)) draftStudio.services.splice(Number(el.dataset.idx), 1);
           renderAdmin();
+        } else if (act === 'admin-approve-collab') {
+          const target = state.collaborations.find(c => c.id === el.dataset.id);
+          if (!target) return;
+          if (!confirm(`確定要核准「${target.title}」並立即公開上架於「跨店合作」專區嗎？`)) return;
+          const approvedItem = { ...target, status: 'approved' };
+          if (Array.isArray(state.site.deletedCollabIds) && state.site.deletedCollabIds.includes(approvedItem.id)) {
+            state.site.deletedCollabIds = state.site.deletedCollabIds.filter(id => id !== approvedItem.id);
+          }
+          if (isSupabaseConfigured()) {
+            const authedNow = await verifyAdminAuthSession();
+            if (!authedNow) {
+              showToast('管理員登入已逾時，請重新登入後再操作');
+              openAdminLoginModal();
+              return;
+            }
+            try {
+              const { data: upRows, error } = await getSupabaseClient().from('collaborations').upsert(toSupabaseCollab(approvedItem)).select('id');
+              if (error || !Array.isArray(upRows) || upRows.length === 0) {
+                showToast('雲端核准失敗：' + (error ? error.message : '資料庫未開放寫入權限'));
+                return;
+              }
+            } catch (err) { showToast('雲端連線失敗，請稍後再試'); return; }
+          }
+          state.collaborations = state.collaborations.map(c => c.id === approvedItem.id ? approvedItem : c);
+          if (Array.isArray(state.myCollabApplications)) {
+            state.myCollabApplications = state.myCollabApplications.map(a => a.id === approvedItem.id && a.status !== 'withdrawn' ? { ...a, status: 'approved' } : a);
+          }
+          saveState(); renderAdmin(); showToast(`已核准「${approvedItem.title}」公開上架！`);
         } else if (act === 'admin-new-collab') {
           const newId = 'collab-' + Date.now();
           const defaultP1 = getApprovedStudios()[0] || state.studios[0];
@@ -5856,10 +6330,21 @@
           const sIdx = Number(t.dataset.applySrvIdx);
           if (applyDraftServices[sIdx]) applyDraftServices[sIdx][t.dataset.applySrvField] = t.value;
         }
+        if (t.dataset.applyCollabIncIdx !== undefined) {
+          if (!Array.isArray(applyCollabDraftIncludes)) applyCollabDraftIncludes = [];
+          const cIdx = Number(t.dataset.applyCollabIncIdx);
+          if (applyCollabDraftIncludes[cIdx]) applyCollabDraftIncludes[cIdx][t.dataset.applyCollabIncField] = t.value;
+        }
         if (editingSentAppDraft && t.dataset.sentSrvIdx !== undefined) {
           const sIdx = Number(t.dataset.sentSrvIdx);
           if (editingSentAppDraft.services && editingSentAppDraft.services[sIdx]) {
             editingSentAppDraft.services[sIdx][t.dataset.sentSrvField] = t.value;
+          }
+        }
+        if (editingSentCollabAppDraft && t.dataset.sentCollabIncIdx !== undefined) {
+          const cIdx = Number(t.dataset.sentCollabIncIdx);
+          if (editingSentCollabAppDraft.includes && editingSentCollabAppDraft.includes[cIdx]) {
+            editingSentCollabAppDraft.includes[cIdx][t.dataset.sentCollabIncField] = t.value;
           }
         }
         if (draftStudio && t.dataset.draft) {
@@ -5990,6 +6475,33 @@
             showToast(msg);
           } finally {
             isProcessingApplyImage = false;
+          }
+          return;
+        }
+        if (t.id === 'apply-collab-cover-input') {
+          const errEl = document.getElementById('apply-collab-cover-error');
+          const prev = document.getElementById('apply-collab-cover-preview');
+          const prevImg = document.getElementById('apply-collab-cover-preview-img');
+          if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+          const file = t.files && t.files[0];
+          if (!file) return;
+          isProcessingApplyCollabImage = true;
+          try {
+            const dataUrl = await processApplyCoverFile(file);
+            applyCollabDraftCoverImage = dataUrl;
+            if (prevImg) prevImg.src = dataUrl;
+            if (prev) prev.classList.remove('hidden');
+            showToast('已載入套餐封面預覽');
+          } catch (err) {
+            applyCollabDraftCoverImage = '';
+            t.value = '';
+            if (prevImg) prevImg.src = '';
+            if (prev) prev.classList.add('hidden');
+            const msg = (err && err.message) ? err.message : '圖片載入失敗';
+            if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+            showToast(msg);
+          } finally {
+            isProcessingApplyCollabImage = false;
           }
           return;
         }
@@ -6282,6 +6794,105 @@
           } else {
             showToast(cloudRes.ok ? '已更新進駐申請（已同步至雲端與後台）' : cloudSyncFailMessage(cloudRes, '本機已更新'));
           }
+        } else if (form.id === 'edit-sent-collab-app-form' && editingSentCollabAppDraft) {
+          const id = form.dataset.id;
+          const orig = getMyCollabApplications().find(x => x.id === id);
+          if (!orig) return;
+          const fd = new FormData(form);
+          const title = cleanText(fd.get('title'), 80);
+          const rawTag = cleanText(fd.get('tag'), 30);
+          const rawCity = cleanText(fd.get('city'), 20);
+          const location = cleanText(fd.get('location'), 50);
+          const bookingInfo = cleanText(fd.get('bookingInfo'), 150);
+          const contactNote = cleanText(fd.get('contactNote'), 100);
+          const tagline = cleanText(fd.get('tagline'), 180);
+          const description = cleanText(fd.get('description'), 1000);
+          const origPrice = Number(fd.get('origPrice') ?? '');
+          const comboPrice = Number(fd.get('comboPrice') ?? '');
+          const studioIds = fd.getAll('collabStudioIds').map(x => cleanText(x, 80)).filter(Boolean);
+
+          if (!title) { showToast('請填寫聯名套餐名稱'); return; }
+          if (!rawTag || !COLLAB_TAGS.includes(rawTag)) { showToast('請選擇企劃類型'); return; }
+          if (!rawCity || !CITIES.includes(rawCity)) { showToast('請選擇主要合作縣市'); return; }
+          if (!location) { showToast('請填寫合作地區／取貨方式說明'); return; }
+          if (!bookingInfo) { showToast('請填寫預訂規則與出貨須知'); return; }
+          if (!Number.isFinite(origPrice) || origPrice < 0 || !Number.isFinite(comboPrice) || comboPrice < 0) {
+            showToast('原價與聯名優惠價須為大於或等於 0 的數字'); return;
+          }
+          const rawIncludes = Array.isArray(editingSentCollabAppDraft.includes) ? editingSentCollabAppDraft.includes : [];
+          if (rawIncludes.length === 0) { showToast('請至少填寫一項套餐包含明細'); return; }
+          const cleanedIncludes = [];
+          for (let i = 0; i < rawIncludes.length; i++) {
+            const inc = rawIncludes[i] || {};
+            const sName = cleanText(inc.studioName, 40);
+            const sItem = cleanText(inc.item, 150);
+            if (!sName || !sItem) {
+              showToast(`請完整填寫第 ${i + 1} 項的提供店家名稱與項目內容`); return;
+            }
+            cleanedIncludes.push({ studioName: sName, item: sItem });
+          }
+
+          const city = normalizeCity(rawCity, location);
+          const updatedApp = {
+            ...orig,
+            title: title,
+            tag: rawTag,
+            city: city,
+            location: location,
+            studioIds: studioIds,
+            origPrice: Math.round(origPrice),
+            comboPrice: Math.round(comboPrice),
+            bookingInfo: bookingInfo,
+            contactNote: contactNote,
+            tagline: tagline || '雙店攜手推出的限定聯名優惠套餐。',
+            description: description,
+            includes: cleanedIncludes,
+            updatedAt: new Date().toLocaleDateString('zh-TW')
+          };
+
+          let cloudRes = { ok: true };
+          if (updatedApp.status !== 'withdrawn') {
+            const localCol = state.collaborations.find(c => c.id === id) || {};
+            const descWithContact = contactNote
+              ? (updatedApp.description ? `${updatedApp.description}\n[審核聯繫：${contactNote}]` : `[審核聯繫：${contactNote}]`)
+              : (updatedApp.description || '由獨立工作室聯名提案之合作企劃。');
+            const updatedCollab = {
+              ...localCol,
+              id: updatedApp.id,
+              title: updatedApp.title,
+              tag: updatedApp.tag,
+              city: updatedApp.city,
+              location: updatedApp.location,
+              studioIds: updatedApp.studioIds,
+              origPrice: updatedApp.origPrice,
+              comboPrice: updatedApp.comboPrice,
+              certified: false,
+              status: 'pending',
+              coverImage: updatedApp.coverImage,
+              tagline: updatedApp.tagline,
+              description: descWithContact,
+              bookingInfo: updatedApp.bookingInfo,
+              includes: updatedApp.includes
+            };
+            cloudRes = await manageClientCollabAppInCloud(id, orig.editToken, 'edit', updatedCollab);
+            if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
+              showToast(cloudSyncFailMessage(cloudRes, ''));
+              closeModal(false);
+              await syncFromSupabase(false);
+              return;
+            }
+            state.collaborations = state.collaborations.map(c => c.id === id ? updatedCollab : c);
+          }
+
+          state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? updatedApp : a);
+          saveState();
+          closeModal(false);
+          renderFront();
+          if (updatedApp.status === 'withdrawn') {
+            showToast('已更新套餐申請內容（目前為已收回狀態，點擊「重新送出」即可送審）');
+          } else {
+            showToast(cloudRes.ok ? '已更新跨店合作套餐申請（已同步至雲端與後台）' : cloudSyncFailMessage(cloudRes, '本機已更新'));
+          }
         } else if (form.id === 'edit-sent-comment-form') {
           const id = form.dataset.id;
           const reopenStudioId = form.dataset.reopenStudioId || '';
@@ -6407,6 +7018,9 @@
           }
           const idx = state.collaborations.findIndex(x => x.id === savedCollab.id);
           if (idx >= 0) state.collaborations[idx] = savedCollab; else state.collaborations.unshift(savedCollab);
+          if (Array.isArray(state.myCollabApplications)) {
+            state.myCollabApplications = state.myCollabApplications.map(a => a.id === savedCollab.id && a.status !== 'withdrawn' ? { ...a, status: savedCollab.status } : a);
+          }
           saveState(); editingCollabId = null; draftCollab = null; renderAdmin(); showToast('已儲存並同步跨店合作套餐！');
         } else if (form.id === 'site-edit-form') {
           const fd = new FormData(form);
@@ -6586,6 +7200,118 @@
             applySubmittedStudioName = newStudio.name;
             renderAll();
             showToast(`已送出「${newStudio.name}」進駐申請，待後台審核與設定上架方案後生效！`);
+          } catch (err) {
+            showToast('雲端連線失敗，請稍後再試');
+          } finally {
+            setFormSubmitting(form, false);
+          }
+        } else if (form.id === 'apply-collab-form') {
+          if (form.dataset.submitting === '1') return;
+          if (isProcessingApplyCollabImage) { showToast('圖片正在處理中，請稍候再送出'); return; }
+          const rlCheck = checkRateLimit('apply_collab', 20000, false);
+          if (!rlCheck.allowed) { showToast(`申請送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
+          const fd = new FormData(form);
+          const title = cleanText(fd.get('title'), 80);
+          const rawTag = cleanText(fd.get('tag'), 30);
+          const rawCity = cleanText(fd.get('city'), 20);
+          const location = cleanText(fd.get('location'), 50);
+          const bookingInfo = cleanText(fd.get('bookingInfo'), 150);
+          const contactNote = cleanText(fd.get('contactNote'), 100);
+          const tagline = cleanText(fd.get('tagline'), 180);
+          const description = cleanText(fd.get('description'), 1000);
+          const rawOrigStr = String(fd.get('origPrice') ?? '').trim();
+          const rawComboStr = String(fd.get('comboPrice') ?? '').trim();
+          const origPrice = Number(rawOrigStr);
+          const comboPrice = Number(rawComboStr);
+          const studioIds = fd.getAll('collabStudioIds').map(x => cleanText(x, 80)).filter(Boolean);
+
+          if (form.elements.title) form.elements.title.value = title;
+          if (form.elements.location) form.elements.location.value = location;
+          if (form.elements.bookingInfo) form.elements.bookingInfo.value = bookingInfo;
+          if (form.elements.contactNote) form.elements.contactNote.value = contactNote;
+          if (form.elements.tagline) form.elements.tagline.value = tagline;
+          if (form.elements.description) form.elements.description.value = description;
+
+          if (!title) { showToast('請填寫聯名套餐名稱（不可為純空白）'); return; }
+          if (!rawTag || !COLLAB_TAGS.includes(rawTag)) { showToast('請選擇企劃類型'); return; }
+          if (!rawCity || !CITIES.includes(rawCity)) { showToast('請選擇主要合作縣市'); return; }
+          if (!location) { showToast('請填寫合作地區／取貨方式說明'); return; }
+          if (!rawOrigStr || !Number.isFinite(origPrice) || origPrice < 0 || origPrice > 10000000) {
+            showToast('原價合計須為 0 至 10,000,000 之間的數字'); return;
+          }
+          if (!rawComboStr || !Number.isFinite(comboPrice) || comboPrice < 0 || comboPrice > 10000000) {
+            showToast('聯名優惠價須為 0 至 10,000,000 之間的數字'); return;
+          }
+          if (!bookingInfo) { showToast('請填寫預訂規則與出貨須知'); return; }
+
+          const rawIncludes = Array.isArray(applyCollabDraftIncludes) ? applyCollabDraftIncludes : [];
+          if (rawIncludes.length === 0) { showToast('請至少填寫一項套餐包含明細'); return; }
+          const cleanedIncludes = [];
+          for (let i = 0; i < rawIncludes.length; i++) {
+            const inc = rawIncludes[i] || {};
+            const sName = cleanText(inc.studioName, 40);
+            const sItem = cleanText(inc.item, 150);
+            if (!sName || !sItem) {
+              showToast(`請完整填寫第 ${i + 1} 項的提供店家名稱與項目內容`);
+              return;
+            }
+            cleanedIncludes.push({ studioName: sName, item: sItem });
+          }
+
+          const city = normalizeCity(rawCity, location);
+          const finalTagline = tagline || '雙店攜手推出的限定聯名優惠套餐。';
+          const descWithContact = contactNote
+            ? (description ? `${description}\n[審核聯繫：${contactNote}]` : `[審核聯繫：${contactNote}]`)
+            : (description || '由獨立工作室聯名提案之合作企劃。');
+          const editToken = generateEditToken();
+          const coverImg = safeUrl(applyCollabDraftCoverImage, '') || makeCoverSvg('#F3E6D8', '#E6EDE3', '#224937', title, '跨店合作聯名企劃');
+
+          const newCollab = {
+            id: 'collab-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            title: title,
+            tag: rawTag,
+            city: city,
+            location: location,
+            studioIds: studioIds,
+            origPrice: Math.round(origPrice),
+            comboPrice: Math.round(comboPrice),
+            certified: false,
+            status: 'pending',
+            coverImage: coverImg,
+            tagline: finalTagline,
+            description: descWithContact,
+            bookingInfo: bookingInfo,
+            includes: cleanedIncludes
+          };
+
+          setFormSubmitting(form, true, '送出申請中...');
+          try {
+            if (isSupabaseConfigured()) {
+              const { error } = await getSupabaseClient().from('collaborations').insert(toSupabaseCollab(newCollab));
+              if (error) {
+                showToast('雲端送出失敗：' + error.message);
+                return;
+              }
+              await registerClientRecordInCloud('collaborations', newCollab.id, editToken);
+            }
+            checkRateLimit('apply_collab', 20000, true);
+            state.collaborations.unshift(newCollab);
+            if (!Array.isArray(state.myCollabApplications)) state.myCollabApplications = [];
+            state.myCollabApplications.unshift({
+              ...newCollab,
+              description: description,
+              contactNote: contactNote,
+              editToken: editToken,
+              createdAt: new Date().toLocaleDateString('zh-TW'),
+              updatedAt: ''
+            });
+            saveState();
+            form.reset();
+            applyCollabDraftCoverImage = '';
+            applyCollabDraftIncludes = [{ studioName: '', item: '' }, { studioName: '', item: '' }];
+            applyCollabSubmittedTitle = newCollab.title;
+            renderAll();
+            showToast(`已送出「${newCollab.title}」跨店合作套餐申請，待審核核准後即可上架！`);
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
