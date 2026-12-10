@@ -3400,6 +3400,7 @@
         const targetId = parts[1] ? decodeURIComponent(parts[1]) : '';
         if (targetId) {
           if (tab === 'collab') { currentCollabId = targetId; currentStudioId = null; }
+          else if (tab === 'requests') { currentStudioId = null; currentCollabId = null; }
           else { currentStudioId = targetId; currentCollabId = null; }
         } else {
           currentStudioId = null; currentCollabId = null;
@@ -3615,7 +3616,1417 @@
           </div>
         `;
       }
-            function updateExpireCountdowns() {
+
+      function renderRequestBoardResults() {
+        const container = document.getElementById('requests-board-results');
+        if (!container) return;
+        const q = (requestFilters.q || '').trim().toLowerCase();
+        const list = getPublicRequests().filter((r) => {
+          if (q) {
+            const hay = `${r.title} ${r.category} ${r.city} ${r.location} ${r.budget} ${r.description} ${r.customerName}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          if (requestFilters.city !== '全部' && r.city !== requestFilters.city) return false;
+          if (requestFilters.category !== '全部' && r.category !== requestFilters.category) return false;
+          if (requestFilters.status === 'open' && r.status !== 'open') return false;
+          return true;
+        });
+
+        if (list.length === 0) {
+          container.innerHTML = `
+            <div style="text-align:center; padding:24px 12px;">
+              <p class="body-text" style="font-weight:700;">目前尚無符合條件的需求貼文</p>
+              <p class="sub-text" style="color:var(--muted); margin-top:4px;">歡迎使用上方表單成為第一位發布需求的探索者，讓合適的獨立工作室主動聯繫您！</p>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = `
+          <div class="sub-text" style="color:var(--muted); margin-bottom:10px;">目前共有 <strong>${list.length}</strong> 則顧客需求（獨立工作室可直接點擊「複製聯繫方式」與需求者洽談）</div>
+          <div style="display:flex; flex-direction:column; gap:12px;">
+            ${list.map((r) => {
+              const isFulfilled = r.status === 'fulfilled';
+              const isMine = isMyRequestId(r.id);
+              const cityDisplay = r.city === '全台皆可' ? '全台皆可' : cityLabel(r.city);
+              return `
+                <div class="comment-item" style="background:var(--ivory); padding:14px;">
+                  <div class="comment-item-head" style="flex-wrap:wrap; margin-bottom:8px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                      <strong class="body-text" style="font-weight:700;">${esc(r.title)}</strong>
+                      ${isMine ? '<span class="pill pill-sage" style="font-size:10px;">我發布的</span>' : ''}
+                    </div>
+                    <span class="pill ${isFulfilled ? 'pill-peach' : 'pill-sage'}">${isFulfilled ? '✓ 已找到工作室' : '🟢 徵求中'}</span>
+                  </div>
+                  <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                    <span class="pill pill-sage">${esc(r.category)}</span>
+                    <span class="pill pill-peach">${esc(cityDisplay)}${r.location ? ` ・ ${esc(r.location)}` : ''}</span>
+                    <span class="pill pill-peach">預算：${esc(r.budget)}</span>
+                    ${r.neededDate ? `<span class="pill pill-sage">期望日期：${esc(r.neededDate)}</span>` : ''}
+                  </div>
+                  <p class="body-text" style="margin-bottom:10px;">${esc(r.description)}</p>
+                  <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding-top:10px; border-top:1px dashed var(--hairline);">
+                    <div class="sub-text" style="color:var(--muted);">
+                      需求者：<strong>${esc(r.customerName)}</strong> ｜ 聯繫方式：<strong style="color:var(--forest);">${esc(r.contact)}</strong> ｜ 發布日期：${esc(r.createdAt || '')}
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" class="btn btn-sage btn-sm" data-action="copy-text" data-label="需求聯繫方式" data-val="${esc(r.contact)}">📋 複製聯繫方式</button>
+                      ${isMine ? `
+                        <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-request" data-id="${esc(r.id)}">編輯</button>
+                        ${isFulfilled
+                          ? `<button type="button" class="btn btn-sage btn-sm" data-action="reopen-sent-request" data-id="${esc(r.id)}">重新徵求</button>`
+                          : `<button type="button" class="btn btn-peach btn-sm" data-action="fulfill-sent-request" data-id="${esc(r.id)}">標記已找到</button>`
+                        }
+                        <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-request" data-id="${esc(r.id)}">刪除</button>
+                      ` : ''}
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      function renderFront() {
+        const main = document.getElementById('main-content');
+        if (!main) return;
+        const st = state.site;
+        const principles = Array.isArray(st.principles) && st.principles.length > 0 ? st.principles : DEFAULT_DATA.site.principles;
+
+        if (frontTab === 'home') {
+          main.innerHTML = `
+            <section class="hero">
+              <div class="hero-grid">
+                <img src="${esc(safeUrl(st.heroImg1, ''))}" alt="獨立創作作品 1" onerror="this.style.display='none'" />
+                <div class="hero-right">
+                  <img src="${esc(safeUrl(st.heroImg2, ''))}" alt="獨立創作作品 2" onerror="this.style.display='none'" />
+                  <img src="${esc(safeUrl(st.heroImg3, ''))}" alt="獨立創作作品 3" onerror="this.style.display='none'" />
+                </div>
+              </div>
+              <div class="hero-overlay">
+                <h1>${esc(st.heroLine1)}<br>${esc(st.heroLine2)}</h1>
+                <div class="hero-badge">${esc(st.heroBadge)}</div>
+              </div>
+            </section>
+
+            <section class="card origin-card">
+              <span class="pill pill-peach">${esc(st.nameOriginBadge)}</span>
+              <h2 class="section-heading" style="margin-top:10px;">${esc(st.nameOriginTitle)}</h2>
+              <p class="body-text" style="color:var(--muted); margin-top:8px;">${esc(st.nameOriginDesc)}</p>
+            </section>
+
+            <section class="card stack" style="gap:16px;">
+              <div>
+                <span class="pill pill-sage">${esc(st.whyBadge)}</span>
+                <h2 class="section-heading" style="margin-top:10px;">${esc(st.whyTitle)}</h2>
+                <p class="body-text" style="color:var(--muted); margin-top:8px;">${esc(st.whyDesc1)}</p>
+                <p class="body-text" style="color:var(--muted); margin-top:8px;">${esc(st.whyDesc2)}</p>
+              </div>
+              <div class="grid-3">
+                ${principles.map((p) => `
+                  <div class="card" style="background:var(--linen); padding:16px;">
+                    <div class="principle-title-text" style="color:var(--forest);">${esc(p.title)}</div>
+                    <p class="principle-text" style="color:var(--muted); margin-top:6px;">${esc(p.desc)}</p>
+                  </div>
+                `).join('')}
+              </div>
+              <div style="background:var(--sand); border-left:4px solid var(--forest); border-radius:12px; padding:14px 18px;">
+                <p class="quote-text" style="color:var(--forest);">${esc(st.quote)}</p>
+                <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.quoteAuthor)}</p>
+              </div>
+            </section>
+
+            <section id="help-compare-section" class="stack" style="gap:14px;">
+              <div style="text-align:center;">
+                <h2 class="section-heading">${esc(st.helpSectionTitle)}</h2>
+                <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.helpSectionSub)}</p>
+                <div class="help-toggle-bar">
+                  <button type="button" class="help-toggle-btn ${homeHelpRole === 'customer' ? 'active' : ''}" data-action="switch-help-role" data-role="customer">${esc(st.helpRoleCustomerLabel)}</button>
+                  <button type="button" class="help-toggle-btn ${homeHelpRole === 'studio' ? 'active' : ''}" data-action="switch-help-role" data-role="studio">${esc(st.helpRoleStudioLabel)}</button>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div class="help-card ${homeHelpRole !== 'customer' ? 'help-mobile-hidden' : ''}" data-help-card="customer">
+                  <div class="help-card-head">
+                    <div class="help-card-title"><span class="help-dot"></span><span class="help-card-title-text">${esc(st.helpCustomerTitle)}</span></div>
+                    <p class="help-item-desc-text" style="color:var(--muted);">${esc(st.helpCustomerBefore)}</p>
+                  </div>
+                  <div>
+                    ${(st.helpCustomerItems || []).map((it, i) => `
+                      <div class="help-item">
+                        <span class="help-num">${i + 1}</span>
+                        <div>
+                          <div class="help-item-title-text">${esc(it.title)}</div>
+                          <div class="help-item-desc-text" style="color:var(--muted); margin-top:2px;">${esc(it.desc)}</div>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+                <div class="help-card ${homeHelpRole !== 'studio' ? 'help-mobile-hidden' : ''}" data-help-card="studio">
+                  <div class="help-card-head">
+                    <div class="help-card-title"><span class="help-dot"></span><span class="help-card-title-text">${esc(st.helpStudioTitle)}</span></div>
+                    <p class="help-item-desc-text" style="color:var(--muted);">${esc(st.helpStudioBefore)}</p>
+                  </div>
+                  <div>
+                    ${(st.helpStudioItems || []).map((it, i) => `
+                      <div class="help-item">
+                        <span class="help-num">${i + 1}</span>
+                        <div>
+                          <div class="help-item-title-text">${esc(it.title)}</div>
+                          <div class="help-item-desc-text" style="color:var(--muted); margin-top:2px;">${esc(it.desc)}</div>
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="grid-2">
+              <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+                <div>
+                  <span class="pill pill-peach">${esc(st.ctaCustomerBadge)}</span>
+                  <h2 class="section-heading" style="margin-top:10px;">${esc(st.ctaCustomerTitle)}</h2>
+                  <p class="body-text" style="color:var(--muted); margin-top:6px;">${esc(st.ctaCustomerDesc)}</p>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="explore" data-mode="studio">${esc(st.ctaCustomerBtnExplore)}</button>
+                  <button type="button" class="btn btn-ivory" data-action="go-tab" data-tab="collab">${esc(st.ctaCustomerBtnCollab)}</button>
+                </div>
+              </div>
+              <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.2); display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+                <div>
+                  <span class="pill pill-sage" style="background:rgba(255,254,250,0.75);">${esc(st.ctaStudioBadge)}</span>
+                  <h2 class="section-heading" style="color:var(--forest); margin-top:10px;">${esc(st.ctaStudioTitle)}</h2>
+                  <p class="body-text" style="color:var(--forest); margin-top:6px;">${esc(st.ctaStudioDesc)}</p>
+                </div>
+                <div>
+                  <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="profile">${esc(st.ctaStudioBtn)}</button>
+                </div>
+              </div>
+            </section>
+          `;
+        } else if (frontTab === 'explore') {
+          const isCollabMode = exploreMode === 'collab';
+          const approvedStudioCount = getApprovedStudios().length;
+          const approvedCollabCount = getApprovedCollabs().length;
+          main.innerHTML = `
+            <section>
+              <h1 class="section-heading">${esc(isCollabMode ? st.collabTitle : st.exploreTitle)}</h1>
+              <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(isCollabMode ? st.collabSub : st.exploreSub)}</p>
+              <div style="display:inline-flex; background:var(--sand); padding:4px; border-radius:999px; border:1px solid var(--hairline); margin-top:12px; flex-wrap:wrap; gap:4px;">
+                <button type="button" class="help-toggle-btn ${!isCollabMode ? 'active' : ''}" data-action="switch-explore-mode" data-mode="studio">🏠 獨立工作室 (${approvedStudioCount})</button>
+                <button type="button" class="help-toggle-btn ${isCollabMode ? 'active' : ''}" data-action="switch-explore-mode" data-mode="collab">🤝 ${esc(st.navCollab || '跨店合作')} (${approvedCollabCount})</button>
+              </div>
+              ${!isCollabMode ? `
+                <div class="filter-bar">
+                  <div class="filter-search-wrap">
+                    <input class="input" type="search" data-filter="q" value="${esc(filters.q)}" placeholder="🔍 搜尋工作室名稱、服務項目、地區或關鍵字..." />
+                  </div>
+                  <div class="filter-scroll-row">
+                    <select class="select" data-filter="city" aria-label="篩選縣市">${cityOptionsHTML(filters.city, true)}</select>
+                    <select class="select" id="explore-district-select" data-filter="district" aria-label="篩選所在地區">${exploreDistrictOptionsHTML(filters.city, filters.district)}</select>
+                    <select class="select" data-filter="category" aria-label="篩選分類">
+                      <option value="全部" ${filters.category === '全部' ? 'selected' : ''}>全部分類</option>
+                      ${CATEGORIES.map(c => `<option value="${esc(c)}" ${filters.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                    </select>
+                    <select class="select" data-filter="budget" aria-label="篩選預算">
+                      ${BUDGET_OPTIONS.map(b => `<option value="${esc(b.value)}" ${filters.budget === b.value ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}
+                    </select>
+                    <button type="button" class="btn btn-ivory btn-sm" data-action="reset-filters">重設</button>
+                  </div>
+                </div>
+                <div id="explore-results"></div>
+              ` : `
+                <div class="filter-bar">
+                  <div class="filter-search-wrap">
+                    <input class="input" type="search" data-collab-filter="q" value="${esc(collabFilters.q)}" placeholder="🔍 搜尋聯名套餐、合作工作室或贈禮關鍵字..." />
+                  </div>
+                  <div class="filter-scroll-row">
+                    <select class="select" data-collab-filter="city" aria-label="篩選地區">${cityOptionsHTML(collabFilters.city, true)}</select>
+                    <select class="select" data-collab-filter="tag" aria-label="篩選企劃類型">
+                      <option value="全部" ${collabFilters.tag === '全部' ? 'selected' : ''}>全部類型</option>
+                      ${COLLAB_TAGS.map(t => `<option value="${esc(t)}" ${collabFilters.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+                    </select>
+                    <button type="button" class="btn btn-ivory btn-sm" data-action="reset-collab-filters">重設</button>
+                  </div>
+                </div>
+                <div id="collab-results"></div>
+              `}
+            </section>
+          `;
+          if (isCollabMode) renderCollabResults();
+          else renderExploreResults();
+        } else if (frontTab === 'saved') {
+          const savedStudios = getApprovedStudios().filter(s => state.savedIds.indexOf(s.id) !== -1);
+          main.innerHTML = `
+            <section class="stack">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div>
+                  <h1 class="section-heading">${esc(st.savedTitle)} (${savedStudios.length})</h1>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.savedSub)}</p>
+                </div>
+                ${savedStudios.length > 0 ? `<button type="button" class="btn btn-forest btn-sm" data-action="compare-saved">⚖️ 一鍵並排比較已收藏工作室</button>` : ''}
+              </div>
+              ${savedStudios.length === 0
+                ? `<div class="card" style="text-align:center; padding:36px;">
+                     <p class="body-text" style="font-weight:700;">目前還沒有收藏任何工作室</p>
+                     <p class="sub-text" style="color:var(--muted); margin-top:6px;">先去探索全台獨立工作室，把喜歡的店家收進清單吧！</p>
+                     <button type="button" class="btn btn-forest" style="margin-top:14px;" data-action="go-tab" data-tab="explore" data-mode="studio">前往探索 →</button>
+                   </div>`
+                : `<div class="studio-grid">${savedStudios.map(renderStudioCardHTML).join('')}</div>`
+              }
+            </section>
+          `;
+        } else if (frontTab === 'profile') {
+          const myApps = getMyApplications();
+          const myCollabApps = getMyCollabApplications();
+          const myCmts = getMyComments();
+          const approvedPartners = getApprovedStudios();
+          main.innerHTML = `
+            <section class="stack">
+              <div class="card stack" style="gap:14px;">
+                <div>
+                  ${st.profileBadge ? `<span class="pill pill-sage">${esc(st.profileBadge)}</span>` : ''}
+                  <h1 class="section-heading" style="${st.profileBadge ? 'margin-top:10px;' : ''}">${esc(st.profileTitle)}</h1>
+                  ${st.profileSub ? `<p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.profileSub)}</p>` : ''}
+                  <div style="display:inline-flex; background:var(--sand); padding:4px; border-radius:999px; border:1px solid var(--hairline); margin-top:12px; flex-wrap:wrap; gap:4px;">
+                    <button type="button" class="help-toggle-btn ${applyMode === 'studio' ? 'active' : ''}" data-action="switch-apply-mode" data-mode="studio">🏠 工作室進駐申請</button>
+                    <button type="button" class="help-toggle-btn ${applyMode === 'collab' ? 'active' : ''}" data-action="switch-apply-mode" data-mode="collab">🤝 跨店合作套餐申請</button>
+                  </div>
+                </div>
+                ${applyMode === 'studio' ? `
+                  ${applySubmittedStudioName ? `
+                    <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
+                      <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applySubmittedStudioName)}」的進駐申請！</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的聯繫方式與您確認實拍作品、上架方案與相關設定，審核確認後即會公開上架。</p>
+                    </div>
+                  ` : ''}
+                  <form id="apply-form" class="stack" style="gap:12px;">
+                    <div class="grid-2">
+                      <div><label class="label">工作室名稱 *</label><input class="input" name="name" required maxlength="40" placeholder="例如：暮色花藝工作室" /></div>
+                      <div>
+                        <label class="label">服務分類 *</label>
+                        <select class="select" name="category" required>
+                          <option value="" selected>請選擇分類</option>
+                          ${CATEGORIES.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+                        </select>
+                      </div>
+                    </div>
+                    <div class="grid-3">
+                      <div>
+                        <label class="label">所在縣市 *</label>
+                        <select class="select" name="city" id="apply-city-select" required>
+                          <option value="" selected>請選擇縣市</option>
+                          ${cityOptionsHTML('', false)}
+                        </select>
+                      </div>
+                      <div><label class="label">所在地區 *</label><select class="select" name="district" id="apply-district-select" required>${districtOptionsHTML('', '')}</select></div>
+                      <div><label class="label">最低起價（新台幣）*</label><input class="input" type="number" name="minPrice" required min="0" max="1000000" value="1000" /></div>
+                    </div>
+                    <div><label class="label">詳細地址／交通說明 *</label><input class="input" name="address" required maxlength="150" placeholder="例如：台北市大安區XX巷XX號/捷運忠孝復興站步行 5 分鐘" /></div>
+                    <div><label class="label">預約規則說明 *</label><input class="input" name="bookingInfo" required maxlength="150" placeholder="例如：每週二公休｜採預約制，客製項目請提前 3 日聯繫" /></div>
+                    <div>
+                      <label class="label" for="apply-cover-input">代表工作室封面圖案（支援 JPG、PNG、WebP，檔案大小上限 2MB）</label>
+                      <input class="input" type="file" id="apply-cover-input" name="coverFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">只能上傳 2MB 以內的圖片（若未上傳將先使用預設封面）。</div>
+                      <div id="apply-cover-error" class="error-text hidden"></div>
+                      <div id="apply-cover-preview" class="${applyDraftCoverImage ? '' : 'hidden'}" style="margin-top:8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                        <img id="apply-cover-preview-img" src="${esc(safeUrl(applyDraftCoverImage, ''))}" alt="工作室圖案預覽" style="width:128px; height:80px; object-fit:cover; border-radius:12px; border:1px solid var(--hairline); background:var(--sand);" />
+                        <button type="button" class="btn btn-ivory btn-sm" data-action="clear-apply-cover">移除圖片</button>
+                      </div>
+                    </div>
+                    <div><label class="label">一句理念（上限 180 字）</label><input class="input" name="tagline" maxlength="180" placeholder="用一句話介紹你們的風格特色與創作溫度..." /></div>
+                    <div><label class="label">品牌故事（上限 1000 字）</label><textarea class="textarea" name="story" rows="3" maxlength="1000" placeholder="分享品牌成立初衷、用料堅持、客製服務流程或擅長項目..."></textarea></div>
+                    <div class="grid-2">
+                      <div><label class="label">LINE ID / 顯示名稱（選填）</label><input class="input" name="line" maxlength="100" placeholder="例如：yourline" /></div>
+                      <div><label class="label">自訂 LINE 連結網址（選填）</label><input class="input" name="lineUrl" placeholder="https://lin.ee/..." /></div>
+                    </div>
+                    <div class="grid-2">
+                      <div><label class="label">Instagram 帳號（選填）</label><input class="input" name="ig" maxlength="100" placeholder="例如：your.studio" /></div>
+                      <div><label class="label">自訂 IG 連結網址（選填）</label><input class="input" name="igUrl" placeholder="https://www.instagram.com/..." /></div>
+                    </div>
+                    <div>
+                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <span class="label" style="margin:0;">服務項目與價格 *</span>
+                        <button type="button" class="btn btn-sage btn-sm" data-action="apply-add-service">+ 新增服務項目</button>
+                      </div>
+                      <div id="apply-services-list">${renderApplyServicesHTML()}</div>
+                    </div>
+                    <button type="submit" class="btn btn-forest">送出工作室進駐申請</button>
+                  </form>
+                ` : `
+                  ${applyCollabSubmittedTitle ? `
+                    <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
+                      <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applyCollabSubmittedTitle)}」的跨店合作套餐申請！</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navExplore || '探索')} → ${esc(st.navCollab)}」專區。</p>
+                    </div>
+                  ` : ''}
+                  <div class="compare-notice">
+                    🤝 歡迎兩間（含以上）風格相近的工作室聯手提案！套餐送出後需經平台審核通過，才會正式公開上架。
+                  </div>
+                  <form id="apply-collab-form" class="stack" style="gap:12px;">
+                    <div class="grid-2">
+                      <div><label class="label">聯名套餐名稱 *</label><input class="input" name="title" required maxlength="80" placeholder="例如：七夕雙人浪漫花藝香氛組" /></div>
+                      <div>
+                        <label class="label">企劃類型 *</label>
+                        <select class="select" name="tag" required>
+                          <option value="" selected>請選擇類型</option>
+                          ${COLLAB_TAGS.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}
+                        </select>
+                      </div>
+                    </div>
+                    <div class="grid-2">
+                      <div>
+                        <label class="label">主要合作縣市 *</label>
+                        <select class="select" name="city" required>
+                          <option value="" selected>請選擇縣市</option>
+                          ${cityOptionsHTML('', false)}
+                        </select>
+                      </div>
+                      <div><label class="label">合作地區／取貨方式說明 *</label><input class="input" name="location" required maxlength="50" placeholder="例如：台北市大安區／可雙店自取或合併宅配" /></div>
+                    </div>
+                    <div class="grid-2">
+                      <div><label class="label">原價合計（新台幣）*</label><input class="input" type="number" name="origPrice" required min="0" max="10000000" value="2500" /></div>
+                      <div><label class="label">聯名優惠價（新台幣）*</label><input class="input" type="number" name="comboPrice" required min="0" max="10000000" value="2100" /></div>
+                    </div>
+                    ${approvedPartners.length > 0 ? `
+                      <div>
+                        <label class="label">勾選參與合作的已進駐工作室（選填，若夥伴尚未進駐可直接填寫於下方明細）</label>
+                        <div class="studio-check-grid">
+                          ${approvedPartners.map(p => `
+                            <label class="studio-check-item">
+                              <input type="checkbox" name="collabStudioIds" value="${esc(p.id)}" />
+                              <span>${esc(p.name)}</span>
+                            </label>
+                          `).join('')}
+                        </div>
+                      </div>
+                    ` : ''}
+                    <div>
+                      <label class="label" for="apply-collab-cover-input">套餐封面圖案（支援 JPG、PNG、WebP，檔案大小上限 2MB）</label>
+                      <input class="input" type="file" id="apply-collab-cover-input" name="coverFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">只能上傳 2MB 以內的圖片（若未上傳將先使用預設聯名封面）。</div>
+                      <div id="apply-collab-cover-error" class="error-text hidden"></div>
+                      <div id="apply-collab-cover-preview" class="${applyCollabDraftCoverImage ? '' : 'hidden'}" style="margin-top:8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                        <img id="apply-collab-cover-preview-img" src="${esc(safeUrl(applyCollabDraftCoverImage, ''))}" alt="套餐封面預覽" style="width:128px; height:80px; object-fit:cover; border-radius:12px; border:1px solid var(--hairline); background:var(--sand);" />
+                        <button type="button" class="btn btn-ivory btn-sm" data-action="clear-apply-collab-cover">移除圖片</button>
+                      </div>
+                    </div>
+                    <div><label class="label">預訂規則與出貨須知 *</label><input class="input" name="bookingInfo" required maxlength="150" placeholder="例如：需提前 5 個工作天預訂｜附雙店聯名限定包裝" /></div>
+                    <div><label class="label">申請窗口聯繫方式（選填，供審核聯繫確認用）</label><input class="input" name="contactNote" maxlength="100" placeholder="例如：LINE @yourline 或 0912345678（管理員審核上架前可編輯調整）" /></div>
+                    <div><label class="label">一句話亮點（上限 180 字）</label><input class="input" name="tagline" maxlength="180" placeholder="用一句話介紹這個聯名組合的魅力與適合贈禮情境..." /></div>
+                    <div><label class="label">企劃詳細說明（上限 1000 字）</label><textarea class="textarea" name="description" rows="3" maxlength="1000" placeholder="說明兩間店的合作理念、組合搭配內容、適合對象或加購規則..."></textarea></div>
+                    <div>
+                      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <span class="label" style="margin:0;">套餐包含明細 *（至少一項）</span>
+                        <button type="button" class="btn btn-sage btn-sm" data-action="apply-collab-add-inc">+ 新增包含項目</button>
+                      </div>
+                      <div id="apply-collab-includes-list">${renderApplyCollabIncludesHTML()}</div>
+                    </div>
+                    <button type="submit" class="btn btn-forest">送出跨店合作套餐申請</button>
+                  </form>
+                `}
+              </div>
+
+              <div class="card stack" style="gap:12px;">
+                <div>
+                  <h2 class="section-heading">${esc(st.inquiriesTitle)} (${state.inquiries.length})</h2>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您在本裝置送出的預約詢問，可隨時編輯內容、收回或刪除。</p>
+                </div>
+                ${state.inquiries.length === 0
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無預約詢問紀錄。點擊任一工作室的服務項目即可送出預約詢問。</p>`
+                  : `<div style="display:flex; flex-direction:column; gap:10px;">
+                       ${state.inquiries.map(inq => {
+                         const isRecalled = inq.status === '已收回';
+                         const pillCls = inq.status === '已完成' ? 'pill-sage' : 'pill-peach';
+                         return `
+                           <div class="comment-item">
+                             <div class="comment-item-head">
+                               <strong class="body-text">${esc(inq.studioName)}</strong>
+                               <span class="pill ${pillCls}">${esc(inq.status)}</span>
+                             </div>
+                             <div class="sub-text" style="font-weight:600;">詢問項目：${esc(inq.service)}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:4px;">稱呼：${esc(inq.customerName)} ｜ 電話：${esc(inq.contact)}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">期望日期：${esc(inq.datePref)} ｜ 送出日期：${esc(inq.createdAt)}${inq.updatedAt ? `（已編輯 ${esc(inq.updatedAt)}）` : ''}</div>
+                             ${inq.note ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">問題：${esc(inq.note)}</div>` : ''}
+                             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-inquiry" data-id="${esc(inq.id)}">編輯</button>
+                               ${isRecalled
+                                 ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-inquiry" data-id="${esc(inq.id)}">重新送出</button>`
+                                 : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-inquiry" data-id="${esc(inq.id)}">收回</button>`
+                               }
+                               <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-inquiry" data-id="${esc(inq.id)}">刪除</button>
+                             </div>
+                           </div>
+                         `;
+                       }).join('')}
+                     </div>`
+                }
+              </div>
+
+              <div class="card stack" style="gap:12px;">
+                <div>
+                  <h2 class="section-heading">我的工作室進駐申請紀錄 (${myApps.length})</h2>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您在本裝置送出的進駐申請資料，可隨時編輯內容、收回申請或刪除紀錄。</p>
+                </div>
+                ${myApps.length === 0
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無在本裝置送出的進駐申請紀錄。</p>`
+                  : `<div style="display:flex; flex-direction:column; gap:10px;">
+                       ${myApps.map(app => {
+                         const statusLabel = app.status === 'approved' ? '已核准上架' : (app.status === 'withdrawn' ? '已收回' : '待審核');
+                         const statusCls = app.status === 'approved' ? 'pill-sage' : 'pill-peach';
+                         return `
+                           <div class="comment-item">
+                             <div class="comment-item-head">
+                               <strong class="body-text">${esc(app.name)}</strong>
+                               <span class="pill ${statusCls}">${statusLabel}</span>
+                             </div>
+                             <div class="sub-text" style="font-weight:600;">${esc(app.category)} ・ ${esc(app.location)} ・ $${Number(app.minPrice || 0).toLocaleString()}起</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:4px;">地址：${esc(app.address)}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">規則：${esc(app.bookingInfo)}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">送出日期：${esc(app.createdAt || '')}${app.updatedAt ? `（已編輯 ${esc(app.updatedAt)}）` : ''}</div>
+                             ${app.tagline ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">理念：${esc(app.tagline)}</div>` : ''}
+                             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-app" data-id="${esc(app.id)}">編輯</button>
+                               ${app.status === 'withdrawn'
+                                 ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-app" data-id="${esc(app.id)}">重新送出</button>`
+                                 : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-app" data-id="${esc(app.id)}">收回</button>`
+                               }
+                               <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-app" data-id="${esc(app.id)}">刪除</button>
+                             </div>
+                           </div>
+                         `;
+                       }).join('')}
+                     </div>`
+                }
+              </div>
+
+              <div class="card stack" style="gap:12px;">
+                <div>
+                  <h2 class="section-heading">我的跨店合作套餐申請紀錄 (${myCollabApps.length})</h2>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您在本裝置送出的跨店合作套餐申請，待審核期間可隨時編輯、收回或刪除。</p>
+                </div>
+                ${myCollabApps.length === 0
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無在本裝置送出的跨店合作套餐申請紀錄。</p>`
+                  : `<div style="display:flex; flex-direction:column; gap:10px;">
+                       ${myCollabApps.map(app => {
+                         const statusLabel = app.status === 'approved' ? '已核准上架' : (app.status === 'withdrawn' ? '已收回' : '待審核');
+                         const statusCls = app.status === 'approved' ? 'pill-sage' : 'pill-peach';
+                         const partnerNames = (app.includes || []).map(x => x.studioName).filter(Boolean).join(' × ');
+                         return `
+                           <div class="comment-item">
+                             <div class="comment-item-head">
+                               <strong class="body-text">${esc(app.title)}</strong>
+                               <span class="pill ${statusCls}">${statusLabel}</span>
+                             </div>
+                             <div class="sub-text" style="font-weight:600;">${esc(app.tag)} ・ ${esc(app.location || cityLabel(app.city))} ・ 聯名價 $${Number(app.comboPrice || 0).toLocaleString()}（原價 $${Number(app.origPrice || 0).toLocaleString()}）</div>
+                             ${partnerNames ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">合作店家：${esc(partnerNames)}</div>` : ''}
+                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">預訂須知：${esc(app.bookingInfo)}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">送出日期：${esc(app.createdAt || '')}${app.updatedAt ? `（已編輯 ${esc(app.updatedAt)}）` : ''}</div>
+                             ${app.tagline ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">亮點：${esc(app.tagline)}</div>` : ''}
+                             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-collab-app" data-id="${esc(app.id)}">編輯</button>
+                               ${app.status === 'withdrawn'
+                                 ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-collab-app" data-id="${esc(app.id)}">重新送出</button>`
+                                 : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-collab-app" data-id="${esc(app.id)}">收回</button>`
+                               }
+                               <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-collab-app" data-id="${esc(app.id)}">刪除</button>
+                             </div>
+                           </div>
+                         `;
+                       }).join('')}
+                     </div>`
+                }
+              </div>
+
+              <div class="card stack" style="gap:12px;">
+                <div>
+                  <h2 class="section-heading">我的公開留言紀錄 (${myCmts.length})</h2>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您在本裝置送出的工作室留言，可隨時編輯內容、收回或刪除。</p>
+                </div>
+                ${myCmts.length === 0
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無在本裝置送出的留言紀錄。</p>`
+                  : `<div style="display:flex; flex-direction:column; gap:10px;">
+                       ${myCmts.map(cmt => {
+                         const isRecalled = cmt.status === 'withdrawn';
+                         return `
+                           <div class="comment-item">
+                             <div class="comment-item-head">
+                               <strong class="body-text">${esc(cmt.studioName || '工作室')}（${esc(cmt.author)}）</strong>
+                               <span class="pill ${isRecalled ? 'pill-peach' : 'pill-sage'}">${isRecalled ? '已收回' : '已發布'}</span>
+                             </div>
+                             <div class="body-text" style="margin-top:4px;">${esc(cmt.text)}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:4px;">送出日期：${esc(cmt.createdAt || '')}${cmt.updatedAt ? `（已編輯 ${esc(cmt.updatedAt)}）` : ''}</div>
+                             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-comment" data-id="${esc(cmt.id)}">編輯</button>
+                               ${isRecalled
+                                 ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-comment" data-id="${esc(cmt.id)}">重新發布</button>`
+                                 : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-comment" data-id="${esc(cmt.id)}">收回</button>`
+                               }
+                               <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-comment" data-id="${esc(cmt.id)}">刪除</button>
+                             </div>
+                           </div>
+                         `;
+                       }).join('')}
+                     </div>`
+                }
+              </div>
+            </section>
+          `;
+        } else if (frontTab === 'requests') {
+          const myReqs = getMyRequests();
+          main.innerHTML = `
+            <section class="stack">
+              <div class="card stack" style="gap:14px;">
+                <div>
+                  <span class="pill pill-peach">🙋‍♀️ 找不到想要的工作室嗎？</span>
+                  <h1 class="section-heading" style="margin-top:10px;">${esc(st.requestsTitle || '我的需求看板')}</h1>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.requestsSub || '在探索工作室找不到完全符合需求的嗎？把你想找的作品或客製需求寫下來，讓合適的獨立工作室主動聯繫您。')}</p>
+                </div>
+                ${requestSubmittedTitle ? `
+                  <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
+                    <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已發布需求「${esc(requestSubmittedTitle)}」！</p>
+                    <p class="sub-text" style="color:var(--forest); margin-top:4px;">您的需求已公開於下方需求看板，合適的獨立工作室看到後將透過您提供的聯繫方式主動與您洽談。</p>
+                  </div>
+                ` : ''}
+                <form id="request-form" class="stack" style="gap:12px;">
+                  <div class="grid-2">
+                    <div><label class="label">需求標題 *（上限 60 字）</label><input class="input" name="title" required maxlength="60" placeholder="例如：客製寵物羊毛氈吊飾、婚禮似顏繪喜帖" /></div>
+                    <div>
+                      <label class="label">需求分類 *</label>
+                      <select class="select" name="category" required>
+                        <option value="" selected>請選擇分類</option>
+                        ${REQUEST_CATEGORIES.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+                      </select>
+                    </div>
+                  </div>
+                  <div class="grid-3">
+                    <div>
+                      <label class="label">希望縣市／方式 *</label>
+                      <select class="select" name="city" required>
+                        ${requestCityOptionsHTML('全台皆可', false)}
+                      </select>
+                    </div>
+                    <div><label class="label">詳細區域／取貨偏好（選填）</label><input class="input" name="location" maxlength="50" placeholder="例如：台北市大安區／可全台宅配" /></div>
+                    <div><label class="label">預算範圍 *（上限 40 字）</label><input class="input" name="budget" required maxlength="40" placeholder="例如：$1,500 - $3,000 或 預算 $2,000 內" /></div>
+                  </div>
+                  <div class="grid-2">
+                    <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" placeholder="例如：陳小姐、小宇" /></div>
+                    <div><label class="label">期望完成／取貨日期（選填）</label><input class="input" type="date" name="neededDate" min="${getTodayDateStr()}" /></div>
+                  </div>
+                  <div><label class="label">聯繫方式 *（供工作室主動聯繫，如 LINE ID / IG 帳號 / 手機）</label><input class="input" name="contact" required maxlength="80" placeholder="例如：LINE ID：@yourline 或 IG：@your.ig 或 0912345678" /></div>
+                  <div><label class="label">需求詳細說明 *（上限 500 字）</label><textarea class="textarea" name="description" rows="3" required maxlength="500" placeholder="請描述理想風格、尺寸、數量、顏色偏好或想詢問的重點，讓工作室能更準確評估回覆您..."></textarea></div>
+                  <div class="sub-text" style="color:var(--muted);">💡 送出後將同步公開於下方「需求看板」供獨立工作室聯繫（建議填寫 LINE ID 或 IG 帳號以保護個人手機隱私）。</div>
+                  <button type="submit" class="btn btn-forest">送出並公開發布需求</button>
+                </form>
+              </div>
+
+              <div class="card stack" style="gap:12px;">
+                <div>
+                  <h2 class="section-heading">📢 公開需求看板</h2>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">獨立創作者與工作室可瀏覽以下顧客需求，若符合您的專長歡迎直接聯繫洽談。</p>
+                </div>
+                <div class="filter-bar" id="requests-filter-bar" style="margin:0;">
+                  <div class="filter-search-wrap">
+                    <input class="input" type="search" data-req-filter="q" value="${esc(requestFilters.q)}" placeholder="🔍 搜尋需求標題、風格、關鍵字或地區..." />
+                  </div>
+                  <div class="filter-scroll-row">
+                    <select class="select" data-req-filter="city" aria-label="篩選需求地區">${requestCityOptionsHTML(requestFilters.city, true)}</select>
+                    <select class="select" data-req-filter="category" aria-label="篩選需求分類">
+                      <option value="全部" ${requestFilters.category === '全部' ? 'selected' : ''}>全部分類</option>
+                      ${REQUEST_CATEGORIES.map(c => `<option value="${esc(c)}" ${requestFilters.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                    </select>
+                    <select class="select" data-req-filter="status" aria-label="篩選需求狀態">
+                      <option value="open" ${requestFilters.status === 'open' ? 'selected' : ''}>僅看徵求中</option>
+                      <option value="all" ${requestFilters.status === 'all' ? 'selected' : ''}>全部狀態</option>
+                    </select>
+                    <button type="button" class="btn btn-ivory btn-sm" data-action="reset-request-filters">重設</button>
+                  </div>
+                </div>
+                <div id="requests-board-results"></div>
+              </div>
+
+              <div class="card stack" style="gap:12px;">
+                <div>
+                  <h2 class="section-heading">我在本裝置提出的需求紀錄 (${myReqs.length})</h2>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">若已找到合適的工作室，可標記為「已找到工作室」，或隨時編輯內容、收回與刪除。</p>
+                </div>
+                ${myReqs.length === 0
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無在本裝置發布的需求紀錄。</p>`
+                  : `<div style="display:flex; flex-direction:column; gap:10px;">
+                       ${myReqs.map(r => {
+                         const isRecalled = r.status === 'withdrawn';
+                         const isFulfilled = r.status === 'fulfilled';
+                         const statusLabel = isRecalled ? '已收回' : (isFulfilled ? '✓ 已找到工作室' : '🟢 徵求中');
+                         const statusCls = (!isRecalled && !isFulfilled) ? 'pill-sage' : 'pill-peach';
+                         const cityDisplay = r.city === '全台皆可' ? '全台皆可' : cityLabel(r.city);
+                         return `
+                           <div class="comment-item">
+                             <div class="comment-item-head">
+                               <strong class="body-text">${esc(r.title)}</strong>
+                               <span class="pill ${statusCls}">${statusLabel}</span>
+                             </div>
+                             <div class="sub-text" style="font-weight:600;">${esc(r.category)} ・ ${esc(cityDisplay)}${r.location ? `（${esc(r.location)}）` : ''} ・ 預算：${esc(r.budget)}</div>
+                             <div class="sub-text" style="margin-top:4px;">${esc(r.description)}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:4px;">稱呼：${esc(r.customerName)} ｜ 聯繫：${esc(r.contact)}${r.neededDate ? ` ｜ 期望日期：${esc(r.neededDate)}` : ''}</div>
+                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">發布日期：${esc(r.createdAt || '')}${r.updatedAt ? `（已編輯 ${esc(r.updatedAt)}）` : ''}</div>
+                             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-request" data-id="${esc(r.id)}">編輯</button>
+                               ${isRecalled
+                                 ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-request" data-id="${esc(r.id)}">重新發布</button>`
+                                 : isFulfilled
+                                   ? `<button type="button" class="btn btn-sage btn-sm" data-action="reopen-sent-request" data-id="${esc(r.id)}">重新徵求</button>`
+                                   : `<button type="button" class="btn btn-peach btn-sm" data-action="fulfill-sent-request" data-id="${esc(r.id)}">標記已找到</button>
+                                      <button type="button" class="btn btn-ivory btn-sm" data-action="withdraw-sent-request" data-id="${esc(r.id)}">收回</button>`
+                               }
+                               <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-request" data-id="${esc(r.id)}">刪除</button>
+                             </div>
+                           </div>
+                         `;
+                       }).join('')}
+                     </div>`
+                }
+              </div>
+            </section>
+          `;
+          renderRequestBoardResults();
+        }
+      }
+
+      function renderAdminStudioForm() {
+        const d = normalizeStudioListingFields(draftStudio);
+        draftStudio = d;
+        const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
+        const disableDate = (d.listingPlan === 'unset' || d.listingPlan === 'unlimited');
+        return `
+          <div class="card stack" style="gap:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <h2 class="section-heading">${state.studios.some(x => x.id === d.id) ? '編輯工作室' : '新增工作室'}：${esc(d.name)}</h2>
+              <button type="button" class="btn btn-ivory btn-sm" data-action="admin-cancel-edit">取消返回列表</button>
+            </div>
+            <form id="studio-edit-form" class="stack" style="gap:12px;">
+              <div class="grid-2">
+                <div><label class="label">工作室名稱 *</label><input class="input" data-draft="name" value="${esc(d.name)}" required maxlength="40" /></div>
+                <div><label class="label">分類</label><select class="select" data-draft="category">${CATEGORIES.map(c => `<option value="${esc(c)}" ${d.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+              </div>
+              <div class="grid-3">
+                <div><label class="label">所在縣市</label><select class="select" id="admin-studio-city-select" data-draft="city">${cityOptionsHTML(d.city, false)}</select></div>
+                <div><label class="label">所在地區</label><select class="select" id="admin-studio-district-select" data-draft-district="location">${districtOptionsHTML(d.city, d.location)}</select></div>
+                <div><label class="label">最低起價</label><input class="input" type="number" data-draft="minPrice" value="${Number(d.minPrice || 0)}" min="0" max="1000000" /></div>
+              </div>
+              <div class="grid-3">
+                <div>
+                  <label class="label">上架狀態</label>
+                  <select class="select" id="admin-draft-status" data-draft="status">
+                    <option value="approved" ${d.status !== 'pending' ? 'selected' : ''}>已核准上架</option>
+                    <option value="pending" ${d.status === 'pending' ? 'selected' : ''}>待審核（前台隱藏）</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="label">平台預約優惠</label>
+                  <select class="select" data-draft="discountRate">
+                    <option value="default" ${d.discountRate === 'default' ? 'selected' : ''}>跟隨全站預設</option>
+                    ${DISCOUNT_OPTIONS.map(o => `<option value="${o.rate}" ${String(d.discountRate) === String(o.rate) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+                  </select>
+                </div>
+                <div style="display:flex; align-items:flex-end; padding-bottom:6px;">
+                  <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:700;">
+                    <input type="checkbox" data-draft-check="certified" ${d.certified ? 'checked' : ''} /> 授予「✓ 優質認證」
+                  </label>
+                </div>
+              </div>
+
+              <div class="admin-site-group" style="padding:12px 14px; gap:10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                  <strong class="sub-text" style="color:var(--forest);">⏱️ 上架期限與收費狀態（到期自動隱藏）</strong>
+                  <span id="admin-draft-listing-badge">${getListingBadgeHTML(d)}</span>
+                </div>
+                ${quickListingButtonsHTML('draft')}
+                <div class="grid-3">
+                  <div>
+                    <label class="label">狀態類型</label>
+                    <select class="select" id="admin-draft-listing-plan" data-draft="listingPlan">
+                      ${LISTING_PLANS.map(p => `<option value="${esc(p.value)}" ${d.listingPlan === p.value ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="label">到期時間（可自訂時分秒）</label>
+                    <input class="input" type="datetime-local" step="1" id="admin-draft-listing-expires" data-draft="listingExpiresAt" value="${esc(d.listingExpiresAt)}" ${disableDate ? 'disabled' : ''} />
+                  </div>
+                  <div>
+                    <label class="label">備註（選填）</label>
+                    <input class="input" data-draft="listingNote" value="${esc(d.listingNote || '')}" maxlength="150" placeholder="例如：12/08 匯款末五碼 12345" />
+                  </div>
+                </div>
+              </div>
+
+              <div><label class="label">詳細地址／交通說明</label><input class="input" data-draft="address" value="${esc(d.address)}" maxlength="150" /></div>
+              <div><label class="label">預約規則說明</label><input class="input" data-draft="bookingInfo" value="${esc(d.bookingInfo)}" maxlength="150" /></div>
+              <div><label class="label">封面圖片網址（支援 https://）</label><input class="input" data-draft="coverImage" value="${esc(d.coverImage)}" /></div>
+              <div><label class="label">一句話理念</label><input class="input" data-draft="tagline" value="${esc(d.tagline)}" maxlength="180" /></div>
+              <div><label class="label">品牌故事</label><textarea class="textarea" data-draft="story" rows="3" maxlength="1000">${esc(d.story)}</textarea></div>
+              <div class="grid-2">
+                <div><label class="label">LINE ID / 顯示名稱</label><input class="input" data-draft="line" value="${esc(d.line)}" maxlength="100" /></div>
+                <div><label class="label">自訂 LINE 連結網址（選填）</label><input class="input" data-draft="lineUrl" value="${esc(d.lineUrl || '')}" placeholder="https://lin.ee/..." /></div>
+              </div>
+              <div class="grid-2">
+                <div><label class="label">Instagram 帳號</label><input class="input" data-draft="ig" value="${esc(d.ig)}" maxlength="100" /></div>
+                <div><label class="label">自訂 IG 連結網址（選填）</label><input class="input" data-draft="igUrl" value="${esc(d.igUrl || '')}" placeholder="https://www.instagram.com/..." /></div>
+              </div>
+              <div class="social-preview-bar">
+                <span style="font-weight:700;">連線預覽：</span>
+                <a id="preview-line-link" class="btn btn-sage btn-sm ${lUrl ? '' : 'hidden'}" href="${esc(lUrl || '#')}" target="_blank" rel="noopener noreferrer">💬 測試 LINE</a>
+                <span id="preview-line-empty" class="${lUrl ? 'hidden' : ''}" style="color:var(--muted);">LINE 未設定</span>
+                <a id="preview-ig-link" class="btn btn-ivory btn-sm ${iUrl ? '' : 'hidden'}" href="${esc(iUrl || '#')}" target="_blank" rel="noopener noreferrer">📷 測試 IG</a>
+                <span id="preview-ig-empty" class="${iUrl ? 'hidden' : ''}" style="color:var(--muted);">IG 未設定</span>
+              </div>
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <span class="label" style="margin:0;">服務項目與價格</span>
+                  <button type="button" class="btn btn-sage btn-sm" data-action="draft-add-service">+ 新增服務項目</button>
+                </div>
+                ${(d.services || []).map((srv, idx) => `
+                  <div class="service-edit-row">
+                    <input class="input" data-srv-idx="${idx}" data-srv-field="name" value="${esc(srv.name)}" placeholder="項目名稱" />
+                    <input class="input" data-srv-idx="${idx}" data-srv-field="price" value="${esc(srv.price)}" placeholder="價格（如 $1,200）" />
+                    <input class="input" data-srv-idx="${idx}" data-srv-field="duration" value="${esc(srv.duration)}" placeholder="時長或備註" />
+                    <button type="button" class="btn btn-danger btn-sm" data-action="draft-del-service" data-idx="${idx}">刪除</button>
+                  </div>
+                `).join('')}
+              </div>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" class="btn btn-ivory" data-action="admin-cancel-edit">取消</button>
+                <button type="submit" class="btn btn-forest">儲存工作室資料</button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+
+      function renderAdminCollabForm() {
+        const d = draftCollab;
+        return `
+          <div class="card stack" style="gap:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <h2 class="section-heading">${state.collaborations.some(x => x.id === d.id) ? '編輯跨店合作' : '新增跨店合作'}</h2>
+              <button type="button" class="btn btn-ivory btn-sm" data-action="admin-cancel-collab">取消返回</button>
+            </div>
+            <form id="collab-edit-form" class="stack" style="gap:12px;">
+              <div class="grid-2">
+                <div><label class="label">企劃標題 *</label><input class="input" data-collab-draft="title" value="${esc(d.title)}" required maxlength="80" /></div>
+                <div><label class="label">企劃標籤</label><select class="select" data-collab-draft="tag">${COLLAB_TAGS.map(t => `<option value="${esc(t)}" ${d.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+              </div>
+              <div class="grid-3">
+                <div><label class="label">縣市</label><select class="select" data-collab-draft="city">${cityOptionsHTML(d.city, false)}</select></div>
+                <div><label class="label">合作地區說明</label><input class="input" data-collab-draft="location" value="${esc(d.location)}" maxlength="50" /></div>
+                <div style="display:flex; align-items:flex-end; padding-bottom:6px;">
+                  <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:700;">
+                    <input type="checkbox" data-collab-draft-check="certified" ${d.certified ? 'checked' : ''} /> 平台聯合推薦
+                  </label>
+                </div>
+              </div>
+              <div class="grid-3">
+                <div><label class="label">原價合計</label><input class="input" type="number" data-collab-draft="origPrice" value="${Number(d.origPrice || 0)}" min="0" /></div>
+                <div><label class="label">聯名優惠價</label><input class="input" type="number" data-collab-draft="comboPrice" value="${Number(d.comboPrice || 0)}" min="0" /></div>
+                <div>
+                  <label class="label">上架狀態</label>
+                  <select class="select" data-collab-draft="status">
+                    <option value="approved" ${d.status !== 'pending' ? 'selected' : ''}>已核准上架</option>
+                    <option value="pending" ${d.status === 'pending' ? 'selected' : ''}>待審核／隱藏草稿</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="label">勾選參與合作的工作室</label>
+                <div class="studio-check-grid">
+                  ${state.studios.map(s => `
+                    <label class="studio-check-item">
+                      <input type="checkbox" data-collab-studio-id="${esc(s.id)}" ${(d.studioIds || []).includes(s.id) ? 'checked' : ''} />
+                      <span>${esc(s.name)}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+              <div><label class="label">封面圖片網址</label><input class="input" data-collab-draft="coverImage" value="${esc(d.coverImage)}" /></div>
+              <div><label class="label">預約須知</label><input class="input" data-collab-draft="bookingInfo" value="${esc(d.bookingInfo)}" maxlength="150" /></div>
+              <div><label class="label">一句話亮點</label><input class="input" data-collab-draft="tagline" value="${esc(d.tagline)}" maxlength="180" /></div>
+              <div><label class="label">企劃詳細說明</label><textarea class="textarea" data-collab-draft="description" rows="3" maxlength="1000">${esc(d.description)}</textarea></div>
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <span class="label" style="margin:0;">套餐包含明細</span>
+                  <button type="button" class="btn btn-sage btn-sm" data-action="collab-add-inc">+ 新增包含項目</button>
+                </div>
+                ${(d.includes || []).map((inc, idx) => `
+                  <div class="collab-inc-edit-row">
+                    <input class="input" data-inc-idx="${idx}" data-inc-field="studioName" value="${esc(inc.studioName)}" placeholder="提供店家名稱" />
+                    <input class="input" data-inc-idx="${idx}" data-inc-field="item" value="${esc(inc.item)}" placeholder="提供項目內容" />
+                    <button type="button" class="btn btn-danger btn-sm" data-action="collab-del-inc" data-idx="${idx}">刪除</button>
+                  </div>
+                `).join('')}
+              </div>
+              <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" class="btn btn-ivory" data-action="admin-cancel-collab">取消</button>
+                <button type="submit" class="btn btn-forest">儲存跨店合作</button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+
+      function renderAdmin() {
+        const main = document.getElementById('main-content');
+        if (!main) return;
+        const pendingCount = state.studios.filter(s => s.status === 'pending').length;
+        const pendingCollabCount = state.collaborations.filter(c => c.status === 'pending').length;
+        const expiredOrUnpaidCount = state.studios.filter(s => s.status !== 'pending' && !isStudioActiveForPublic(s)).length;
+        const openReqCount = getPublicRequests().filter(r => r.status === 'open').length;
+        const useCloud = isSupabaseConfigured();
+
+        let bodyHTML = '';
+        if (editingStudioId && draftStudio) {
+          bodyHTML = renderAdminStudioForm();
+        } else if (editingCollabId && draftCollab) {
+          bodyHTML = renderAdminCollabForm();
+        } else if (adminTab === 'studios') {
+          const pending = state.studios.filter(s => s.status === 'pending');
+          const expiredOrUnpaid = state.studios.filter(s => s.status !== 'pending' && !isStudioActiveForPublic(s));
+          const activeList = state.studios.filter(isStudioActiveForPublic);
+          const showActiveCard = adminStudioFilter === 'all' || adminStudioFilter === 'active';
+          const showExpiredCard = adminStudioFilter === 'all' || adminStudioFilter === 'expired';
+          bodyHTML = `
+            <div class="card" style="padding:14px 18px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+              <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                <button type="button" class="admin-tab-btn ${adminStudioFilter === 'all' ? 'active' : ''}" data-action="admin-studio-filter" data-filter="all">全部狀態 (${state.studios.length})</button>
+                <button type="button" class="admin-tab-btn ${adminStudioFilter === 'active' ? 'active' : ''}" data-action="admin-studio-filter" data-filter="active">🟢 上架中 (${activeList.length})</button>
+                <button type="button" class="admin-tab-btn ${adminStudioFilter === 'expired' ? 'active' : ''}" data-action="admin-studio-filter" data-filter="expired">🔴 已到期／已隱藏 (${expiredOrUnpaid.length})</button>
+                ${pending.length > 0 ? `<span class="pill pill-peach">⏳ 待審核進駐：${pending.length}</span>` : ''}
+              </div>
+              <button type="button" class="btn btn-forest btn-sm" data-action="admin-new-studio">+ 新增工作室</button>
+            </div>
+            ${adminStudioFilter === 'all' && pending.length > 0 ? `
+              <div class="card" style="border-color:var(--bronze); background:#FFF9F2;">
+                <h2 class="section-heading" style="color:var(--bronze); margin-bottom:10px;">⏳ 待審核進駐申請 (${pending.length})</h2>
+                <p class="sub-text" style="color:var(--muted); margin-bottom:10px;">申請進駐後不會自動免費上架，請點擊「⚙️ 審核／設定上架」指派體驗或付費期限。</p>
+                ${pending.map(s => `
+                  <div class="admin-row">
+                    <div>
+                      <strong>${esc(s.name)}</strong> <span class="pill pill-peach">${esc(s.category)}・${esc(s.location)}</span>
+                      <div style="margin-top:4px;">${getListingBadgeHTML(s)}</div>
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">IG: ${esc(s.ig || '未填寫')} ｜ LINE: ${esc(s.line || '無')} ｜ 起價 $${Number(s.minPrice || 0).toLocaleString()}</div>
+                      <div class="sub-text">${esc(s.tagline)}</div>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" class="btn btn-forest btn-sm" data-action="admin-open-listing-modal" data-id="${esc(s.id)}" data-mode="approve">⚙️ 審核／設定上架</button>
+                      <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+            ${showActiveCard ? `
+              <div class="card" style="border-color:rgba(34,73,55,0.28);">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                  <h2 class="section-heading" style="color:var(--forest);">🟢 上架中工作室（前台顯示中：${activeList.length}）</h2>
+                </div>
+                ${activeList.length === 0
+                  ? `<p class="sub-text" style="color:var(--muted);">目前尚無正在上架中的工作室。</p>`
+                  : activeList.map(s => `
+                    <div class="admin-row">
+                      <div>
+                        <strong>${esc(s.name)}</strong>
+                        ${s.certified ? '<span class="admin-badge">✓ 優質認證</span>' : ''}
+                        <div style="margin-top:4px;">${getListingBadgeHTML(s)}</div>
+                        <div class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(s.category)} ・ ${esc(s.location)} ・ $${Number(s.minPrice || 0).toLocaleString()}起${s.listingNote ? ` ｜ 備註：${esc(s.listingNote)}` : ''}</div>
+                      </div>
+                      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-peach btn-sm" data-action="admin-open-listing-modal" data-id="${esc(s.id)}" data-mode="adjust">⏱️ 調整期限</button>
+                        <button type="button" class="btn btn-sage btn-sm" data-action="admin-toggle-cert" data-id="${esc(s.id)}">${s.certified ? '取消認證' : '授予認證'}</button>
+                        <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
+                      </div>
+                    </div>
+                  `).join('')
+                }
+              </div>
+            ` : ''}
+            ${showExpiredCard ? `
+              <div class="card" style="border-color:rgba(185,28,28,0.3); background:#FFF9F9;">
+                <h2 class="section-heading" style="color:var(--danger); margin-bottom:6px;">🔴 已到期／已隱藏工作室（前台自動隱藏：${expiredOrUnpaid.length}）</h2>
+                <p class="sub-text" style="color:var(--muted); margin-bottom:10px;">超過設定期限或未確認付款的工作室會自動移至此處並於前台隱藏，點擊「💳 續約上架」即可重新上架。</p>
+                ${expiredOrUnpaid.length === 0
+                  ? `<p class="sub-text" style="color:var(--muted);">目前沒有已到期或已隱藏的工作室。</p>`
+                  : expiredOrUnpaid.map(s => `
+                    <div class="admin-row">
+                      <div>
+                        <strong>${esc(s.name)}</strong>
+                        ${s.certified ? '<span class="admin-badge">✓ 優質認證</span>' : ''}
+                        <div style="margin-top:4px;">${getListingBadgeHTML(s)}</div>
+                        <div class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(s.category)} ・ ${esc(s.location)} ・ $${Number(s.minPrice || 0).toLocaleString()}起${s.listingNote ? ` ｜ 備註：${esc(s.listingNote)}` : ''}</div>
+                      </div>
+                      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-forest btn-sm" data-action="admin-open-listing-modal" data-id="${esc(s.id)}" data-mode="renew">💳 續約上架</button>
+                        <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
+                      </div>
+                    </div>
+                  `).join('')
+                }
+              </div>
+            ` : ''}
+          `;
+        } else if (adminTab === 'collabs') {
+          const pendingCollabs = state.collaborations.filter(c => c.status === 'pending');
+          const approvedCollabs = state.collaborations.filter(c => (c.status || 'approved') === 'approved');
+          bodyHTML = `
+            ${pendingCollabs.length > 0 ? `
+              <div class="card" style="border-color:var(--bronze); background:#FFF9F2;">
+                <h2 class="section-heading" style="color:var(--bronze); margin-bottom:10px;">⏳ 待審核跨店合作套餐申請 (${pendingCollabs.length})</h2>
+                <p class="sub-text" style="color:var(--muted); margin-bottom:10px;">申請人送出的跨店合作套餐需經審核確認並核准後，才會公開顯示於前台「探索 → 跨店合作」專區。</p>
+                ${pendingCollabs.map(c => `
+                  <div class="admin-row">
+                    <div>
+                      <strong>${esc(c.title)}</strong> <span class="pill pill-peach">${esc(c.tag)}・${esc(c.location || cityLabel(c.city))}</span>
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">合作店家：${esc(getCollabPartnerTitle(c))} ｜ 原價 $${Number(c.origPrice || 0).toLocaleString()} → 聯名價 $${Number(c.comboPrice || 0).toLocaleString()}</div>
+                      ${c.tagline ? `<div class="sub-text">${esc(c.tagline)}</div>` : ''}
+                      ${c.bookingInfo ? `<div class="sub-text" style="color:var(--muted);">須知：${esc(c.bookingInfo)}</div>` : ''}
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                      <button type="button" class="btn btn-forest btn-sm" data-action="admin-approve-collab" data-id="${esc(c.id)}">✓ 核准上架</button>
+                      <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-collab" data-id="${esc(c.id)}">編輯</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-collab" data-id="${esc(c.id)}">刪除</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+            <div class="card">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <h2 class="section-heading">🟢 已上架跨店合作企劃 (${approvedCollabs.length})</h2>
+                <button type="button" class="btn btn-forest btn-sm" data-action="admin-new-collab">+ 新增跨店合作</button>
+              </div>
+              ${approvedCollabs.length === 0
+                ? `<p class="sub-text" style="color:var(--muted);">目前尚無已上架的跨店合作企劃。</p>`
+                : approvedCollabs.map(c => `
+                    <div class="admin-row">
+                      <div>
+                        <strong>${esc(c.title)}</strong> <span class="pill pill-sage">${esc(c.tag)}</span>
+                        <div class="sub-text" style="color:var(--muted);">${esc(getCollabPartnerTitle(c))} ・ 聯名價 $${Number(c.comboPrice || 0).toLocaleString()}</div>
+                      </div>
+                      <div style="display:flex; gap:6px;">
+                        <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-collab" data-id="${esc(c.id)}">編輯</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-collab" data-id="${esc(c.id)}">刪除</button>
+                      </div>
+                    </div>
+                  `).join('')
+              }
+            </div>
+          `;
+        } else if (adminTab === 'requests') {
+          const allReqs = getPublicRequests();
+          bodyHTML = `
+            <div class="card">
+              <h2 class="section-heading" style="margin-bottom:10px;">📢 顧客需求看板管理 (${allReqs.length})</h2>
+              ${allReqs.length === 0
+                ? `<p class="sub-text" style="color:var(--muted);">目前尚無顧客需求貼文。</p>`
+                : allReqs.map(r => {
+                    const cityDisplay = r.city === '全台皆可' ? '全台皆可' : cityLabel(r.city);
+                    return `
+                      <div class="admin-row">
+                        <div style="flex:1; min-width:220px;">
+                          <strong>${esc(r.title)}</strong> <span class="pill pill-sage">${esc(r.category)}</span> <span class="pill pill-peach">${esc(cityDisplay)}${r.location ? `・${esc(r.location)}` : ''}</span>
+                          <div class="sub-text" style="color:var(--muted); margin-top:4px;">需求者：${esc(r.customerName)} ｜ 聯繫：${esc(r.contact)} ｜ 預算：${esc(r.budget)}${r.neededDate ? ` ｜ 期望日期：${esc(r.neededDate)}` : ''} ｜ ${esc(r.createdAt || '')}</div>
+                          <div class="body-text" style="margin-top:4px;">${esc(r.description)}</div>
+                        </div>
+                        <div style="display:flex; gap:8px; align-items:center;">
+                          <select class="select" style="width:auto;" data-req-status="${esc(r.id)}">
+                            <option value="open" ${r.status !== 'fulfilled' ? 'selected' : ''}>🟢 徵求中</option>
+                            <option value="fulfilled" ${r.status === 'fulfilled' ? 'selected' : ''}>✓ 已找到工作室</option>
+                          </select>
+                          <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-request" data-id="${esc(r.id)}">刪除</button>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')
+              }
+            </div>
+          `;
+        } else if (adminTab === 'comments') {
+          bodyHTML = `
+            <div class="card">
+              <h2 class="section-heading" style="margin-bottom:10px;">公開留言管理 (${(state.comments || []).length})</h2>
+              ${(state.comments || []).length === 0
+                ? `<p class="sub-text" style="color:var(--muted);">目前尚無留言。</p>`
+                : (state.comments || []).map(c => `
+                    <div class="admin-row">
+                      <div>
+                        <strong>${esc(c.author)}</strong> <span class="sub-text" style="color:var(--muted);">於「${esc(c.studioName)}」・${esc(c.createdAt)}</span>
+                        <div class="body-text" style="margin-top:4px;">${esc(c.text)}</div>
+                      </div>
+                      <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-comment" data-id="${esc(c.id)}">刪除</button>
+                    </div>
+                  `).join('')
+              }
+            </div>
+          `;
+        } else if (adminTab === 'inquiries') {
+          bodyHTML = `
+            <div class="card">
+              <h2 class="section-heading" style="margin-bottom:10px;">顧客預約詢問 (${state.inquiries.length})</h2>
+              ${state.inquiries.length === 0
+                ? `<p class="sub-text" style="color:var(--muted);">目前尚無預約詢問紀錄。</p>`
+                : state.inquiries.map(inq => `
+                    <div class="admin-row">
+                      <div>
+                        <strong>${esc(inq.customerName)}</strong>（${esc(inq.contact || '未提供')}）→ <strong>${esc(inq.studioName)}</strong>
+                        <div class="sub-text" style="color:var(--muted);">項目：${esc(inq.service)} ｜ 日期：${esc(inq.datePref)} ｜ ${esc(inq.createdAt)}</div>
+                        ${inq.note ? `<div class="sub-text">問題：${esc(inq.note)}</div>` : ''}
+                      </div>
+                      <div style="display:flex; gap:8px; align-items:center;">
+                        <select class="select" style="width:auto;" data-inq-status="${esc(inq.id)}">
+                          ${['待回覆', '已聯繫確認', '已完成', '已收回'].map(stOpt => `<option value="${stOpt}" ${inq.status === stOpt ? 'selected' : ''}>${stOpt}</option>`).join('')}
+                        </select>
+                        <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-inq" data-id="${esc(inq.id)}">刪除</button>
+                      </div>
+                    </div>
+                  `).join('')
+              }
+            </div>
+          `;
+        } else if (adminTab === 'site') {
+          const s = state.site;
+          const principles = Array.isArray(s.principles) && s.principles.length > 0 ? s.principles : DEFAULT_DATA.site.principles;
+          const helpCust = Array.isArray(s.helpCustomerItems) && s.helpCustomerItems.length > 0 ? s.helpCustomerItems : DEFAULT_DATA.site.helpCustomerItems;
+          const helpStud = Array.isArray(s.helpStudioItems) && s.helpStudioItems.length > 0 ? s.helpStudioItems : DEFAULT_DATA.site.helpStudioItems;
+          bodyHTML = `
+            <form id="site-edit-form" class="card stack" style="gap:16px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <h2 class="section-heading">全站與首頁文案、優惠與統計設定</h2>
+                <button type="submit" class="btn btn-forest btn-sm">儲存全部文案設定</button>
+              </div>
+              <div id="admin-stats-summary" class="pill pill-sage" style="align-self:flex-start;">
+                👁️ 今日瀏覽：${Number(state.stats && state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats && state.stats.totalViews || 0).toLocaleString()} 人
+              </div>
+
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">🌐 全站導覽列、優惠與統計</div>
+                <div class="grid-2">
+                  <div>
+                    <label class="label">全站預設預約優惠折扣</label>
+                    <select class="select" id="global-discount-select" name="defaultDiscountRate">
+                      ${DISCOUNT_OPTIONS.map(o => `<option value="${o.rate}" ${Math.abs(Number(s.defaultDiscountRate) - o.rate) < 0.005 ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div><label class="label">平台優惠橫幅文案</label><input class="input" id="global-promo-input" name="promoBannerText" value="${esc(s.promoBannerText)}" /></div>
+                </div>
+                <div class="grid-3">
+                  <div><label class="label">品牌名稱</label><input class="input" name="brandName" value="${esc(s.brandName)}" /></div>
+                  <div><label class="label">總瀏覽人次</label><input class="input" type="number" name="statTotalViews" value="${Number(state.stats && state.stats.totalViews || 0)}" min="0" /></div>
+                  <div><label class="label">今日瀏覽人次</label><input class="input" type="number" name="statTodayViews" value="${Number(state.stats && state.stats.todayViews || 0)}" min="0" /></div>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px;">
+                  <div><label class="label">導覽：首頁</label><input class="input" name="navHome" value="${esc(s.navHome)}" /></div>
+                  <div><label class="label">導覽：探索</label><input class="input" name="navExplore" value="${esc(s.navExplore)}" /></div>
+                  <div><label class="label">子頁：跨店合作</label><input class="input" name="navCollab" value="${esc(s.navCollab)}" /></div>
+                  <div><label class="label">導覽：收藏</label><input class="input" name="navSaved" value="${esc(s.navSaved)}" /></div>
+                  <div><label class="label">導覽：申請進駐</label><input class="input" name="navProfile" value="${esc(s.navProfile)}" /></div>
+                  <div><label class="label">導覽：我的需求</label><input class="input" name="navRequests" value="${esc(s.navRequests || '我的需求')}" /></div>
+                </div>
+              </div>
+
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">🏠 首頁 ① 主視覺大圖與標語</div>
+                <div class="grid-2">
+                  <div><label class="label">主視覺第一行</label><input class="input" name="heroLine1" value="${esc(s.heroLine1)}" /></div>
+                  <div><label class="label">主視覺第二行</label><input class="input" name="heroLine2" value="${esc(s.heroLine2)}" /></div>
+                </div>
+                <div><label class="label">主視覺副標膠囊</label><input class="input" name="heroBadge" value="${esc(s.heroBadge)}" /></div>
+                <div class="grid-3">
+                  <div><label class="label">主視覺圖片 1</label><input class="input" name="heroImg1" value="${esc(s.heroImg1)}" /></div>
+                  <div><label class="label">主視覺圖片 2</label><input class="input" name="heroImg2" value="${esc(s.heroImg2)}" /></div>
+                  <div><label class="label">主視覺圖片 3</label><input class="input" name="heroImg3" value="${esc(s.heroImg3)}" /></div>
+                </div>
+              </div>
+
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">🏝️ 首頁 ② 品牌命名由來區塊</div>
+                <div class="grid-2">
+                  <div><label class="label">命名由來小標籤</label><input class="input" name="nameOriginBadge" value="${esc(s.nameOriginBadge)}" /></div>
+                  <div><label class="label">命名由來大標題</label><input class="input" name="nameOriginTitle" value="${esc(s.nameOriginTitle)}" /></div>
+                </div>
+                <div><label class="label">命名由來說明內容</label><textarea class="textarea" name="nameOriginDesc" rows="2">${esc(s.nameOriginDesc)}</textarea></div>
+              </div>
+
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">💚 首頁 ③ 創立初衷、三大堅持與承諾金句</div>
+                <div class="grid-2">
+                  <div><label class="label">區塊小標籤</label><input class="input" name="whyBadge" value="${esc(s.whyBadge)}" /></div>
+                  <div><label class="label">創立初衷大標題</label><input class="input" name="whyTitle" value="${esc(s.whyTitle)}" /></div>
+                </div>
+                <div><label class="label">創立初衷第一段</label><textarea class="textarea" name="whyDesc1" rows="2">${esc(s.whyDesc1)}</textarea></div>
+                <div><label class="label">創立初衷第二段</label><textarea class="textarea" name="whyDesc2" rows="2">${esc(s.whyDesc2)}</textarea></div>
+                <div class="grid-3">
+                  ${principles.map((p, idx) => `
+                    <div class="card" style="padding:12px; background:var(--ivory);">
+                      <label class="label">堅持卡片 ${idx + 1} 標題</label>
+                      <input class="input" name="p_title_${idx}" value="${esc(p.title)}" style="margin-bottom:8px;" />
+                      <label class="label">堅持卡片 ${idx + 1} 內文</label>
+                      <textarea class="textarea" name="p_desc_${idx}" rows="3">${esc(p.desc)}</textarea>
+                    </div>
+                  `).join('')}
+                </div>
+                <div class="grid-2">
+                  <div><label class="label">創辦人承諾金句</label><input class="input" name="quote" value="${esc(s.quote)}" /></div>
+                  <div><label class="label">金句署名</label><input class="input" name="quoteAuthor" value="${esc(s.quoteAuthor)}" /></div>
+                </div>
+              </div>
+
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">🤝 首頁 ④ 「幫你解決了什麼問題」雙欄對照區</div>
+                <div class="grid-2">
+                  <div><label class="label">區塊大標題</label><input class="input" name="helpSectionTitle" value="${esc(s.helpSectionTitle)}" /></div>
+                  <div><label class="label">區塊副標題</label><input class="input" name="helpSectionSub" value="${esc(s.helpSectionSub)}" /></div>
+                </div>
+                <div class="grid-2">
+                  <div><label class="label">手機切換按鈕（左側文字）</label><input class="input" name="helpRoleCustomerLabel" value="${esc(s.helpRoleCustomerLabel)}" /></div>
+                  <div><label class="label">手機切換按鈕（右側文字）</label><input class="input" name="helpRoleStudioLabel" value="${esc(s.helpRoleStudioLabel)}" /></div>
+                </div>
+                <div class="grid-2">
+                  <div class="card" style="padding:14px; background:var(--ivory); display:flex; flex-direction:column; gap:10px;">
+                    <strong class="sub-text" style="color:var(--forest);">左欄：預約客人卡片</strong>
+                    <div><label class="label">左欄標題</label><input class="input" name="helpCustomerTitle" value="${esc(s.helpCustomerTitle)}" /></div>
+                    <div><label class="label">左欄痛點引言</label><textarea class="textarea" name="helpCustomerBefore" rows="2">${esc(s.helpCustomerBefore)}</textarea></div>
+                    ${helpCust.map((it, idx) => `
+                      <div style="border-top:1px dashed var(--hairline); padding-top:8px;">
+                        <label class="label">第 ${idx + 1} 點標題</label>
+                        <input class="input" name="c_title_${idx}" value="${esc(it.title)}" style="margin-bottom:6px;" />
+                        <label class="label">第 ${idx + 1} 點說明</label>
+                        <textarea class="textarea" name="c_desc_${idx}" rows="2">${esc(it.desc)}</textarea>
+                      </div>
+                    `).join('')}
+                  </div>
+                  <div class="card" style="padding:14px; background:var(--ivory); display:flex; flex-direction:column; gap:10px;">
+                    <strong class="sub-text" style="color:var(--forest);">右欄：獨立工作室卡片</strong>
+                    <div><label class="label">右欄標題</label><input class="input" name="helpStudioTitle" value="${esc(s.helpStudioTitle)}" /></div>
+                    <div><label class="label">右欄痛點引言</label><textarea class="textarea" name="helpStudioBefore" rows="2">${esc(s.helpStudioBefore)}</textarea></div>
+                    ${helpStud.map((it, idx) => `
+                      <div style="border-top:1px dashed var(--hairline); padding-top:8px;">
+                        <label class="label">第 ${idx + 1} 點標題</label>
+                        <input class="input" name="s_title_${idx}" value="${esc(it.title)}" style="margin-bottom:6px;" />
+                        <label class="label">第 ${idx + 1} 點說明</label>
+                        <textarea class="textarea" name="s_desc_${idx}" rows="2">${esc(it.desc)}</textarea>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">📣 首頁 ⑤ 底部行動卡片與頁尾版權</div>
+                <div class="grid-2">
+                  <div class="card" style="padding:14px; background:var(--ivory); display:flex; flex-direction:column; gap:8px;">
+                    <strong class="sub-text" style="color:var(--bronze);">左下卡片（給預約客）</strong>
+                    <div><label class="label">小標籤</label><input class="input" name="ctaCustomerBadge" value="${esc(s.ctaCustomerBadge)}" /></div>
+                    <div><label class="label">主標題</label><input class="input" name="ctaCustomerTitle" value="${esc(s.ctaCustomerTitle)}" /></div>
+                    <div><label class="label">說明內容</label><textarea class="textarea" name="ctaCustomerDesc" rows="2">${esc(s.ctaCustomerDesc)}</textarea></div>
+                    <div class="grid-2">
+                      <div><label class="label">按鈕 1 文字</label><input class="input" name="ctaCustomerBtnExplore" value="${esc(s.ctaCustomerBtnExplore)}" /></div>
+                      <div><label class="label">按鈕 2 文字</label><input class="input" name="ctaCustomerBtnCollab" value="${esc(s.ctaCustomerBtnCollab)}" /></div>
+                    </div>
+                  </div>
+                  <div class="card" style="padding:14px; background:var(--ivory); display:flex; flex-direction:column; gap:8px;">
+                    <strong class="sub-text" style="color:var(--forest);">右下卡片（給工作室）</strong>
+                    <div><label class="label">小標籤</label><input class="input" name="ctaStudioBadge" value="${esc(s.ctaStudioBadge)}" /></div>
+                    <div><label class="label">主標題</label><input class="input" name="ctaStudioTitle" value="${esc(s.ctaStudioTitle)}" /></div>
+                    <div><label class="label">說明內容</label><textarea class="textarea" name="ctaStudioDesc" rows="2">${esc(s.ctaStudioDesc)}</textarea></div>
+                    <div><label class="label">按鈕文字</label><input class="input" name="ctaStudioBtn" value="${esc(s.ctaStudioBtn)}" /></div>
+                  </div>
+                </div>
+                <div><label class="label">網站最底部版權文字</label><input class="input" name="footerCopy" value="${esc(s.footerCopy)}" /></div>
+              </div>
+
+              <div class="admin-site-group">
+                <div class="admin-site-group-title">📄 其他分頁標題與副標</div>
+                <div class="grid-2">
+                  <div><label class="label">探索頁標題</label><input class="input" name="exploreTitle" value="${esc(s.exploreTitle)}" /></div>
+                  <div><label class="label">探索頁副標</label><input class="input" name="exploreSub" value="${esc(s.exploreSub)}" /></div>
+                </div>
+                <div class="grid-2">
+                  <div><label class="label">跨店合作頁標題</label><input class="input" name="collabTitle" value="${esc(s.collabTitle)}" /></div>
+                  <div><label class="label">跨店合作頁副標</label><input class="input" name="collabSub" value="${esc(s.collabSub)}" /></div>
+                </div>
+                <div class="grid-2">
+                  <div><label class="label">收藏頁標題</label><input class="input" name="savedTitle" value="${esc(s.savedTitle)}" /></div>
+                  <div><label class="label">收藏頁副標</label><input class="input" name="savedSub" value="${esc(s.savedSub)}" /></div>
+                </div>
+                <div class="grid-3">
+                  <div><label class="label">進駐頁小標籤</label><input class="input" name="profileBadge" value="${esc(s.profileBadge)}" /></div>
+                  <div><label class="label">進駐頁標題</label><input class="input" name="profileTitle" value="${esc(s.profileTitle)}" /></div>
+                  <div><label class="label">預約紀錄標題</label><input class="input" name="inquiriesTitle" value="${esc(s.inquiriesTitle)}" /></div>
+                </div>
+                <div><label class="label">進駐頁副標說明</label><input class="input" name="profileSub" value="${esc(s.profileSub)}" /></div>
+                <div class="grid-2">
+                  <div><label class="label">我的需求頁標題</label><input class="input" name="requestsTitle" value="${esc(s.requestsTitle || '我的需求看板')}" /></div>
+                  <div><label class="label">我的需求頁副標</label><input class="input" name="requestsSub" value="${esc(s.requestsSub || '')}" /></div>
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-forest" style="align-self:flex-end;">儲存全部文案設定</button>
+            </form>
+          `;
+        } else if (adminTab === 'fonts') {
+          const sizes = state.fontSizes || DEFAULT_FONT_SIZES;
+          bodyHTML = `
+            <div class="card stack" style="gap:16px;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+                <div>
+                  <h2 class="section-heading">Logo 與各區塊字體微調</h2>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">拖曳下方滑桿或點擊 +/-，上方預覽區與整個網站會<strong>即時同步變化並自動儲存</strong>。<br>（註：右上角「字體：標準」為訪客個人閱讀縮放倍率；此處設定的是全站預設基準大小）</p>
+                </div>
+                <button type="button" class="btn btn-ivory btn-sm" data-action="reset-font-sizes">↺ 恢復全部預設大小</button>
+              </div>
+
+              <div class="card" style="background:var(--linen); border:1.5px solid var(--forest); padding:16px;">
+                <div class="preview-pane-label">👁️ 即時效果預覽區（調整下方任一滑桿，此區會立刻跟著變大變小）</div>
+                <div style="display:flex; flex-direction:column; gap:12px;">
+                  <div style="background:rgba(246,242,234,0.95); border:1px solid var(--hairline); border-radius:12px; padding:8px 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                    <div style="display:inline-flex; align-items:center;">
+                      <img src="logo.png" alt="室嶼 SHIYU" class="brand-logo-img" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
+                      <svg class="brand-logo-svg hidden" viewBox="0 0 220 176" aria-label="室嶼 SHIYU"><path d="M98 46 C110 24, 120 14, 130 16 C142 18, 164 46, 194 68 C166 68, 138 64, 114 55 Z" fill="#B6864E"/><path d="M18 74 C46 52, 64 30, 78 30 C92 30, 114 54, 146 64 C166 70, 182 72, 196 72 C168 78, 134 76, 98 70 C66 64, 40 68, 18 74 Z" fill="#232220"/><path d="M26 86 C64 76, 94 78, 126 84 C154 89, 174 84, 188 78 C172 90, 148 96, 118 92 C88 88, 60 82, 26 86 Z" fill="#232220"/><text x="110" y="136" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="36" font-weight="700" letter-spacing="8" fill="#232220">室嶼</text><text x="110" y="164" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="18" font-weight="700" letter-spacing="5" fill="#232220">SHIYU</text></svg>
+                    </div>
+                    <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+                      <span class="nav-btn active">首頁</span>
+                      <span class="nav-btn">探索</span>
+                      <span class="nav-btn">收藏</span>
+                    </div>
+                  </div>
+
+                  <div class="grid-2">
+                    <div style="background:rgba(40,38,28,0.78); color:#fff; border-radius:14px; padding:16px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
+                      <div style="font-size:calc(var(--fs-hero) * var(--font-scale)); font-weight:700; line-height:1.35;">好作品值得被看見</div>
+                      <div class="hero-badge" style="margin-top:8px;">主視覺副標膠囊預覽</div>
+                    </div>
+                    <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:6px;">
+                      <div style="display:flex; gap:6px; flex-wrap:wrap;"><span class="pill pill-sage">膠囊標籤</span><span class="pill pill-peach">法式簡約</span></div>
+                      <div class="section-heading">區塊大標題預覽</div>
+                      <div class="studio-name">卡片店名・拾光禮研所</div>
+                      <div class="studio-meta" style="margin-top:0;"><span class="studio-loc">客製化禮品・台北大安</span><span class="studio-price">$980起</span></div>
+                      <p class="body-text" style="color:var(--muted);">這是一般內文與故事段落的預覽文字。</p>
+                      <p class="sub-text" style="color:var(--muted);">補充小字預覽：全預約制・含包裝</p>
+                      <div class="principle-title-text" style="color:var(--forest);">01 只收錄獨立創作者（三大堅持標題預覽）</div>
+                      <div class="principle-text" style="color:var(--muted);">三大堅持小卡內文預覽文字。</div>
+                      <div><span class="btn btn-forest">按鈕文字預覽 →</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              ${FONT_GROUPS.map((grp) => {
+                const groupItems = Object.keys(FONT_CONFIG_MAP).map(k => FONT_CONFIG_MAP[k]).filter(cfg => cfg.group === grp.id);
+                return `
+                  <div class="card" style="padding:16px; background:var(--ivory);">
+                    <div style="margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid var(--hairline);">
+                      <strong class="body-text" style="color:var(--forest); font-weight:700;">${esc(grp.title)}</strong>
+                      <div class="sub-text" style="color:var(--muted);">${esc(grp.desc)}</div>
+                    </div>
+                    <div class="grid-2">
+                      ${groupItems.map((cfg) => {
+                        const val = Number(sizes[cfg.key] !== undefined ? sizes[cfg.key] : DEFAULT_FONT_SIZES[cfg.key]);
+                        const defVal = DEFAULT_FONT_SIZES[cfg.key];
+                        return `
+                          <div class="fs-control-card">
+                            <div class="fs-control-top">
+                              <strong class="sub-text">${esc(cfg.label)}</strong>
+                              <div style="display:flex; align-items:center; gap:6px;">
+                                <span style="font-size:11px; color:var(--muted);">預設 ${defVal}px</span>
+                                <span id="fs-val-${esc(cfg.key)}" class="pill pill-sage">${val} px</span>
+                              </div>
+                            </div>
+                            <div class="sub-text" style="color:var(--muted);">${esc(cfg.hint)}</div>
+                            <div class="fs-slider-row">
+                              <button type="button" class="fs-step-btn" data-action="step-fs" data-key="${esc(cfg.key)}" data-step="-1" data-min="${cfg.min}" data-max="${cfg.max}">-</button>
+                              <input class="fs-range" type="range" id="fs-range-${esc(cfg.key)}" data-fs-key="${esc(cfg.key)}" min="${cfg.min}" max="${cfg.max}" value="${val}" />
+                              <button type="button" class="fs-step-btn" data-action="step-fs" data-key="${esc(cfg.key)}" data-step="1" data-min="${cfg.min}" data-max="${cfg.max}">+</button>
+                            </div>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+        } else if (adminTab === 'backup') {
+          bodyHTML = `
+            <div class="card stack" style="gap:16px;">
+              <h2 class="section-heading">資料備份與安全管理</h2>
+              <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                <button type="button" class="btn btn-forest" data-action="export-json">⬇ 匯出 JSON 完整備份</button>
+                <label class="btn btn-ivory" style="cursor:pointer;">
+                  ⬆ 匯入 JSON 還原（上限 2MB）
+                  <input type="file" id="import-json-input" accept="application/json,.json" class="hidden" />
+                </label>
+                <button type="button" class="btn btn-danger" data-action="reset-all-data">重置為系統預設資料</button>
+              </div>
+              ${!useCloud && isLocalTestEnv() ? `
+                <form id="change-pw-form" class="card stack" style="background:var(--linen); gap:10px;">
+                  <strong class="body-text">變更本機測試管理密碼</strong>
+                  <div class="grid-2">
+                    <div><label class="label">目前密碼</label><input class="input" type="password" name="currentPassword" required /></div>
+                    <div><label class="label">新密碼（至少 6 字元）</label><input class="input" type="password" name="newPassword" required minlength="6" /></div>
+                  </div>
+                  <button type="submit" class="btn btn-sage btn-sm" style="align-self:flex-start;">更新本機密碼</button>
+                </form>
+              ` : ''}
+            </div>
+          `;
+        }
+
+        main.innerHTML = `
+          <div class="admin-banner">
+            <div>
+              <strong style="font-size:16px;">🛠️ 室嶼 SHIYU 管理後台</strong>
+              <div style="font-size:12px; opacity:0.9;">${useCloud ? '☁️ Supabase 雲端連線模式' : '💻 本機儲存模式'}</div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              ${useCloud ? `<button type="button" class="btn btn-ivory btn-sm" data-action="admin-refresh-cloud">↻ 從雲端重新同步</button>` : ''}
+              ${useCloud ? `<button type="button" class="btn btn-sage btn-sm" data-action="admin-push-all">☁️ 整批上傳至雲端</button>` : ''}
+              <button type="button" class="btn btn-danger btn-sm" data-action="admin-logout">登出後台</button>
+            </div>
+          </div>
+
+          <div class="admin-tabs">
+            <button type="button" class="admin-tab-btn ${adminTab === 'studios' ? 'active' : ''}" data-action="admin-tab" data-tab="studios">工作室管理 ${pendingCount > 0 ? `(${pendingCount} 待審)` : ''}${expiredOrUnpaidCount > 0 ? ` (${expiredOrUnpaidCount} 已隱藏)` : ''}</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'collabs' ? 'active' : ''}" data-action="admin-tab" data-tab="collabs">跨店合作 ${pendingCollabCount > 0 ? `(${pendingCollabCount} 待審)` : ''}</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'requests' ? 'active' : ''}" data-action="admin-tab" data-tab="requests">需求看板 (${openReqCount})</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'comments' ? 'active' : ''}" data-action="admin-tab" data-tab="comments">留言管理</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'inquiries' ? 'active' : ''}" data-action="admin-tab" data-tab="inquiries">預約詢問 (${state.inquiries.length})</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'site' ? 'active' : ''}" data-action="admin-tab" data-tab="site">文案與優惠</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'fonts' ? 'active' : ''}" data-action="admin-tab" data-tab="fonts">字體與 Logo</button>
+            <button type="button" class="admin-tab-btn ${adminTab === 'backup' ? 'active' : ''}" data-action="admin-tab" data-tab="backup">備份與安全</button>
+          </div>
+
+          ${bodyHTML}
+        `;
+      }
+
+      function renderAll() {
+        applyFontSettings();
+        renderHeader();
+        renderFooter();
+        renderCompareDock();
+        if (viewMode === 'admin' && isAdminAuthed) {
+          renderAdmin();
+        } else {
+          viewMode = 'front';
+          renderFront();
+        }
+      }
+          function updateExpireCountdowns() {
         const els = document.querySelectorAll('[data-expire-countdown]');
         if (els && els.length > 0) {
           let needAdminRefresh = false;
