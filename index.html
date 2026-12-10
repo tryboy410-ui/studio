@@ -155,12 +155,12 @@
       border-radius: 12px; padding: 10px 12px; font-size: 12px;
     }
 
-    /* 手機底部導覽（5 分頁） */
+    /* 手機底部導覽（合併為 4 分頁） */
     .bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
       background: rgba(255, 254, 250, 0.96); backdrop-filter: blur(8px);
       border-top: 1px solid var(--hairline);
-      display: grid; grid-template-columns: repeat(5, 1fr); height: 62px;
+      display: grid; grid-template-columns: repeat(4, 1fr); height: 62px;
     }
     @media (min-width: 768px) { .bottom-nav { display: none; } }
     .bottom-nav button {
@@ -905,7 +905,6 @@
       <nav class="nav-links" id="desktop-nav">
         <button class="nav-btn active" data-action="go-tab" data-tab="home" data-nav-key="navHome">首頁</button>
         <button class="nav-btn" data-action="go-tab" data-tab="explore" data-nav-key="navExplore">探索</button>
-        <button class="nav-btn" data-action="go-tab" data-tab="collab" data-nav-key="navCollab">跨店合作</button>
         <button class="nav-btn" data-action="go-tab" data-tab="saved" data-nav-key="navSaved">收藏</button>
         <button class="nav-btn" data-action="go-tab" data-tab="profile" data-nav-key="navProfile">申請進駐</button>
       </nav>
@@ -940,11 +939,10 @@
   <!-- 底部懸浮對照列 -->
   <div id="compare-dock" class="compare-dock hidden"></div>
 
-  <!-- 手機底部導覽列 -->
+  <!-- 手機底部導覽列（4 分頁） -->
   <nav class="bottom-nav" id="mobile-nav">
     <button class="active" data-action="go-tab" data-tab="home"><span data-nav-key="navHome">首頁</span></button>
     <button data-action="go-tab" data-tab="explore"><span data-nav-key="navExplore">探索</span></button>
-    <button data-action="go-tab" data-tab="collab"><span data-nav-key="navCollab">跨店合作</span></button>
     <button data-action="go-tab" data-tab="saved"><span data-nav-key="navSaved">收藏</span></button>
     <button data-action="go-tab" data-tab="profile"><span data-nav-key="navProfile">申請進駐</span></button>
   </nav>
@@ -1347,8 +1345,8 @@
 
       const FONT_CONFIG_MAP = {
         logoHeight: { key: 'logoHeight', group: 'header', label: '頂部 LOGO 圖片高度', hint: '控制左上角「室嶼 SHIYU」Logo 圖示大小', min: 36, max: 110, cssVar: '--logo-height' },
-        nav: { key: 'nav', group: 'header', label: '電腦版頂部選單文字', hint: '「首頁／探索／跨店合作／收藏／申請進駐」字級', min: 12, max: 24, cssVar: '--fs-nav' },
-        mobileNav: { key: 'mobileNav', group: 'header', label: '手機版底部導覽文字', hint: '手機螢幕最下方 5 個分頁按鈕文字大小', min: 9, max: 18, cssVar: '--fs-mobile-nav' },
+        nav: { key: 'nav', group: 'header', label: '電腦版頂部選單文字', hint: '「首頁／探索／收藏／申請進駐」字級', min: 12, max: 24, cssVar: '--fs-nav' },
+        mobileNav: { key: 'mobileNav', group: 'header', label: '手機版底部導覽文字', hint: '手機螢幕最下方 4 個分頁按鈕文字大小', min: 9, max: 18, cssVar: '--fs-mobile-nav' },
         brand: { key: 'brand', group: 'header', label: '純文字品牌標題（備用）', hint: '未載入圖片時顯示之文字標題大小', min: 14, max: 32, cssVar: '--fs-brand' },
         hero: { key: 'hero', group: 'home', label: '首頁主視覺大標題', hint: '照片中央的白色粗體大字「好作品值得被看見…」', min: 18, max: 46, cssVar: '--fs-hero' },
         heroBadge: { key: 'heroBadge', group: 'home', label: '首頁主視覺副標膠囊', hint: '白色大標題下方的深色膠囊小字', min: 10, max: 22, cssVar: '--fs-hero-badge' },
@@ -1624,12 +1622,13 @@
         myComments: [],
         localHiddenCommentIds: []
       };
-            let state = loadState();
+      let state = loadState();
       recordPageView();
 
       let isAdminAuthed = getLocalSessionAuth();
       let viewMode = 'front';
       let frontTab = 'home';
+      let exploreMode = 'studio';
       let applyMode = 'studio';
       let homeHelpRole = 'customer';
       let adminTab = 'studios';
@@ -1660,6 +1659,8 @@
       let toastTimer = null;
       let supabaseClientCache = null;
       let siteSettingsSyncTimer = null;
+      let realtimeChannel = null;
+      let realtimeSyncTimer = null;
       let lockedScrollY = 0;
       let lastCloudSyncAt = 0;
       let isCloudSyncing = false;
@@ -2281,6 +2282,37 @@
         }, 600);
       }
 
+      function scheduleRealtimeCloudSync() {
+        if (!isSupabaseConfigured()) return;
+        clearTimeout(realtimeSyncTimer);
+        realtimeSyncTimer = setTimeout(() => {
+          realtimeSyncTimer = null;
+          if (!document.hidden && !isCloudSyncing) {
+            syncFromSupabase(false);
+          }
+        }, 450);
+      }
+
+      function setupRealtimeCloudSubscription() {
+        const client = getSupabaseClient();
+        if (!client || realtimeChannel || typeof client.channel !== 'function') return;
+        try {
+          realtimeChannel = client
+            .channel('shiyu-public-sync')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'studios' }, scheduleRealtimeCloudSync)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'collaborations' }, scheduleRealtimeCloudSync)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'comments' }, scheduleRealtimeCloudSync)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings' }, scheduleRealtimeCloudSync)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'site_stats' }, scheduleRealtimeCloudSync)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'inquiries' }, () => {
+              if (isAdminAuthed) scheduleRealtimeCloudSync();
+            })
+            .subscribe();
+        } catch (e) {
+          realtimeChannel = null;
+        }
+      }
+
       async function syncStudioSaveCountToSupabase(studioId, delta) {
         const client = getSupabaseClient();
         if (!client) return null;
@@ -2499,7 +2531,7 @@
           const activeEl = document.activeElement;
           const isTypingInForm = Boolean(
             activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) &&
-            (activeEl.closest('#apply-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-inquiry-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form'))
+            (activeEl.closest('#apply-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-inquiry-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('.filter-bar'))
           );
 
           if (!isEditingAdmin && (!isTypingInForm || showDoneToast)) {
@@ -3157,7 +3189,7 @@
       function applyHashRoute() {
         const raw = (window.location.hash || '').replace(/^#/, '');
         if (!raw) {
-          viewMode = 'front'; frontTab = 'home'; currentStudioId = null; currentCollabId = null;
+          viewMode = 'front'; frontTab = 'home'; exploreMode = 'studio'; currentStudioId = null; currentCollabId = null;
           return;
         }
         if (raw === 'admin') {
@@ -3170,10 +3202,16 @@
         const parts = raw.split('/');
         const tab = parts[0];
         const validTabs = ['home', 'explore', 'collab', 'saved', 'profile'];
-        frontTab = validTabs.includes(tab) ? tab : 'home';
+        if (tab === 'collab') {
+          frontTab = 'explore';
+          exploreMode = 'collab';
+        } else {
+          frontTab = validTabs.includes(tab) ? tab : 'home';
+          if (frontTab === 'explore') exploreMode = 'studio';
+        }
         const targetId = parts[1] ? decodeURIComponent(parts[1]) : '';
         if (targetId) {
-          if (frontTab === 'collab') { currentCollabId = targetId; currentStudioId = null; }
+          if (tab === 'collab') { currentCollabId = targetId; currentStudioId = null; }
           else { currentStudioId = targetId; currentCollabId = null; }
         } else {
           currentStudioId = null; currentCollabId = null;
@@ -3386,8 +3424,7 @@
           </div>
         `;
       }
-
-      function renderFront() {
+            function renderFront() {
         const main = document.getElementById('main-content');
         if (!main) return;
         const st = state.site;
@@ -3491,7 +3528,7 @@
                   <p class="body-text" style="color:var(--muted); margin-top:6px;">${esc(st.ctaCustomerDesc)}</p>
                 </div>
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                  <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="explore">${esc(st.ctaCustomerBtnExplore)}</button>
+                  <button type="button" class="btn btn-forest" data-action="go-tab" data-tab="explore" data-mode="studio">${esc(st.ctaCustomerBtnExplore)}</button>
                   <button type="button" class="btn btn-ivory" data-action="go-tab" data-tab="collab">${esc(st.ctaCustomerBtnCollab)}</button>
                 </div>
               </div>
@@ -3508,53 +3545,56 @@
             </section>
           `;
         } else if (frontTab === 'explore') {
+          const isCollabMode = exploreMode === 'collab';
+          const approvedStudioCount = getApprovedStudios().length;
+          const approvedCollabCount = getApprovedCollabs().length;
           main.innerHTML = `
             <section>
-              <h1 class="section-heading">${esc(st.exploreTitle)}</h1>
-              <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.exploreSub)}</p>
-              <div class="filter-bar">
-                <div class="filter-search-wrap">
-                  <input class="input" type="search" data-filter="q" value="${esc(filters.q)}" placeholder="🔍 搜尋工作室名稱、服務項目、地區或關鍵字..." />
-                </div>
-                <div class="filter-scroll-row">
-                  <select class="select" data-filter="city" aria-label="篩選縣市">${cityOptionsHTML(filters.city, true)}</select>
-                  <select class="select" id="explore-district-select" data-filter="district" aria-label="篩選所在地區">${exploreDistrictOptionsHTML(filters.city, filters.district)}</select>
-                  <select class="select" data-filter="category" aria-label="篩選分類">
-                    <option value="全部" ${filters.category === '全部' ? 'selected' : ''}>全部分類</option>
-                    ${CATEGORIES.map(c => `<option value="${esc(c)}" ${filters.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-                  </select>
-                  <select class="select" data-filter="budget" aria-label="篩選預算">
-                    ${BUDGET_OPTIONS.map(b => `<option value="${esc(b.value)}" ${filters.budget === b.value ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}
-                  </select>
-                  <button type="button" class="btn btn-ivory btn-sm" data-action="reset-filters">重設</button>
-                </div>
+              <h1 class="section-heading">${esc(isCollabMode ? st.collabTitle : st.exploreTitle)}</h1>
+              <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(isCollabMode ? st.collabSub : st.exploreSub)}</p>
+              <div style="display:inline-flex; background:var(--sand); padding:4px; border-radius:999px; border:1px solid var(--hairline); margin-top:12px; flex-wrap:wrap; gap:4px;">
+                <button type="button" class="help-toggle-btn ${!isCollabMode ? 'active' : ''}" data-action="switch-explore-mode" data-mode="studio">🏠 獨立工作室 (${approvedStudioCount})</button>
+                <button type="button" class="help-toggle-btn ${isCollabMode ? 'active' : ''}" data-action="switch-explore-mode" data-mode="collab">🤝 ${esc(st.navCollab || '跨店合作')} (${approvedCollabCount})</button>
               </div>
-              <div id="explore-results"></div>
+              ${!isCollabMode ? `
+                <div class="filter-bar">
+                  <div class="filter-search-wrap">
+                    <input class="input" type="search" data-filter="q" value="${esc(filters.q)}" placeholder="🔍 搜尋工作室名稱、服務項目、地區或關鍵字..." />
+                  </div>
+                  <div class="filter-scroll-row">
+                    <select class="select" data-filter="city" aria-label="篩選縣市">${cityOptionsHTML(filters.city, true)}</select>
+                    <select class="select" id="explore-district-select" data-filter="district" aria-label="篩選所在地區">${exploreDistrictOptionsHTML(filters.city, filters.district)}</select>
+                    <select class="select" data-filter="category" aria-label="篩選分類">
+                      <option value="全部" ${filters.category === '全部' ? 'selected' : ''}>全部分類</option>
+                      ${CATEGORIES.map(c => `<option value="${esc(c)}" ${filters.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                    </select>
+                    <select class="select" data-filter="budget" aria-label="篩選預算">
+                      ${BUDGET_OPTIONS.map(b => `<option value="${esc(b.value)}" ${filters.budget === b.value ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}
+                    </select>
+                    <button type="button" class="btn btn-ivory btn-sm" data-action="reset-filters">重設</button>
+                  </div>
+                </div>
+                <div id="explore-results"></div>
+              ` : `
+                <div class="filter-bar">
+                  <div class="filter-search-wrap">
+                    <input class="input" type="search" data-collab-filter="q" value="${esc(collabFilters.q)}" placeholder="🔍 搜尋聯名套餐、合作工作室或贈禮關鍵字..." />
+                  </div>
+                  <div class="filter-scroll-row">
+                    <select class="select" data-collab-filter="city" aria-label="篩選地區">${cityOptionsHTML(collabFilters.city, true)}</select>
+                    <select class="select" data-collab-filter="tag" aria-label="篩選企劃類型">
+                      <option value="全部" ${collabFilters.tag === '全部' ? 'selected' : ''}>全部類型</option>
+                      ${COLLAB_TAGS.map(t => `<option value="${esc(t)}" ${collabFilters.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+                    </select>
+                    <button type="button" class="btn btn-ivory btn-sm" data-action="reset-collab-filters">重設</button>
+                  </div>
+                </div>
+                <div id="collab-results"></div>
+              `}
             </section>
           `;
-          renderExploreResults();
-        } else if (frontTab === 'collab') {
-          main.innerHTML = `
-            <section>
-              <h1 class="section-heading">${esc(st.collabTitle)}</h1>
-              <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.collabSub)}</p>
-              <div class="filter-bar">
-                <div class="filter-search-wrap">
-                  <input class="input" type="search" data-collab-filter="q" value="${esc(collabFilters.q)}" placeholder="🔍 搜尋聯名套餐、合作工作室或贈禮關鍵字..." />
-                </div>
-                <div class="filter-scroll-row">
-                  <select class="select" data-collab-filter="city" aria-label="篩選地區">${cityOptionsHTML(collabFilters.city, true)}</select>
-                  <select class="select" data-collab-filter="tag" aria-label="篩選企劃類型">
-                    <option value="全部" ${collabFilters.tag === '全部' ? 'selected' : ''}>全部類型</option>
-                    ${COLLAB_TAGS.map(t => `<option value="${esc(t)}" ${collabFilters.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
-                  </select>
-                  <button type="button" class="btn btn-ivory btn-sm" data-action="reset-collab-filters">重設</button>
-                </div>
-              </div>
-              <div id="collab-results"></div>
-            </section>
-          `;
-          renderCollabResults();
+          if (isCollabMode) renderCollabResults();
+          else renderExploreResults();
         } else if (frontTab === 'saved') {
           const savedStudios = getApprovedStudios().filter(s => state.savedIds.indexOf(s.id) !== -1);
           main.innerHTML = `
@@ -3570,7 +3610,7 @@
                 ? `<div class="card" style="text-align:center; padding:36px;">
                      <p class="body-text" style="font-weight:700;">目前還沒有收藏任何工作室</p>
                      <p class="sub-text" style="color:var(--muted); margin-top:6px;">先去探索全台獨立工作室，把喜歡的店家收進清單吧！</p>
-                     <button type="button" class="btn btn-forest" style="margin-top:14px;" data-action="go-tab" data-tab="explore">前往探索 →</button>
+                     <button type="button" class="btn btn-forest" style="margin-top:14px;" data-action="go-tab" data-tab="explore" data-mode="studio">前往探索 →</button>
                    </div>`
                 : `<div class="studio-grid">${savedStudios.map(renderStudioCardHTML).join('')}</div>`
               }
@@ -3657,7 +3697,7 @@
                   ${applyCollabSubmittedTitle ? `
                     <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                       <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applyCollabSubmittedTitle)}」的跨店合作套餐申請！</p>
-                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navCollab)}」專區。</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navExplore || '探索')} → ${esc(st.navCollab)}」專區。</p>
                     </div>
                   ` : ''}
                   <div class="compare-notice">
@@ -3874,6 +3914,7 @@
           `;
         }
       }
+
       function renderAdminStudioForm() {
         const d = normalizeStudioListingFields(draftStudio);
         draftStudio = d;
@@ -4162,7 +4203,7 @@
             ${pendingCollabs.length > 0 ? `
               <div class="card" style="border-color:var(--bronze); background:#FFF9F2;">
                 <h2 class="section-heading" style="color:var(--bronze); margin-bottom:10px;">⏳ 待審核跨店合作套餐申請 (${pendingCollabs.length})</h2>
-                <p class="sub-text" style="color:var(--muted); margin-bottom:10px;">申請人送出的跨店合作套餐需經審核確認並核准後，才會公開顯示於前台「跨店合作」專區。</p>
+                <p class="sub-text" style="color:var(--muted); margin-bottom:10px;">申請人送出的跨店合作套餐需經審核確認並核准後，才會公開顯示於前台「探索 → 跨店合作」專區。</p>
                 ${pendingCollabs.map(c => `
                   <div class="admin-row">
                     <div>
@@ -4278,7 +4319,7 @@
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px;">
                   <div><label class="label">導覽：首頁</label><input class="input" name="navHome" value="${esc(s.navHome)}" /></div>
                   <div><label class="label">導覽：探索</label><input class="input" name="navExplore" value="${esc(s.navExplore)}" /></div>
-                  <div><label class="label">導覽：跨店合作</label><input class="input" name="navCollab" value="${esc(s.navCollab)}" /></div>
+                  <div><label class="label">子頁：跨店合作</label><input class="input" name="navCollab" value="${esc(s.navCollab)}" /></div>
                   <div><label class="label">導覽：收藏</label><input class="input" name="navSaved" value="${esc(s.navSaved)}" /></div>
                   <div><label class="label">導覽：申請進駐</label><input class="input" name="navProfile" value="${esc(s.navProfile)}" /></div>
                 </div>
@@ -4443,7 +4484,7 @@
                     <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
                       <span class="nav-btn active">首頁</span>
                       <span class="nav-btn">探索</span>
-                      <span class="nav-btn">跨店合作</span>
+                      <span class="nav-btn">收藏</span>
                     </div>
                   </div>
 
@@ -5040,7 +5081,8 @@
         box.scrollTop = 0;
         lockBodyScroll();
       }
-            function renderCommentsSectionHTML(studioId, justPosted) {
+
+      function renderCommentsSectionHTML(studioId, justPosted) {
         const studioComments = getStudioComments(studioId);
         return `
           <div class="service-head-bar" style="justify-content:space-between; margin-bottom:12px;">
@@ -5086,7 +5128,7 @@
         if (!s) return;
         const isSameModal = currentStudioId === s.id;
         currentCollabId = null; currentStudioId = s.id;
-        if (shouldSyncHash) syncHash('#' + (frontTab === 'collab' ? 'explore' : frontTab) + '/' + encodeURIComponent(s.id));
+        if (shouldSyncHash) syncHash('#' + (frontTab === 'saved' ? 'saved' : 'explore') + '/' + encodeURIComponent(s.id));
 
         const isSaved = state.savedIds.indexOf(s.id) !== -1;
         const isCompared = (state.compareIds || []).indexOf(s.id) !== -1;
@@ -5394,9 +5436,11 @@
         unlockBodyScroll();
         if (currentStudioId || currentCollabId) {
           currentStudioId = null; currentCollabId = null;
-          if (shouldSyncHash && viewMode === 'front') syncHash('#' + frontTab);
+          if (shouldSyncHash && viewMode === 'front') {
+            syncHash((frontTab === 'explore' && exploreMode === 'collab') ? '#collab' : '#' + frontTab);
+          }
         } else if (shouldSyncHash && viewMode === 'front' && window.location.hash === '#admin') {
-          syncHash('#' + frontTab);
+          syncHash((frontTab === 'explore' && exploreMode === 'collab') ? '#collab' : '#' + frontTab);
         }
       }
 
@@ -5418,12 +5462,11 @@
         }
         saveState();
         renderCompareDock();
-        if (frontTab === 'explore') renderExploreResults();
+        if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
         else if (frontTab === 'saved') renderFront();
         return true;
       }
-
-      window.addEventListener('hashchange', async () => {
+            window.addEventListener('hashchange', async () => {
         if (window.location.hash === lastHandledHash) return;
         lastHandledHash = window.location.hash;
         if (window.location.hash === '#admin') await verifyAdminAuthSession();
@@ -5458,7 +5501,16 @@
         const act = el.dataset.action;
 
         if (act === 'go-tab') {
-          viewMode = 'front'; frontTab = el.dataset.tab;
+          viewMode = 'front';
+          if (el.dataset.tab === 'collab') {
+            frontTab = 'explore';
+            exploreMode = 'collab';
+          } else {
+            frontTab = el.dataset.tab;
+            if (frontTab === 'explore') {
+              exploreMode = (el.dataset.mode === 'collab') ? 'collab' : 'studio';
+            }
+          }
           if (frontTab !== 'profile') {
             applySubmittedStudioName = '';
             applyDraftCoverImage = '';
@@ -5468,8 +5520,20 @@
             applyCollabDraftIncludes = [{ studioName: '', item: '' }, { studioName: '', item: '' }];
           }
           currentStudioId = null; currentCollabId = null;
-          closeModal(false); syncHash('#' + frontTab); renderAll();
+          closeModal(false);
+          syncHash((frontTab === 'explore' && exploreMode === 'collab') ? '#collab' : '#' + frontTab);
+          renderAll();
           window.scrollTo({ top: 0, behavior: 'smooth' });
+          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 8000)) {
+            syncFromSupabase(false);
+          }
+        } else if (act === 'switch-explore-mode') {
+          exploreMode = el.dataset.mode === 'collab' ? 'collab' : 'studio';
+          syncHash(exploreMode === 'collab' ? '#collab' : '#explore');
+          renderFront();
+          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 8000)) {
+            syncFromSupabase(false);
+          }
         } else if (act === 'switch-apply-mode') {
           applyMode = el.dataset.mode === 'collab' ? 'collab' : 'studio';
           renderFront();
@@ -5483,7 +5547,7 @@
         } else if (act === 'toggle-admin') {
           if (viewMode === 'admin') {
             viewMode = 'front'; editingStudioId = null; editingCollabId = null;
-            syncHash('#' + frontTab); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' });
+            syncHash((frontTab === 'explore' && exploreMode === 'collab') ? '#collab' : '#' + frontTab); renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' });
           } else {
             const authed = await verifyAdminAuthSession();
             if (authed) {
@@ -5504,7 +5568,7 @@
           clearLegacySupabaseLocalAuth();
           setLocalSessionAuth(false);
           viewMode = 'front'; editingStudioId = null; editingCollabId = null;
-          syncHash('#' + frontTab); renderAll(); showToast('已登出並鎖定管理後台');
+          syncHash((frontTab === 'explore' && exploreMode === 'collab') ? '#collab' : '#' + frontTab); renderAll(); showToast('已登出並鎖定管理後台');
         } else if (act === 'open-studio') { openStudioModal(el.dataset.id, true, false); }
         else if (act === 'open-studio-comments') { openStudioModal(el.dataset.id, true, true); }
         else if (act === 'open-collab') { openCollabModal(el.dataset.id, true); }
@@ -5520,7 +5584,7 @@
           }
         } else if (act === 'clear-compare') {
           state.compareIds = []; saveState(); renderCompareDock();
-          if (frontTab === 'explore') renderExploreResults(); else if (frontTab === 'saved') renderFront();
+          if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults(); else if (frontTab === 'saved') renderFront();
           showToast('已清空比較清單');
         } else if (act === 'open-compare') { openCompareModal(); }
         else if (act === 'compare-saved') {
@@ -5534,7 +5598,7 @@
           if (!Array.isArray(state.compareIds)) state.compareIds = [];
           if (state.compareIds.length < MAX_COMPARE && state.compareIds.indexOf(id) === -1) {
             state.compareIds.push(id); saveState(); renderCompareDock();
-            if (frontTab === 'explore') renderExploreResults(); else if (frontTab === 'saved') renderFront();
+            if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults(); else if (frontTab === 'saved') renderFront();
             openCompareModal();
           }
         } else if (act === 'compare-scroll') {
@@ -5543,11 +5607,11 @@
         } else if (act === 'compare-remove-in-modal') {
           state.compareIds = (state.compareIds || []).filter(x => x !== el.dataset.id);
           saveState(); renderCompareDock();
-          if (frontTab === 'explore') renderExploreResults(); else if (frontTab === 'saved') renderFront();
+          if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults(); else if (frontTab === 'saved') renderFront();
           if (state.compareIds.length === 0) closeModal(false); else openCompareModal();
         } else if (act === 'clear-compare-in-modal') {
           state.compareIds = []; saveState(); renderCompareDock();
-          if (frontTab === 'explore') renderExploreResults(); else if (frontTab === 'saved') renderFront();
+          if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults(); else if (frontTab === 'saved') renderFront();
           closeModal(false); showToast('已清空比較清單');
         } else if (act === 'cert-apply') {
           closeModal(false); viewMode = 'front'; frontTab = 'profile'; syncHash('#profile'); renderAll();
@@ -5565,7 +5629,7 @@
           const isSavedNow = !wasSaved;
           el.classList.toggle('btn-forest', isSavedNow); el.classList.toggle('btn-ivory', !isSavedNow);
           el.textContent = `${isSavedNow ? '♥ 已收藏' : '♡ 收藏'} (${getStudioSaveCount(targetStudio).toLocaleString()})`;
-          if (frontTab === 'saved') renderFront(); else if (frontTab === 'explore') renderExploreResults();
+          if (frontTab === 'saved') renderFront(); else if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
           showToast(isSavedNow ? '已加入收藏' : '已取消收藏');
 
           if (isSupabaseConfigured()) {
@@ -5576,7 +5640,7 @@
               if (currentStudioId === id) {
                 el.textContent = `${isSavedNow ? '♥ 已收藏' : '♡ 收藏'} (${cloudCount.toLocaleString()})`;
               }
-              if (frontTab === 'saved') renderFront(); else if (frontTab === 'explore') renderExploreResults();
+              if (frontTab === 'saved') renderFront(); else if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
             }
           }
         } else if (act === 'copy-text') {
@@ -5923,7 +5987,7 @@
             const cmtSec = document.getElementById('studio-comments-section');
             if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(fromModalStudio, false);
           }
-          if (frontTab === 'explore') renderExploreResults();
+          if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
           else renderFront();
           showToast(cloudRes.ok ? '已收回留言（已同步從雲端撤下）' : cloudSyncFailMessage(cloudRes, '本機已收回'));
         } else if (act === 'resubmit-sent-comment') {
@@ -5955,7 +6019,7 @@
             state.comments.unshift(restored);
           }
           saveState();
-          if (frontTab === 'explore') renderExploreResults();
+          if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
           else renderFront();
           showToast(cloudRes.ok ? '已重新發布留言（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已重發'));
         } else if (act === 'delete-sent-comment') {
@@ -5973,7 +6037,7 @@
             const cmtSec = document.getElementById('studio-comments-section');
             if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(fromModalStudio, false);
           }
-          if (frontTab === 'explore') renderExploreResults();
+          if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
           else renderFront();
           showToast(cloudRes.ok ? '已刪除留言紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
         } else if (act === 'clear-apply-cover') {
@@ -6124,7 +6188,7 @@
         } else if (act === 'admin-approve-collab') {
           const target = state.collaborations.find(c => c.id === el.dataset.id);
           if (!target) return;
-          if (!confirm(`確定要核准「${target.title}」並立即公開上架於「跨店合作」專區嗎？`)) return;
+          if (!confirm(`確定要核准「${target.title}」並立即公開上架於「探索 → 跨店合作」專區嗎？`)) return;
           const approvedItem = { ...target, status: 'approved' };
           if (Array.isArray(state.site.deletedCollabIds) && state.site.deletedCollabIds.includes(approvedItem.id)) {
             state.site.deletedCollabIds = state.site.deletedCollabIds.filter(id => id !== approvedItem.id);
@@ -6920,7 +6984,7 @@
           } else {
             closeModal(false);
           }
-          if (frontTab === 'explore') renderExploreResults();
+          if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
           else renderFront();
           if (updatedCmt.status === 'withdrawn') {
             showToast('已更新留言內容（目前為已收回狀態，點擊「重新發布」即可公開顯示）');
@@ -7366,7 +7430,7 @@
             const cmtSec = document.getElementById('studio-comments-section');
             if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(studioId, true);
             else openStudioModal(studioId, false, true);
-            if (frontTab === 'explore') renderExploreResults(); else if (frontTab === 'saved') renderFront();
+            if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults(); else if (frontTab === 'saved') renderFront();
             showToast('已發布留言！');
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
@@ -7508,9 +7572,27 @@
             syncSiteSettingsToSupabase();
           }
         } else if (document.visibilityState === 'visible') {
-          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 15000)) {
+          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 5000)) {
             syncFromSupabase(false);
           }
+        }
+      });
+
+      window.addEventListener('pageshow', (e) => {
+        if (e.persisted && isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 5000)) {
+          syncFromSupabase(false);
+        }
+      });
+
+      window.addEventListener('online', () => {
+        if (isSupabaseConfigured() && !isCloudSyncing) {
+          syncFromSupabase(false);
+        }
+      });
+
+      window.addEventListener('focus', () => {
+        if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 10000)) {
+          syncFromSupabase(false);
         }
       });
 
@@ -7528,6 +7610,14 @@
         applyHashRoute();
         renderAll();
         setInterval(updateExpireCountdowns, 1000);
+        if (isSupabaseConfigured()) {
+          setupRealtimeCloudSubscription();
+          setInterval(() => {
+            if (!document.hidden && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 20000)) {
+              syncFromSupabase(false);
+            }
+          }, 25000);
+        }
         if (pendingAdminPrompt) { pendingAdminPrompt = false; openAdminLoginModal(); }
         else if (currentCollabId) openCollabModal(currentCollabId, false);
         else if (currentStudioId) openStudioModal(currentStudioId, false);
