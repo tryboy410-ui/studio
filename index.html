@@ -46,7 +46,15 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { max-width: 100%; overflow-x: hidden; }
+    html {
+      max-width: 100%;
+      overflow-x: hidden;
+      overflow-x: clip;
+      scrollbar-gutter: stable;
+    }
+    @supports not (scrollbar-gutter: stable) {
+      html { overflow-y: scroll; }
+    }
     html.modal-open,
     body.modal-open {
       overflow: hidden;
@@ -58,6 +66,9 @@
       width: 100%;
     }
     body {
+      max-width: 100%;
+      overflow-x: hidden;
+      overflow-x: clip;
       background: var(--linen);
       color: var(--ink);
       font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -155,7 +166,7 @@
       border-radius: 12px; padding: 10px 12px; font-size: 12px;
     }
 
-    /* 手機底部導覽（合併為 4 分頁） */
+    /* 手機底部導覽（4 分頁） */
     .bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
       background: rgba(255, 254, 250, 0.96); backdrop-filter: blur(8px);
@@ -2303,7 +2314,6 @@
             .on('postgres_changes', { event: '*', schema: 'public', table: 'collaborations' }, scheduleRealtimeCloudSync)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'comments' }, scheduleRealtimeCloudSync)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings' }, scheduleRealtimeCloudSync)
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'site_stats' }, scheduleRealtimeCloudSync)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'inquiries' }, () => {
               if (isAdminAuthed) scheduleRealtimeCloudSync();
             })
