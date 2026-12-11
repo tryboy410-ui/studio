@@ -1777,6 +1777,7 @@
       recordPageView();
 
       let isAdminAuthed = getLocalSessionAuth();
+      let adminStudioTokens = {};
       let viewMode = 'front';
       let frontTab = 'home';
       let exploreMode = 'studio';
@@ -2340,15 +2341,57 @@
         }
       }
 
+      async function adminGetStudioTokenInCloud(studioId) {
+        const client = getSupabaseClient();
+        if (!client) {
+          const localApp = getMyApplications().find(a => a.id === studioId);
+          const code = (localApp && localApp.editToken) || adminStudioTokens[studioId] || '';
+          return { ok: true, code: code };
+        }
+        try {
+          const { data, error } = await client.rpc('admin_get_studio_token', {
+            p_studio_id: studioId
+          });
+          if (error) return { ok: false, message: error.message };
+          const code = (data && data.ok && data.code) ? cleanText(data.code, 80) : '';
+          if (code) adminStudioTokens[studioId] = code;
+          else delete adminStudioTokens[studioId];
+          return { ok: true, code: code };
+        } catch (err) {
+          return { ok: false, message: 'network' };
+        }
+      }
+
+      async function adminLoadAllStudioTokensInCloud() {
+        const client = getSupabaseClient();
+        if (!client || !isAdminAuthed) return;
+        try {
+          const { data, error } = await client.rpc('admin_get_all_studio_tokens');
+          if (!error && Array.isArray(data)) {
+            const nextMap = {};
+            data.forEach((row) => {
+              if (row && row.studio_id && row.manage_code) {
+                nextMap[cleanText(row.studio_id, 80)] = cleanText(row.manage_code, 80);
+              }
+            });
+            adminStudioTokens = nextMap;
+          }
+        } catch (err) {}
+      }
+
       async function adminSetStudioTokenInCloud(studioId, token) {
         const client = getSupabaseClient();
-        if (!client) return { ok: true, localOnly: true };
+        if (!client) {
+          adminStudioTokens[studioId] = token;
+          return { ok: true, localOnly: true };
+        }
         try {
           const { data, error } = await client.rpc('admin_set_studio_token', {
             p_studio_id: studioId,
             p_token: token
           });
           if (error) return { ok: false, message: error.message };
+          if (data) adminStudioTokens[studioId] = token;
           return { ok: Boolean(data) };
         } catch (err) {
           return { ok: false, message: 'network' };
@@ -2539,15 +2582,18 @@
       async function verifyAdminAuthSession() {
         if (!isSupabaseConfigured()) {
           isAdminAuthed = getLocalSessionAuth();
+          if (!isAdminAuthed) adminStudioTokens = {};
           return isAdminAuthed;
         }
         try {
           const client = getSupabaseClient();
           const { data, error } = await client.auth.getSession();
           isAdminAuthed = Boolean(!error && data && data.session);
+          if (!isAdminAuthed) adminStudioTokens = {};
           return isAdminAuthed;
         } catch (e) {
           isAdminAuthed = false;
+          adminStudioTokens = {};
           return false;
         }
       }
@@ -2768,6 +2814,10 @@
             } else {
               state.studios = [];
             }
+          }
+
+          if (authed) {
+            await adminLoadAllStudioTokensInCloud();
           }
 
           const { data: sbCollabs, error: colErr } = await fetchTableRows(client, 'collaborations');
@@ -4608,6 +4658,7 @@
         const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
         const disableDate = (d.listingPlan === 'unset' || d.listingPlan === 'unlimited');
         const isExisting = state.studios.some(x => x.id === d.id);
+        const currentCode = adminStudioTokens[d.id] || '';
         return `
           <div class="card stack" style="gap:14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
@@ -4704,10 +4755,14 @@
 
               ${isExisting ? `
                 <div class="admin-site-group" style="padding:12px 14px; gap:8px;">
-                  <strong class="sub-text" style="color:var(--forest);">🔑 跨裝置管理通行碼（提供給店家於其他手機登入修改資料與切換接單狀態）</strong>
+                  <strong class="sub-text" style="color:var(--forest);">🔑 跨裝置管理通行碼（與申請方手機同步一致）</strong>
                   <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                    <button type="button" class="btn btn-sage btn-sm" data-action="admin-open-token-modal" data-id="${esc(d.id)}">🔑 設定／重設店家通行碼</button>
-                    <span class="sub-text" style="color:var(--muted);">若店家遺失通行碼或是舊店家尚未設定，可點此立即產生新通行碼並提供給店家。</span>
+                    ${currentCode
+                      ? `<span class="pill pill-sage">目前通行碼：<code>${esc(currentCode)}</code></span>
+                         <button type="button" class="btn btn-ivory btn-sm" data-action="copy-text" data-label="管理通行碼" data-val="${esc(currentCode)}">📋 複製</button>`
+                      : `<span class="pill pill-peach">⚠️ 尚未設定雲端通行碼</span>`
+                    }
+                    <button type="button" class="btn btn-sage btn-sm" data-action="admin-open-token-modal" data-id="${esc(d.id)}">🔑 ${currentCode ? '檢視／重設通行碼' : '設定店家通行碼'}</button>
                   </div>
                 </div>
               ` : ''}
@@ -5380,7 +5435,7 @@
           renderFront();
         }
       }
-          function updateExpireCountdowns() {
+            function updateExpireCountdowns() {
         const els = document.querySelectorAll('[data-expire-countdown]');
         if (els && els.length > 0) {
           let needAdminRefresh = false;
@@ -5648,38 +5703,49 @@
         lockBodyScroll();
       }
 
-      function openAdminTokenModal(studioId) {
+      async function openAdminTokenModal(studioId) {
         const s = state.studios.find(x => x.id === studioId);
         if (!s) return;
         currentStudioId = null;
         currentCollabId = null;
-        const localApp = getMyApplications().find(a => a.id === studioId);
-        const initialCode = (localApp && localApp.editToken) ? localApp.editToken : generateManageCode();
+
+        let existingCode = adminStudioTokens[studioId] || '';
+        if (!existingCode && isSupabaseConfigured()) {
+          const fetchRes = await adminGetStudioTokenInCloud(studioId);
+          if (fetchRes.ok && fetchRes.code) existingCode = fetchRes.code;
+        }
+        if (!existingCode) {
+          const localApp = getMyApplications().find(a => a.id === studioId);
+          if (localApp && localApp.editToken) existingCode = localApp.editToken;
+        }
 
         const box = document.getElementById('modal-box');
         box.classList.remove('modal-box-lg');
         box.classList.add('modal-box-sm');
         box.innerHTML = `
           <div class="modal-head">
-            <strong class="section-heading">🔑 設定店家管理通行碼</strong>
+            <strong class="section-heading">🔑 店家管理通行碼</strong>
             <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
           </div>
           <div class="modal-body stack">
             <div class="compare-notice">
               工作室：<strong>${esc(s.name)}</strong><br>
-              設定後，店家即可在任何手機的「申請進駐 → 跨裝置管理我的工作室」輸入工作室名稱與此通行碼，自行編輯資料與切換接單亮燈狀態。
+              ${existingCode
+                ? '下方為與店家申請手機完全一致的固定通行碼。若店家遺失可直接複製提供；若需更換可點擊「🎲 產生新碼」重設。'
+                : '此工作室尚未在雲端登記明碼通行碼。請點擊「🎲 產生新碼」建立並儲存，儲存後可提供給店家登入。'
+              }
             </div>
             <form id="admin-token-form" class="stack" style="margin-top:0; gap:12px;" data-studio-id="${esc(s.id)}">
               <div>
-                <label class="label" for="admin-token-input">管理通行碼 *（建議至少 6 字元）</label>
+                <label class="label" for="admin-token-input">管理通行碼 *（至少 6 字元）</label>
                 <div style="display:flex; gap:6px;">
-                  <input class="input" id="admin-token-input" name="manageCode" required minlength="6" maxlength="80" value="${esc(initialCode)}" />
-                  <button type="button" class="btn btn-sage btn-sm" style="flex-shrink:0;" data-action="gen-admin-token">🎲 隨機</button>
+                  <input class="input" id="admin-token-input" name="manageCode" required minlength="6" maxlength="80" value="${esc(existingCode || generateManageCode())}" />
+                  <button type="button" class="btn btn-sage btn-sm" style="flex-shrink:0;" data-action="gen-admin-token">🎲 產生新碼</button>
                 </div>
               </div>
               <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
                 <button type="button" class="btn btn-ivory btn-sm" data-action="copy-token-input">📋 複製通行碼</button>
-                <button type="submit" class="btn btn-forest btn-sm">儲存至雲端</button>
+                <button type="submit" class="btn btn-forest btn-sm">確認儲存通行碼</button>
               </div>
             </form>
           </div>
@@ -6571,6 +6637,7 @@
           }
           clearLegacySupabaseLocalAuth();
           setLocalSessionAuth(false);
+          adminStudioTokens = {};
           viewMode = 'front'; editingStudioId = null; editingCollabId = null;
           syncHash((frontTab === 'explore' && exploreMode === 'collab') ? '#collab' : '#' + frontTab); renderAll(); showToast('已登出並鎖定管理後台');
         } else if (act === 'open-studio') { openStudioModal(el.dataset.id, true, false); }
@@ -7286,6 +7353,7 @@
             state.compareIds = (state.compareIds || []).filter(id => id !== delId);
             state.comments = (state.comments || []).filter(c => c.studioId !== delId);
             state.myApplications = getMyApplications().filter(a => a.id !== delId);
+            delete adminStudioTokens[delId];
             state.collaborations = state.collaborations.map(c => ({ ...c, studioIds: (c.studioIds || []).filter(sid => sid !== delId) }));
             if (state.site.studioListings && state.site.studioListings[delId]) {
               delete state.site.studioListings[delId];
@@ -7908,13 +7976,15 @@
                 return;
               }
             }
+            adminStudioTokens[studioId] = manageCode;
             if (Array.isArray(state.myApplications)) {
               state.myApplications = state.myApplications.map(a => a.id === studioId ? { ...a, editToken: manageCode } : a);
               saveState();
             }
             copyToClipboard(manageCode);
             closeModal(false);
-            showToast(`已設定並複製通行碼「${manageCode}」！可提供給店家跨裝置登入`);
+            if (viewMode === 'admin') renderAdmin();
+            showToast(`已設定並複製通行碼「${manageCode}」！與店家手機完全一致`);
           } finally {
             setFormSubmitting(form, false);
           }
@@ -7936,7 +8006,7 @@
               if (res.reason === 'rpc_missing') {
                 showToast('雲端尚未建立跨裝置登入函式，請確認已在 Supabase 執行最新 SQL');
               } else {
-                showToast('工作室名稱或管理通行碼不正確，請確認後重試（或聯繫管理員重設）');
+                showToast('工作室名稱或管理通行碼不正確，請確認後重試（或聯繫管理員查看通行碼）');
               }
               return;
             }
@@ -9143,23 +9213,45 @@
       });
 
       (async function bootstrap() {
-        await verifyAdminAuthSession();
-        lastHandledHash = window.location.hash;
-        applyHashRoute();
-        renderAll();
-        setInterval(updateExpireCountdowns, 1000);
-        if (isSupabaseConfigured()) {
-          setupRealtimeCloudSubscription();
-          setInterval(() => {
-            if (!document.hidden && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 20000)) {
-              syncFromSupabase(false);
-            }
-          }, 25000);
+        try {
+          lastHandledHash = window.location.hash;
+          applyHashRoute();
+          renderAll();
+          setInterval(updateExpireCountdowns, 1000);
+          if (pendingAdminPrompt && !isAdminAuthed) {
+            pendingAdminPrompt = false;
+            openAdminLoginModal();
+          } else if (currentCollabId) {
+            openCollabModal(currentCollabId, false);
+          } else if (currentStudioId) {
+            openStudioModal(currentStudioId, false);
+          }
+
+          await verifyAdminAuthSession();
+          if (isAdminAuthed && window.location.hash === '#admin') {
+            pendingAdminPrompt = false;
+            closeModal(false);
+            viewMode = 'admin';
+          }
+          renderAll();
+
+          if (isSupabaseConfigured()) {
+            setupRealtimeCloudSubscription();
+            setInterval(() => {
+              if (!document.hidden && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 20000)) {
+                syncFromSupabase(false);
+              }
+            }, 25000);
+            syncFromSupabase(false);
+          }
+        } catch (err) {
+          console.error('初始化失敗：', err);
+          var msgEl = document.getElementById('boot-error-msg');
+          if (msgEl) {
+            msgEl.style.color = '#B91C1C';
+            msgEl.textContent = '初始化發生錯誤：' + (err && err.message ? err.message : err);
+          }
         }
-        if (pendingAdminPrompt) { pendingAdminPrompt = false; openAdminLoginModal(); }
-        else if (currentCollabId) openCollabModal(currentCollabId, false);
-        else if (currentStudioId) openStudioModal(currentStudioId, false);
-        syncFromSupabase(false);
       })();
     })();
   </script>
