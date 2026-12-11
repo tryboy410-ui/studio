@@ -4005,8 +4005,8 @@
             }).join('')}
           </div>
         `;
-      }.
-           function renderFront() {
+      }
+            function renderFront() {
         const main = document.getElementById('main-content');
         if (!main) return;
         const st = state.site;
@@ -7669,7 +7669,7 @@
           else { lineLink.href = '#'; lineLink.classList.add('hidden'); lineEmpty.classList.remove('hidden'); }
         }
         if (igLink && igEmpty) {
-          if (iUrl) { igLink.href = iUrl; igLink.classList.remove('hidden'); igEmpty.classList.add('hidden'); }
+          if (iUrl) { igLink.href = iUrl; igLink.classList.remove('hidden'); lineEmpty && igEmpty.classList.add('hidden'); }
           else { igLink.href = '#'; igLink.classList.add('hidden'); igEmpty.classList.remove('hidden'); }
         }
       }
