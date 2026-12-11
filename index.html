@@ -2398,6 +2398,33 @@
         }
       }
 
+      async function verifyMyStudioTokensInCloud() {
+        const client = getSupabaseClient();
+        if (!client || !Array.isArray(state.myApplications)) return false;
+        const candidates = state.myApplications
+          .filter(a => a && a.id && a.editToken && a.status !== 'withdrawn' && !a.tokenInvalid)
+          .slice(0, 10);
+        if (candidates.length === 0) return false;
+        try {
+          const { data, error } = await client.rpc('client_check_studio_tokens', {
+            p_items: candidates.map(a => ({ id: a.id, token: a.editToken }))
+          });
+          if (error || !Array.isArray(data)) return false;
+          const invalidSet = new Set(data.filter(r => r && r.id && r.valid === false).map(r => r.id));
+          if (invalidSet.size === 0) return false;
+          state.myApplications = state.myApplications.map(a => {
+            if (a && invalidSet.has(a.id)) {
+              return { ...a, editToken: '', tokenInvalid: true };
+            }
+            return a;
+          });
+          saveState();
+          return true;
+        } catch (err) {
+          return false;
+        }
+      }
+
       async function manageClientCommentInCloud(id, token, action, cmtObj) {
         const client = getSupabaseClient();
         if (!client) return { ok: true, localOnly: true };
@@ -2819,6 +2846,7 @@
           if (authed) {
             await adminLoadAllStudioTokensInCloud();
           }
+          const hasInvalidatedToken = await verifyMyStudioTokensInCloud();
 
           const { data: sbCollabs, error: colErr } = await fetchTableRows(client, 'collaborations');
           if (colErr) {
@@ -2935,6 +2963,9 @@
             renderAll();
           } else {
             renderFooter();
+          }
+          if (hasInvalidatedToken && !showDoneToast) {
+            showToast('⚠️ 偵測到管理員已重設通行碼，請於「申請進駐」重新輸入新通行碼登入');
           }
 
           if (currentStudioId) {
@@ -3176,6 +3207,7 @@
           return normalizeStudioOrderFields({
             id: cleanText(a.id || ('studio-app-' + idx), 80),
             editToken: cleanText(a.editToken || '', 80),
+            tokenInvalid: Boolean(a.tokenInvalid),
             name: cleanText(a.name || '未命名工作室', 40) || '未命名工作室',
             category: cleanText(a.category || CATEGORIES[0], 40) || CATEGORIES[0],
             city: city,
@@ -4412,6 +4444,7 @@
                          const statusLabel = displaySt.status === 'approved' ? '已核准上架' : (app.status === 'withdrawn' ? '已收回' : '待審核');
                          const statusCls = displaySt.status === 'approved' ? 'pill-sage' : 'pill-peach';
                          const isApproved = displaySt.status === 'approved' && app.status !== 'withdrawn';
+                         const needsReclaim = app.status !== 'withdrawn' && (app.tokenInvalid || !app.editToken);
                          return `
                            <div class="comment-item">
                              <div class="comment-item-head" style="flex-wrap:wrap;">
@@ -4433,25 +4466,34 @@
                              <div class="sub-text" style="color:var(--muted); margin-top:4px;">地址：${esc(displaySt.address)}</div>
                              <div class="sub-text" style="color:var(--muted); margin-top:2px;">規則：${esc(displaySt.bookingInfo)}</div>
                              <div class="sub-text" style="color:var(--muted); margin-top:2px;">${app.createdAt ? `送出日期：${esc(app.createdAt)}` : '已跨裝置認領'}${app.updatedAt ? `（已編輯 ${esc(app.updatedAt)}）` : ''}</div>
-                             ${app.editToken ? `
+                             ${needsReclaim ? `
+                               <div class="sub-text" style="color:var(--danger); font-weight:600; margin-top:8px; background:#FEEAEA; border:1px solid #F5C2C2; padding:8px 10px; border-radius:10px;">
+                                 ⚠️ 原本的管理通行碼已失效（可能已由管理員重設）。請向管理員確認新通行碼後，點擊下方按鈕重新登入即可恢復管理。
+                               </div>
+                             ` : (app.editToken ? `
                                <div class="sub-text" style="color:var(--muted); margin-top:4px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                                  <span>🔑 管理通行碼：<code>${esc(app.editToken)}</code></span>
                                  <button type="button" class="btn btn-ivory btn-sm" style="padding:2px 8px; font-size:11px; min-height:26px;" data-action="copy-text" data-label="管理通行碼" data-val="${esc(app.editToken)}">複製</button>
                                </div>
-                             ` : ''}
+                             ` : '')}
                              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
-                               ${app.status !== 'withdrawn' ? `<button type="button" class="btn btn-forest btn-sm" data-action="open-order-status-modal" data-id="${esc(app.id)}">⚡ 接單狀態設定</button>` : ''}
-                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-app" data-id="${esc(app.id)}">編輯店家資料</button>
-                               ${isApproved
-                                 ? `<button type="button" class="btn btn-peach btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">從本機移除捷徑</button>`
-                                 : `
-                                   ${app.status === 'withdrawn'
-                                     ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-app" data-id="${esc(app.id)}">重新送出</button>`
-                                     : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-app" data-id="${esc(app.id)}">收回</button>`
-                                   }
-                                   <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-app" data-id="${esc(app.id)}">刪除</button>
-                                 `
-                               }
+                               ${needsReclaim ? `
+                                 <button type="button" class="btn btn-forest btn-sm" data-action="reclaim-studio" data-name="${esc(displaySt.name)}">🔑 輸入新通行碼重新登入</button>
+                                 <button type="button" class="btn btn-peach btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">移除本機失效紀錄</button>
+                               ` : `
+                                 ${app.status !== 'withdrawn' ? `<button type="button" class="btn btn-forest btn-sm" data-action="open-order-status-modal" data-id="${esc(app.id)}">⚡ 接單狀態設定</button>` : ''}
+                                 <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-app" data-id="${esc(app.id)}">編輯店家資料</button>
+                                 ${isApproved
+                                   ? `<button type="button" class="btn btn-peach btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">從本機移除捷徑</button>`
+                                   : `
+                                     ${app.status === 'withdrawn'
+                                       ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-app" data-id="${esc(app.id)}">重新送出</button>`
+                                       : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-app" data-id="${esc(app.id)}">收回</button>`
+                                     }
+                                     <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-app" data-id="${esc(app.id)}">刪除</button>
+                                   `
+                                 }
+                               `}
                              </div>
                            </div>
                          `;
@@ -5435,7 +5477,7 @@
           renderFront();
         }
       }
-            function updateExpireCountdowns() {
+          function updateExpireCountdowns() {
         const els = document.querySelectorAll('[data-expire-countdown]');
         if (els && els.length > 0) {
           let needAdminRefresh = false;
@@ -5716,7 +5758,7 @@
         }
         if (!existingCode) {
           const localApp = getMyApplications().find(a => a.id === studioId);
-          if (localApp && localApp.editToken) existingCode = localApp.editToken;
+          if (localApp && localApp.editToken && !localApp.tokenInvalid) existingCode = localApp.editToken;
         }
 
         const box = document.getElementById('modal-box');
@@ -5731,7 +5773,7 @@
             <div class="compare-notice">
               工作室：<strong>${esc(s.name)}</strong><br>
               ${existingCode
-                ? '下方為與店家申請手機完全一致的固定通行碼。若店家遺失可直接複製提供；若需更換可點擊「🎲 產生新碼」重設。'
+                ? '下方為與店家申請手機完全一致的固定通行碼。若店家遺失可直接複製提供；若需更換可點擊「🎲 產生新碼」重設（重設後原手機舊碼將自動失效並提示重新登入）。'
                 : '此工作室尚未在雲端登記明碼通行碼。請點擊「🎲 產生新碼」建立並儲存，儲存後可提供給店家登入。'
               }
             </div>
@@ -6646,7 +6688,16 @@
         else if (act === 'open-cert') { openCertModal(); }
         else if (act === 'close-modal') { closeModal(true); }
         else if (act === 'open-order-status-modal') { openOrderStatusModal(el.dataset.id); }
-        else if (act === 'admin-open-token-modal') { openAdminTokenModal(el.dataset.id); }
+        else if (act === 'reclaim-studio') {
+          const claimForm = document.getElementById('claim-studio-form');
+          if (claimForm) {
+            if (claimForm.elements.studioName) claimForm.elements.studioName.value = el.dataset.name || '';
+            claimForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setTimeout(() => {
+              if (claimForm.elements.manageCode) claimForm.elements.manageCode.focus();
+            }, 250);
+          }
+        } else if (act === 'admin-open-token-modal') { openAdminTokenModal(el.dataset.id); }
         else if (act === 'gen-admin-token') {
           const inp = document.getElementById('admin-token-input');
           if (inp) inp.value = generateManageCode();
@@ -6957,7 +7008,7 @@
               cloudRes = { ok: true };
             }
           }
-          state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'pending', editToken: targetApp.editToken || a.editToken || '' } : a);
+          state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'pending', editToken: targetApp.editToken || a.editToken || '', tokenInvalid: false } : a);
           if (!state.studios.some(s => s.id === id)) {
             state.studios.unshift(rebuiltStudio);
           }
@@ -7978,7 +8029,7 @@
             }
             adminStudioTokens[studioId] = manageCode;
             if (Array.isArray(state.myApplications)) {
-              state.myApplications = state.myApplications.map(a => a.id === studioId ? { ...a, editToken: manageCode } : a);
+              state.myApplications = state.myApplications.map(a => a.id === studioId ? { ...a, editToken: manageCode, tokenInvalid: false } : a);
               saveState();
             }
             copyToClipboard(manageCode);
@@ -8018,6 +8069,7 @@
             const appRecord = normalizeStudioOrderFields({
               ...claimed,
               editToken: manageCode,
+              tokenInvalid: false,
               district: extractDistrictFromLocation(claimed.city, claimed.location),
               createdAt: '',
               updatedAt: ''
@@ -8060,6 +8112,14 @@
           try {
             const cloudRes = await manageClientStudioAppInCloud(id, origApp.editToken, 'set_order_status', updatedStudio);
             if (isSupabaseConfigured() && !cloudRes.ok) {
+              if (cloudRes.reason === 'unauthorized') {
+                state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, editToken: '', tokenInvalid: true } : a);
+                saveState();
+                closeModal(false);
+                renderAll();
+                showToast('⚠️ 原本的通行碼已失效（可能已被管理員重設），請輸入新通行碼重新登入');
+                return;
+              }
               showToast(cloudSyncFailMessage(cloudRes, '雲端同步失敗'));
               return;
             }
@@ -8291,6 +8351,14 @@
               });
               cloudRes = await manageClientStudioAppInCloud(id, orig.editToken, 'edit', updatedStudio);
               if (isSupabaseConfigured() && !cloudRes.ok) {
+                if (cloudRes.reason === 'unauthorized') {
+                  state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, editToken: '', tokenInvalid: true } : a);
+                  saveState();
+                  closeModal(false);
+                  renderAll();
+                  showToast('⚠️ 原本的通行碼已失效（可能已被管理員重設），請輸入新通行碼重新登入');
+                  return;
+                }
                 showToast(cloudSyncFailMessage(cloudRes, '雲端同步失敗'));
                 return;
               }
@@ -8860,6 +8928,7 @@
             state.myApplications.unshift({
               ...newStudio,
               editToken: editToken,
+              tokenInvalid: false,
               district: district,
               createdAt: new Date().toLocaleDateString('zh-TW'),
               updatedAt: ''
