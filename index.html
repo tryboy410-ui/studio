@@ -166,12 +166,12 @@
       border-radius: 12px; padding: 10px 12px; font-size: 12px;
     }
 
-    /* 手機底部導覽（5 分頁） */
+    /* 手機底部導覽（6 分頁） */
     .bottom-nav {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
       background: rgba(255, 254, 250, 0.96); backdrop-filter: blur(8px);
       border-top: 1px solid var(--hairline);
-      display: grid; grid-template-columns: repeat(5, 1fr); height: 62px;
+      display: grid; grid-template-columns: repeat(6, 1fr); height: 62px;
     }
     @media (min-width: 768px) { .bottom-nav { display: none; } }
     .bottom-nav button {
@@ -984,6 +984,7 @@
         <button class="nav-btn" data-action="go-tab" data-tab="saved" data-nav-key="navSaved">收藏</button>
         <button class="nav-btn" data-action="go-tab" data-tab="profile" data-nav-key="navProfile">申請進駐</button>
         <button class="nav-btn" data-action="go-tab" data-tab="requests" data-nav-key="navRequests">我的需求</button>
+        <button class="nav-btn" data-action="go-tab" data-tab="history" data-nav-key="navHistory">歷史紀錄</button>
       </nav>
 
       <div class="top-actions">
@@ -1016,13 +1017,14 @@
   <!-- 底部懸浮對照列 -->
   <div id="compare-dock" class="compare-dock hidden"></div>
 
-  <!-- 手機底部導覽列（5 分頁） -->
+  <!-- 手機底部導覽列（6 分頁） -->
   <nav class="bottom-nav" id="mobile-nav">
     <button class="active" data-action="go-tab" data-tab="home"><span data-nav-key="navHome">首頁</span></button>
     <button data-action="go-tab" data-tab="explore"><span data-nav-key="navExplore">探索</span></button>
     <button data-action="go-tab" data-tab="saved"><span data-nav-key="navSaved">收藏</span></button>
     <button data-action="go-tab" data-tab="profile"><span data-nav-key="navProfile">申請進駐</span></button>
     <button data-action="go-tab" data-tab="requests"><span data-nav-key="navRequests">我的需求</span></button>
+    <button data-action="go-tab" data-tab="history"><span data-nav-key="navHistory">歷史紀錄</span></button>
   </nav>
 
   <!-- 彈窗容器 -->
@@ -1032,7 +1034,7 @@
 
   <!-- 提示訊息 -->
   <div class="toast hidden" id="toast"></div>
-  <script>
+    <script>
     const SUPABASE_URL = 'https://mkpqgqswvfocwtfrqmwk.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_TuML5B1VYW8KfXWmZqsnxg_gn1t0hiZ';
 
@@ -1480,8 +1482,8 @@
 
       const FONT_CONFIG_MAP = {
         logoHeight: { key: 'logoHeight', group: 'header', label: '頂部 LOGO 圖片高度', hint: '控制左上角「室嶼 SHIYU」Logo 圖示大小', min: 36, max: 110, cssVar: '--logo-height' },
-        nav: { key: 'nav', group: 'header', label: '電腦版頂部選單文字', hint: '「首頁／探索／收藏／申請進駐／我的需求」字級', min: 12, max: 24, cssVar: '--fs-nav' },
-        mobileNav: { key: 'mobileNav', group: 'header', label: '手機版底部導覽文字', hint: '手機螢幕最下方 5 個分頁按鈕文字大小', min: 9, max: 18, cssVar: '--fs-mobile-nav' },
+        nav: { key: 'nav', group: 'header', label: '電腦版頂部選單文字', hint: '「首頁／探索／收藏／申請進駐／我的需求／歷史紀錄」字級', min: 12, max: 24, cssVar: '--fs-nav' },
+        mobileNav: { key: 'mobileNav', group: 'header', label: '手機版底部導覽文字', hint: '手機螢幕最下方 6 個分頁按鈕文字大小', min: 9, max: 18, cssVar: '--fs-mobile-nav' },
         brand: { key: 'brand', group: 'header', label: '純文字品牌標題（備用）', hint: '未載入圖片時顯示之文字標題大小', min: 14, max: 32, cssVar: '--fs-brand' },
         hero: { key: 'hero', group: 'home', label: '首頁主視覺大標題', hint: '照片中央的白色粗體大字「好作品值得被看見…」', min: 18, max: 46, cssVar: '--fs-hero' },
         heroBadge: { key: 'heroBadge', group: 'home', label: '首頁主視覺副標膠囊', hint: '白色大標題下方的深色膠囊小字', min: 10, max: 22, cssVar: '--fs-hero-badge' },
@@ -1689,6 +1691,7 @@
           navSaved: '收藏',
           navProfile: '申請進駐',
           navRequests: '我的需求',
+          navHistory: '歷史紀錄',
           exploreTitle: '探索工作室',
           exploreSub: '發掘全台質感獨立創作者，尋找你的理想服務。',
           collabTitle: '跨店合作企劃',
@@ -1700,6 +1703,8 @@
           profileSub: '',
           requestsTitle: '我的需求看板',
           requestsSub: '在探索工作室找不到完全符合需求的嗎？把你想找的作品或客製需求寫下來，讓合適的獨立工作室主動聯繫您。',
+          historyTitle: '歷史紀錄',
+          historySub: '集中管理您在本裝置送出的預約詢問、進駐申請、跨店合作、公開留言、客製需求與跨裝置工作室認領。',
           inquiriesTitle: '我的預約詢問紀錄',
           defaultDiscountRate: 0.9,
           promoBannerText: '透過「室嶼 SHIYU」完成預約並消費，結帳即享 9 折專屬優惠',
@@ -1773,7 +1778,7 @@
         localHiddenCommentIds: [],
         localHiddenRequestIds: []
       };
-            let state = loadState();
+      let state = loadState();
       recordPageView();
 
       let isAdminAuthed = getLocalSessionAuth();
@@ -2965,7 +2970,7 @@
             renderFooter();
           }
           if (hasInvalidatedToken && !showDoneToast) {
-            showToast('⚠️ 偵測到管理員已重設通行碼，請於「申請進駐」重新輸入新通行碼登入');
+            showToast('⚠️ 偵測到管理員已重設通行碼，請於「歷史紀錄」重新輸入新通行碼登入');
           }
 
           if (currentStudioId) {
@@ -3692,7 +3697,7 @@
         viewMode = 'front';
         const parts = raw.split('/');
         const tab = parts[0];
-        const validTabs = ['home', 'explore', 'collab', 'saved', 'profile', 'requests'];
+        const validTabs = ['home', 'explore', 'collab', 'saved', 'profile', 'requests', 'history'];
         if (tab === 'collab') {
           frontTab = 'explore';
           exploreMode = 'collab';
@@ -3703,7 +3708,7 @@
         const targetId = parts[1] ? decodeURIComponent(parts[1]) : '';
         if (targetId) {
           if (tab === 'collab') { currentCollabId = targetId; currentStudioId = null; }
-          else if (tab === 'requests') { currentStudioId = null; currentCollabId = null; }
+          else if (tab === 'requests' || tab === 'history') { currentStudioId = null; currentCollabId = null; }
           else { currentStudioId = targetId; currentCollabId = null; }
         } else {
           currentStudioId = null; currentCollabId = null;
@@ -4001,8 +4006,7 @@
           </div>
         `;
       }
-
-      function renderFront() {
+            function renderFront() {
         const main = document.getElementById('main-content');
         if (!main) return;
         const st = state.site;
@@ -4202,9 +4206,6 @@
             </section>
           `;
         } else if (frontTab === 'profile') {
-          const myApps = getMyApplications();
-          const myCollabApps = getMyCollabApplications();
-          const myCmts = getMyComments();
           const approvedPartners = getApprovedStudios();
           main.innerHTML = `
             <section class="stack">
@@ -4222,12 +4223,12 @@
                   ${applySubmittedStudioName ? `
                     <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                       <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applySubmittedStudioName)}」的進駐申請！</p>
-                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的聯繫方式與您確認實拍作品、上架方案與相關設定，審核確認後即會公開上架。</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的聯繫方式與您確認實拍作品、上架方案與相關設定，審核確認後即會公開上架。（可前往「${esc(st.navHistory || '歷史紀錄')}」管理或查看進度）</p>
                       ${applySubmittedManageCode ? `
                         <div style="margin-top:10px; padding:10px 12px; background:var(--ivory); border:1px solid rgba(34,73,55,0.2); border-radius:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
                           <div class="sub-text">
                             🔑 <strong>跨裝置管理通行碼：</strong><code style="font-size:14px; font-weight:700; color:var(--forest);">${esc(applySubmittedManageCode)}</code>
-                            <div style="color:var(--muted); margin-top:2px;">請妥善保存此通行碼！日後換手機或電腦時，只要輸入工作室名稱與此通行碼即可登入修改資料與切換接單狀態。</div>
+                            <div style="color:var(--muted); margin-top:2px;">請妥善保存此通行碼！日後換手機或電腦時，只要到「${esc(st.navHistory || '歷史紀錄')}」輸入工作室名稱與此通行碼即可登入修改資料與切換接單狀態。</div>
                           </div>
                           <button type="button" class="btn btn-forest btn-sm" data-action="copy-text" data-label="管理通行碼" data-val="${esc(applySubmittedManageCode)}">📋 複製通行碼</button>
                         </div>
@@ -4312,7 +4313,7 @@
                   ${applyCollabSubmittedTitle ? `
                     <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                       <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applyCollabSubmittedTitle)}」的跨店合作套餐申請！</p>
-                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navExplore || '探索')} → ${esc(st.navCollab)}」專區。</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navExplore || '探索')} → ${esc(st.navCollab)}」專區。（可前往「${esc(st.navHistory || '歷史紀錄')}」查看申請進度）</p>
                     </div>
                   ` : ''}
                   <div class="compare-notice">
@@ -4381,6 +4382,93 @@
                   </form>
                 `}
               </div>
+            </section>
+          `;
+        } else if (frontTab === 'requests') {
+          main.innerHTML = `
+            <section class="stack">
+              <div class="card stack" style="gap:14px;">
+                <div>
+                  <span class="pill pill-peach">🙋‍♀️ 找不到想要的工作室嗎？</span>
+                  <h1 class="section-heading" style="margin-top:10px;">${esc(st.requestsTitle || '我的需求看板')}</h1>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.requestsSub || '在探索工作室找不到完全符合需求的嗎？把你想找的作品或客製需求寫下來，讓合適的獨立工作室主動聯繫您。')}</p>
+                </div>
+                ${requestSubmittedTitle ? `
+                  <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
+                    <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已發布需求「${esc(requestSubmittedTitle)}」！</p>
+                    <p class="sub-text" style="color:var(--forest); margin-top:4px;">您的需求已公開於下方需求看板，合適的獨立工作室看到後將透過您提供的聯繫方式主動與您洽談。（可於「${esc(st.navHistory || '歷史紀錄')}」管理您在本裝置提出的需求）</p>
+                  </div>
+                ` : ''}
+                <form id="request-form" class="stack" style="gap:12px;">
+                  <div class="grid-2">
+                    <div><label class="label">需求標題 *（上限 60 字）</label><input class="input" name="title" required maxlength="60" placeholder="例如：客製寵物羊毛氈吊飾、婚禮似顏繪喜帖" /></div>
+                    <div>
+                      <label class="label">需求分類 *</label>
+                      <select class="select" name="category" required>
+                        <option value="" selected>請選擇分類</option>
+                        ${REQUEST_CATEGORIES.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+                      </select>
+                    </div>
+                  </div>
+                  <div class="grid-3">
+                    <div>
+                      <label class="label">希望縣市／方式 *</label>
+                      <select class="select" name="city" required>
+                        ${requestCityOptionsHTML('全台皆可', false)}
+                      </select>
+                    </div>
+                    <div><label class="label">詳細區域／取貨偏好（選填）</label><input class="input" name="location" maxlength="50" placeholder="例如：台北市大安區／可全台宅配" /></div>
+                    <div><label class="label">預算範圍 *（上限 40 字）</label><input class="input" name="budget" required maxlength="40" placeholder="例如：$1,500 - $3,000 或 預算 $2,000 內" /></div>
+                  </div>
+                  <div class="grid-2">
+                    <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" placeholder="例如：陳小姐、小宇" /></div>
+                    <div><label class="label">期望完成／取貨日期（選填）</label><input class="input" type="date" name="neededDate" min="${getTodayDateStr()}" /></div>
+                  </div>
+                  <div><label class="label">聯繫方式 *（供工作室主動聯繫，如 LINE ID / IG 帳號 / 手機）</label><input class="input" name="contact" required maxlength="80" placeholder="例如：LINE ID：@yourline 或 IG：@your.ig 或 0912345678" /></div>
+                  <div><label class="label">需求詳細說明 *（上限 500 字）</label><textarea class="textarea" name="description" rows="3" required maxlength="500" placeholder="請描述理想風格、尺寸、數量、顏色偏好或想詢問的重點，讓工作室能更準確評估回覆您..."></textarea></div>
+                  <div class="sub-text" style="color:var(--muted);">💡 送出後將同步公開於下方「需求看板」供獨立工作室聯繫（建議填寫 LINE ID 或 IG 帳號以保護個人手機隱私）。</div>
+                  <button type="submit" class="btn btn-forest">送出並公開發布需求</button>
+                </form>
+              </div>
+
+              <div class="card stack" style="gap:12px;">
+                <div>
+                  <h2 class="section-heading">📢 公開需求看板</h2>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">獨立創作者與工作室可瀏覽以下顧客需求，若符合您的專長歡迎直接聯繫洽談。</p>
+                </div>
+                <div class="filter-bar" id="requests-filter-bar" style="margin:0;">
+                  <div class="filter-search-wrap">
+                    <input class="input" type="search" data-req-filter="q" value="${esc(requestFilters.q)}" placeholder="🔍 搜尋需求標題、風格、關鍵字或地區..." />
+                  </div>
+                  <div class="filter-scroll-row">
+                    <select class="select" data-req-filter="city" aria-label="篩選需求地區">${requestCityOptionsHTML(requestFilters.city, true)}</select>
+                    <select class="select" data-req-filter="category" aria-label="篩選需求分類">
+                      <option value="全部" ${requestFilters.category === '全部' ? 'selected' : ''}>全部分類</option>
+                      ${REQUEST_CATEGORIES.map(c => `<option value="${esc(c)}" ${requestFilters.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                    </select>
+                    <select class="select" data-req-filter="status" aria-label="篩選需求狀態">
+                      <option value="open" ${requestFilters.status === 'open' ? 'selected' : ''}>僅看徵求中</option>
+                      <option value="all" ${requestFilters.status === 'all' ? 'selected' : ''}>全部狀態</option>
+                    </select>
+                    <button type="button" class="btn btn-ivory btn-sm" data-action="reset-request-filters">重設</button>
+                  </div>
+                </div>
+                <div id="requests-board-results"></div>
+              </div>
+            </section>
+          `;
+          renderRequestBoardResults();
+        } else if (frontTab === 'history') {
+          const myApps = getMyApplications();
+          const myCollabApps = getMyCollabApplications();
+          const myCmts = getMyComments();
+          const myReqs = getMyRequests();
+          main.innerHTML = `
+            <section class="stack">
+              <div>
+                <h1 class="section-heading">${esc(st.historyTitle || '歷史紀錄')}</h1>
+                <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.historySub || '集中管理您在本裝置送出的預約詢問、進駐申請、跨店合作、公開留言、客製需求與跨裝置工作室認領。')}</p>
+              </div>
 
               <div class="card stack" style="gap:12px;">
                 <div>
@@ -4436,7 +4524,7 @@
                   <p class="sub-text" style="color:var(--muted); margin-top:4px;">核准上架後仍可隨時編輯店家介紹、服務價格並切換「開放／選擇性／暫停接單」，修改後將即時同步至前台。</p>
                 </div>
                 ${myApps.length === 0
-                  ? `<p class="sub-text" style="color:var(--muted);">尚無已綁定於此裝置的工作室紀錄（可於上方申請進駐，或使用管理通行碼登入認領）。</p>`
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無已綁定於此裝置的工作室紀錄（可於「${esc(st.navProfile || '申請進駐')}」提案申請，或於上方使用管理通行碼登入認領）。</p>`
                   : `<div style="display:flex; flex-direction:column; gap:10px;">
                        ${myApps.map(app => {
                          const liveSt = state.studios.find(s => s.id === app.id);
@@ -4572,80 +4660,6 @@
                      </div>`
                 }
               </div>
-            </section>
-          `;
-        } else if (frontTab === 'requests') {
-          const myReqs = getMyRequests();
-          main.innerHTML = `
-            <section class="stack">
-              <div class="card stack" style="gap:14px;">
-                <div>
-                  <span class="pill pill-peach">🙋‍♀️ 找不到想要的工作室嗎？</span>
-                  <h1 class="section-heading" style="margin-top:10px;">${esc(st.requestsTitle || '我的需求看板')}</h1>
-                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.requestsSub || '在探索工作室找不到完全符合需求的嗎？把你想找的作品或客製需求寫下來，讓合適的獨立工作室主動聯繫您。')}</p>
-                </div>
-                ${requestSubmittedTitle ? `
-                  <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
-                    <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已發布需求「${esc(requestSubmittedTitle)}」！</p>
-                    <p class="sub-text" style="color:var(--forest); margin-top:4px;">您的需求已公開於下方需求看板，合適的獨立工作室看到後將透過您提供的聯繫方式主動與您洽談。</p>
-                  </div>
-                ` : ''}
-                <form id="request-form" class="stack" style="gap:12px;">
-                  <div class="grid-2">
-                    <div><label class="label">需求標題 *（上限 60 字）</label><input class="input" name="title" required maxlength="60" placeholder="例如：客製寵物羊毛氈吊飾、婚禮似顏繪喜帖" /></div>
-                    <div>
-                      <label class="label">需求分類 *</label>
-                      <select class="select" name="category" required>
-                        <option value="" selected>請選擇分類</option>
-                        ${REQUEST_CATEGORIES.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
-                      </select>
-                    </div>
-                  </div>
-                  <div class="grid-3">
-                    <div>
-                      <label class="label">希望縣市／方式 *</label>
-                      <select class="select" name="city" required>
-                        ${requestCityOptionsHTML('全台皆可', false)}
-                      </select>
-                    </div>
-                    <div><label class="label">詳細區域／取貨偏好（選填）</label><input class="input" name="location" maxlength="50" placeholder="例如：台北市大安區／可全台宅配" /></div>
-                    <div><label class="label">預算範圍 *（上限 40 字）</label><input class="input" name="budget" required maxlength="40" placeholder="例如：$1,500 - $3,000 或 預算 $2,000 內" /></div>
-                  </div>
-                  <div class="grid-2">
-                    <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" placeholder="例如：陳小姐、小宇" /></div>
-                    <div><label class="label">期望完成／取貨日期（選填）</label><input class="input" type="date" name="neededDate" min="${getTodayDateStr()}" /></div>
-                  </div>
-                  <div><label class="label">聯繫方式 *（供工作室主動聯繫，如 LINE ID / IG 帳號 / 手機）</label><input class="input" name="contact" required maxlength="80" placeholder="例如：LINE ID：@yourline 或 IG：@your.ig 或 0912345678" /></div>
-                  <div><label class="label">需求詳細說明 *（上限 500 字）</label><textarea class="textarea" name="description" rows="3" required maxlength="500" placeholder="請描述理想風格、尺寸、數量、顏色偏好或想詢問的重點，讓工作室能更準確評估回覆您..."></textarea></div>
-                  <div class="sub-text" style="color:var(--muted);">💡 送出後將同步公開於下方「需求看板」供獨立工作室聯繫（建議填寫 LINE ID 或 IG 帳號以保護個人手機隱私）。</div>
-                  <button type="submit" class="btn btn-forest">送出並公開發布需求</button>
-                </form>
-              </div>
-
-              <div class="card stack" style="gap:12px;">
-                <div>
-                  <h2 class="section-heading">📢 公開需求看板</h2>
-                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">獨立創作者與工作室可瀏覽以下顧客需求，若符合您的專長歡迎直接聯繫洽談。</p>
-                </div>
-                <div class="filter-bar" id="requests-filter-bar" style="margin:0;">
-                  <div class="filter-search-wrap">
-                    <input class="input" type="search" data-req-filter="q" value="${esc(requestFilters.q)}" placeholder="🔍 搜尋需求標題、風格、關鍵字或地區..." />
-                  </div>
-                  <div class="filter-scroll-row">
-                    <select class="select" data-req-filter="city" aria-label="篩選需求地區">${requestCityOptionsHTML(requestFilters.city, true)}</select>
-                    <select class="select" data-req-filter="category" aria-label="篩選需求分類">
-                      <option value="全部" ${requestFilters.category === '全部' ? 'selected' : ''}>全部分類</option>
-                      ${REQUEST_CATEGORIES.map(c => `<option value="${esc(c)}" ${requestFilters.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-                    </select>
-                    <select class="select" data-req-filter="status" aria-label="篩選需求狀態">
-                      <option value="open" ${requestFilters.status === 'open' ? 'selected' : ''}>僅看徵求中</option>
-                      <option value="all" ${requestFilters.status === 'all' ? 'selected' : ''}>全部狀態</option>
-                    </select>
-                    <button type="button" class="btn btn-ivory btn-sm" data-action="reset-request-filters">重設</button>
-                  </div>
-                </div>
-                <div id="requests-board-results"></div>
-              </div>
 
               <div class="card stack" style="gap:12px;">
                 <div>
@@ -4690,7 +4704,6 @@
               </div>
             </section>
           `;
-          renderRequestBoardResults();
         }
       }
 
@@ -5185,6 +5198,7 @@
                   <div><label class="label">導覽：收藏</label><input class="input" name="navSaved" value="${esc(s.navSaved)}" /></div>
                   <div><label class="label">導覽：申請進駐</label><input class="input" name="navProfile" value="${esc(s.navProfile)}" /></div>
                   <div><label class="label">導覽：我的需求</label><input class="input" name="navRequests" value="${esc(s.navRequests || '我的需求')}" /></div>
+                  <div><label class="label">導覽：歷史紀錄</label><input class="input" name="navHistory" value="${esc(s.navHistory || '歷史紀錄')}" /></div>
                 </div>
               </div>
 
@@ -5322,6 +5336,10 @@
                 <div class="grid-2">
                   <div><label class="label">我的需求頁標題</label><input class="input" name="requestsTitle" value="${esc(s.requestsTitle || '我的需求看板')}" /></div>
                   <div><label class="label">我的需求頁副標</label><input class="input" name="requestsSub" value="${esc(s.requestsSub || '')}" /></div>
+                </div>
+                <div class="grid-2">
+                  <div><label class="label">歷史紀錄頁標題</label><input class="input" name="historyTitle" value="${esc(s.historyTitle || '歷史紀錄')}" /></div>
+                  <div><label class="label">歷史紀錄頁副標</label><input class="input" name="historySub" value="${esc(s.historySub || '')}" /></div>
                 </div>
               </div>
 
@@ -5477,7 +5495,7 @@
           renderFront();
         }
       }
-          function updateExpireCountdowns() {
+            function updateExpireCountdowns() {
         const els = document.querySelectorAll('[data-expire-countdown]');
         if (els && els.length > 0) {
           let needAdminRefresh = false;
@@ -8679,9 +8697,9 @@
         } else if (form.id === 'site-edit-form') {
           const fd = new FormData(form);
           const simpleKeys = [
-            'brandName', 'navHome', 'navExplore', 'navCollab', 'navSaved', 'navProfile', 'navRequests',
+            'brandName', 'navHome', 'navExplore', 'navCollab', 'navSaved', 'navProfile', 'navRequests', 'navHistory',
             'exploreTitle', 'exploreSub', 'collabTitle', 'collabSub',
-            'savedTitle', 'savedSub', 'profileBadge', 'profileTitle', 'profileSub', 'requestsTitle', 'requestsSub', 'inquiriesTitle',
+            'savedTitle', 'savedSub', 'profileBadge', 'profileTitle', 'profileSub', 'requestsTitle', 'requestsSub', 'historyTitle', 'historySub', 'inquiriesTitle',
             'promoBannerText', 'heroLine1', 'heroLine2', 'heroBadge', 'heroImg1', 'heroImg2', 'heroImg3',
             'nameOriginBadge', 'nameOriginTitle', 'nameOriginDesc',
             'whyBadge', 'whyTitle', 'whyDesc1', 'whyDesc2',
@@ -9169,8 +9187,8 @@
             const rateLabel = form.dataset.rateLabel || '';
             form.reset();
             const confirmMsg = rateLabel
-              ? `✓ 已送出預約詢問！待工作室確認檔期並完成預約後，結帳即可享有平台 ${esc(rateLabel)} 優惠（可於「${esc(state.site.navProfile)} / 紀錄」查看）。`
-              : `✓ 已送出預約詢問！待工作室確認檔期後將盡快與您聯繫（可於「${esc(state.site.navProfile)} / 紀錄」查看）。`;
+              ? `✓ 已送出預約詢問！待工作室確認檔期並完成預約後，結帳即可享有平台 ${esc(rateLabel)} 優惠（可於「${esc(state.site.navHistory || '歷史紀錄')}」查看）。`
+              : `✓ 已送出預約詢問！待工作室確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '歷史紀錄')}」查看）。`;
             const inqBox = document.getElementById('inquiry-box');
             if (inqBox) inqBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">${confirmMsg}</div>`;
             showToast('預約詢問已送出');
@@ -9231,7 +9249,7 @@
             saveState();
             form.reset();
             const collabBox = document.getElementById('collab-inquiry-box');
-            if (collabBox) collabBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫（可於「${esc(state.site.navProfile)} / 紀錄」查看）。</div>`;
+            if (collabBox) collabBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '歷史紀錄')}」查看）。</div>`;
             showToast('聯名套餐詢問已送出');
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
