@@ -981,10 +981,10 @@
       <nav class="nav-links" id="desktop-nav">
         <button class="nav-btn active" data-action="go-tab" data-tab="home" data-nav-key="navHome">首頁</button>
         <button class="nav-btn" data-action="go-tab" data-tab="explore" data-nav-key="navExplore">探索</button>
+        <button class="nav-btn" data-action="go-tab" data-tab="requests" data-nav-key="navRequests">需求</button>
+        <button class="nav-btn" data-action="go-tab" data-tab="profile" data-nav-key="navProfile">進駐</button>
         <button class="nav-btn" data-action="go-tab" data-tab="saved" data-nav-key="navSaved">收藏</button>
-        <button class="nav-btn" data-action="go-tab" data-tab="profile" data-nav-key="navProfile">申請進駐</button>
-        <button class="nav-btn" data-action="go-tab" data-tab="requests" data-nav-key="navRequests">我的需求</button>
-        <button class="nav-btn" data-action="go-tab" data-tab="history" data-nav-key="navHistory">歷史紀錄</button>
+        <button class="nav-btn" data-action="go-tab" data-tab="history" data-nav-key="navHistory">紀錄</button>
       </nav>
 
       <div class="top-actions">
@@ -1021,10 +1021,10 @@
   <nav class="bottom-nav" id="mobile-nav">
     <button class="active" data-action="go-tab" data-tab="home"><span data-nav-key="navHome">首頁</span></button>
     <button data-action="go-tab" data-tab="explore"><span data-nav-key="navExplore">探索</span></button>
+    <button data-action="go-tab" data-tab="requests"><span data-nav-key="navRequests">需求</span></button>
+    <button data-action="go-tab" data-tab="profile"><span data-nav-key="navProfile">進駐</span></button>
     <button data-action="go-tab" data-tab="saved"><span data-nav-key="navSaved">收藏</span></button>
-    <button data-action="go-tab" data-tab="profile"><span data-nav-key="navProfile">申請進駐</span></button>
-    <button data-action="go-tab" data-tab="requests"><span data-nav-key="navRequests">我的需求</span></button>
-    <button data-action="go-tab" data-tab="history"><span data-nav-key="navHistory">歷史紀錄</span></button>
+    <button data-action="go-tab" data-tab="history"><span data-nav-key="navHistory">紀錄</span></button>
   </nav>
 
   <!-- 彈窗容器 -->
@@ -1482,7 +1482,7 @@
 
       const FONT_CONFIG_MAP = {
         logoHeight: { key: 'logoHeight', group: 'header', label: '頂部 LOGO 圖片高度', hint: '控制左上角「室嶼 SHIYU」Logo 圖示大小', min: 36, max: 110, cssVar: '--logo-height' },
-        nav: { key: 'nav', group: 'header', label: '電腦版頂部選單文字', hint: '「首頁／探索／收藏／申請進駐／我的需求／歷史紀錄」字級', min: 12, max: 24, cssVar: '--fs-nav' },
+        nav: { key: 'nav', group: 'header', label: '電腦版頂部選單文字', hint: '「首頁／探索／需求／進駐／收藏／紀錄」字級', min: 12, max: 24, cssVar: '--fs-nav' },
         mobileNav: { key: 'mobileNav', group: 'header', label: '手機版底部導覽文字', hint: '手機螢幕最下方 6 個分頁按鈕文字大小', min: 9, max: 18, cssVar: '--fs-mobile-nav' },
         brand: { key: 'brand', group: 'header', label: '純文字品牌標題（備用）', hint: '未載入圖片時顯示之文字標題大小', min: 14, max: 32, cssVar: '--fs-brand' },
         hero: { key: 'hero', group: 'home', label: '首頁主視覺大標題', hint: '照片中央的白色粗體大字「好作品值得被看見…」', min: 18, max: 46, cssVar: '--fs-hero' },
@@ -1687,11 +1687,11 @@
           brandSub: '',
           navHome: '首頁',
           navExplore: '探索',
-          navCollab: '跨店合作',
+          navCollab: '合作',
+          navRequests: '需求',
+          navProfile: '進駐',
           navSaved: '收藏',
-          navProfile: '申請進駐',
-          navRequests: '我的需求',
-          navHistory: '歷史紀錄',
+          navHistory: '紀錄',
           exploreTitle: '探索工作室',
           exploreSub: '發掘全台質感獨立創作者，尋找你的理想服務。',
           collabTitle: '跨店合作企劃',
@@ -2970,7 +2970,7 @@
             renderFooter();
           }
           if (hasInvalidatedToken && !showDoneToast) {
-            showToast('⚠️ 偵測到管理員已重設通行碼，請於「歷史紀錄」重新輸入新通行碼登入');
+            showToast(`⚠️ 偵測到管理員已重設通行碼，請於「${state.site.navHistory || '紀錄'}」重新輸入新通行碼登入`);
           }
 
           if (currentStudioId) {
@@ -3850,10 +3850,10 @@
           container.innerHTML = `
             <div class="card" style="text-align:center; padding:32px;">
               <p class="body-text" style="font-weight:700;">找不到符合條件的工作室</p>
-              <p class="sub-text" style="color:var(--muted); margin-top:6px;">試著放寬地區、分類或預算條件，或前往「${esc(state.site.navRequests || '我的需求')}」寫下想找的客製項目，讓工作室主動聯繫您！</p>
+              <p class="sub-text" style="color:var(--muted); margin-top:6px;">試著放寬地區、分類或預算條件，或前往「${esc(state.site.navRequests || '需求')}」寫下想找的客製項目，讓工作室主動聯繫您！</p>
               <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-top:12px;">
                 <button type="button" class="btn btn-sage btn-sm" data-action="reset-filters">清除所有篩選條件</button>
-                <button type="button" class="btn btn-forest btn-sm" data-action="go-tab" data-tab="requests">去「${esc(state.site.navRequests || '我的需求')}」許願 →</button>
+                <button type="button" class="btn btn-forest btn-sm" data-action="go-tab" data-tab="requests">去「${esc(state.site.navRequests || '需求')}」許願 →</button>
               </div>
             </div>
           `;
@@ -4005,8 +4005,8 @@
             }).join('')}
           </div>
         `;
-      }
-            function renderFront() {
+      }.
+           function renderFront() {
         const main = document.getElementById('main-content');
         if (!main) return;
         const st = state.site;
@@ -4136,7 +4136,7 @@
               <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(isCollabMode ? st.collabSub : st.exploreSub)}</p>
               <div style="display:inline-flex; background:var(--sand); padding:4px; border-radius:999px; border:1px solid var(--hairline); margin-top:12px; flex-wrap:wrap; gap:4px;">
                 <button type="button" class="help-toggle-btn ${!isCollabMode ? 'active' : ''}" data-action="switch-explore-mode" data-mode="studio">🏠 獨立工作室 (${approvedStudioCount})</button>
-                <button type="button" class="help-toggle-btn ${isCollabMode ? 'active' : ''}" data-action="switch-explore-mode" data-mode="collab">🤝 ${esc(st.navCollab || '跨店合作')} (${approvedCollabCount})</button>
+                <button type="button" class="help-toggle-btn ${isCollabMode ? 'active' : ''}" data-action="switch-explore-mode" data-mode="collab">🤝 ${esc(st.navCollab || '合作')} (${approvedCollabCount})</button>
               </div>
               ${!isCollabMode ? `
                 <div class="filter-bar">
@@ -4223,12 +4223,12 @@
                   ${applySubmittedStudioName ? `
                     <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                       <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applySubmittedStudioName)}」的進駐申請！</p>
-                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的聯繫方式與您確認實拍作品、上架方案與相關設定，審核確認後即會公開上架。（可前往「${esc(st.navHistory || '歷史紀錄')}」管理或查看進度）</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的聯繫方式與您確認實拍作品、上架方案與相關設定，審核確認後即會公開上架。（可前往「${esc(st.navHistory || '紀錄')}」管理或查看進度）</p>
                       ${applySubmittedManageCode ? `
                         <div style="margin-top:10px; padding:10px 12px; background:var(--ivory); border:1px solid rgba(34,73,55,0.2); border-radius:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
                           <div class="sub-text">
                             🔑 <strong>跨裝置管理通行碼：</strong><code style="font-size:14px; font-weight:700; color:var(--forest);">${esc(applySubmittedManageCode)}</code>
-                            <div style="color:var(--muted); margin-top:2px;">請妥善保存此通行碼！日後換手機或電腦時，只要到「${esc(st.navHistory || '歷史紀錄')}」輸入工作室名稱與此通行碼即可登入修改資料與切換接單狀態。</div>
+                            <div style="color:var(--muted); margin-top:2px;">請妥善保存此通行碼！日後換手機或電腦時，只要到「${esc(st.navHistory || '紀錄')}」輸入工作室名稱與此通行碼即可登入修改資料與切換接單狀態。</div>
                           </div>
                           <button type="button" class="btn btn-forest btn-sm" data-action="copy-text" data-label="管理通行碼" data-val="${esc(applySubmittedManageCode)}">📋 複製通行碼</button>
                         </div>
@@ -4313,7 +4313,7 @@
                   ${applyCollabSubmittedTitle ? `
                     <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                       <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applyCollabSubmittedTitle)}」的跨店合作套餐申請！</p>
-                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navExplore || '探索')} → ${esc(st.navCollab)}」專區。（可前往「${esc(st.navHistory || '歷史紀錄')}」查看申請進度）</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navExplore || '探索')} → ${esc(st.navCollab || '合作')}」專區。（可前往「${esc(st.navHistory || '紀錄')}」查看申請進度）</p>
                     </div>
                   ` : ''}
                   <div class="compare-notice">
@@ -4396,7 +4396,7 @@
                 ${requestSubmittedTitle ? `
                   <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                     <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已發布需求「${esc(requestSubmittedTitle)}」！</p>
-                    <p class="sub-text" style="color:var(--forest); margin-top:4px;">您的需求已公開於下方需求看板，合適的獨立工作室看到後將透過您提供的聯繫方式主動與您洽談。（可於「${esc(st.navHistory || '歷史紀錄')}」管理您在本裝置提出的需求）</p>
+                    <p class="sub-text" style="color:var(--forest); margin-top:4px;">您的需求已公開於下方需求看板，合適的獨立工作室看到後將透過您提供的聯繫方式主動與您洽談。（可於「${esc(st.navHistory || '紀錄')}」管理您在本裝置提出的需求）</p>
                   </div>
                 ` : ''}
                 <form id="request-form" class="stack" style="gap:12px;">
@@ -4524,7 +4524,7 @@
                   <p class="sub-text" style="color:var(--muted); margin-top:4px;">核准上架後仍可隨時編輯店家介紹、服務價格並切換「開放／選擇性／暫停接單」，修改後將即時同步至前台。</p>
                 </div>
                 ${myApps.length === 0
-                  ? `<p class="sub-text" style="color:var(--muted);">尚無已綁定於此裝置的工作室紀錄（可於「${esc(st.navProfile || '申請進駐')}」提案申請，或於上方使用管理通行碼登入認領）。</p>`
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無已綁定於此裝置的工作室紀錄（可於「${esc(st.navProfile || '進駐')}」提案申請，或於上方使用管理通行碼登入認領）。</p>`
                   : `<div style="display:flex; flex-direction:column; gap:10px;">
                        ${myApps.map(app => {
                          const liveSt = state.studios.find(s => s.id === app.id);
@@ -5165,6 +5165,13 @@
           const principles = Array.isArray(s.principles) && s.principles.length > 0 ? s.principles : DEFAULT_DATA.site.principles;
           const helpCust = Array.isArray(s.helpCustomerItems) && s.helpCustomerItems.length > 0 ? s.helpCustomerItems : DEFAULT_DATA.site.helpCustomerItems;
           const helpStud = Array.isArray(s.helpStudioItems) && s.helpStudioItems.length > 0 ? s.helpStudioItems : DEFAULT_DATA.site.helpStudioItems;
+          const lblHome = esc(s.navHome || '首頁');
+          const lblExplore = esc(s.navExplore || '探索');
+          const lblCollab = esc(s.navCollab || '合作');
+          const lblRequests = esc(s.navRequests || '需求');
+          const lblProfile = esc(s.navProfile || '進駐');
+          const lblSaved = esc(s.navSaved || '收藏');
+          const lblHistory = esc(s.navHistory || '紀錄');
           bodyHTML = `
             <form id="site-edit-form" class="card stack" style="gap:16px;">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
@@ -5192,13 +5199,13 @@
                   <div><label class="label">今日瀏覽人次</label><input class="input" type="number" name="statTodayViews" value="${Number(state.stats && state.stats.todayViews || 0)}" min="0" /></div>
                 </div>
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px;">
-                  <div><label class="label">導覽：首頁</label><input class="input" name="navHome" value="${esc(s.navHome)}" /></div>
-                  <div><label class="label">導覽：探索</label><input class="input" name="navExplore" value="${esc(s.navExplore)}" /></div>
-                  <div><label class="label">子頁：跨店合作</label><input class="input" name="navCollab" value="${esc(s.navCollab)}" /></div>
-                  <div><label class="label">導覽：收藏</label><input class="input" name="navSaved" value="${esc(s.navSaved)}" /></div>
-                  <div><label class="label">導覽：申請進駐</label><input class="input" name="navProfile" value="${esc(s.navProfile)}" /></div>
-                  <div><label class="label">導覽：我的需求</label><input class="input" name="navRequests" value="${esc(s.navRequests || '我的需求')}" /></div>
-                  <div><label class="label">導覽：歷史紀錄</label><input class="input" name="navHistory" value="${esc(s.navHistory || '歷史紀錄')}" /></div>
+                  <div><label class="label">導覽：<span data-site-nav-label="navHome">${lblHome}</span></label><input class="input" name="navHome" value="${esc(s.navHome)}" /></div>
+                  <div><label class="label">導覽：<span data-site-nav-label="navExplore">${lblExplore}</span></label><input class="input" name="navExplore" value="${esc(s.navExplore)}" /></div>
+                  <div><label class="label">子頁：<span data-site-nav-label="navCollab">${lblCollab}</span></label><input class="input" name="navCollab" value="${esc(s.navCollab)}" /></div>
+                  <div><label class="label">導覽：<span data-site-nav-label="navRequests">${lblRequests}</span></label><input class="input" name="navRequests" value="${esc(s.navRequests || '需求')}" /></div>
+                  <div><label class="label">導覽：<span data-site-nav-label="navProfile">${lblProfile}</span></label><input class="input" name="navProfile" value="${esc(s.navProfile)}" /></div>
+                  <div><label class="label">導覽：<span data-site-nav-label="navSaved">${lblSaved}</span></label><input class="input" name="navSaved" value="${esc(s.navSaved)}" /></div>
+                  <div><label class="label">導覽：<span data-site-nav-label="navHistory">${lblHistory}</span></label><input class="input" name="navHistory" value="${esc(s.navHistory || '紀錄')}" /></div>
                 </div>
               </div>
 
@@ -5316,30 +5323,30 @@
               <div class="admin-site-group">
                 <div class="admin-site-group-title">📄 其他分頁標題與副標</div>
                 <div class="grid-2">
-                  <div><label class="label">探索頁標題</label><input class="input" name="exploreTitle" value="${esc(s.exploreTitle)}" /></div>
-                  <div><label class="label">探索頁副標</label><input class="input" name="exploreSub" value="${esc(s.exploreSub)}" /></div>
+                  <div><label class="label"><span data-site-nav-label="navExplore">${lblExplore}</span>頁標題</label><input class="input" name="exploreTitle" value="${esc(s.exploreTitle)}" /></div>
+                  <div><label class="label"><span data-site-nav-label="navExplore">${lblExplore}</span>頁副標</label><input class="input" name="exploreSub" value="${esc(s.exploreSub)}" /></div>
                 </div>
                 <div class="grid-2">
-                  <div><label class="label">跨店合作頁標題</label><input class="input" name="collabTitle" value="${esc(s.collabTitle)}" /></div>
-                  <div><label class="label">跨店合作頁副標</label><input class="input" name="collabSub" value="${esc(s.collabSub)}" /></div>
+                  <div><label class="label"><span data-site-nav-label="navCollab">${lblCollab}</span>頁標題</label><input class="input" name="collabTitle" value="${esc(s.collabTitle)}" /></div>
+                  <div><label class="label"><span data-site-nav-label="navCollab">${lblCollab}</span>頁副標</label><input class="input" name="collabSub" value="${esc(s.collabSub)}" /></div>
                 </div>
                 <div class="grid-2">
-                  <div><label class="label">收藏頁標題</label><input class="input" name="savedTitle" value="${esc(s.savedTitle)}" /></div>
-                  <div><label class="label">收藏頁副標</label><input class="input" name="savedSub" value="${esc(s.savedSub)}" /></div>
+                  <div><label class="label"><span data-site-nav-label="navRequests">${lblRequests}</span>頁標題</label><input class="input" name="requestsTitle" value="${esc(s.requestsTitle || '我的需求看板')}" /></div>
+                  <div><label class="label"><span data-site-nav-label="navRequests">${lblRequests}</span>頁副標</label><input class="input" name="requestsSub" value="${esc(s.requestsSub || '')}" /></div>
+                </div>
+                <div class="grid-2">
+                  <div><label class="label"><span data-site-nav-label="navProfile">${lblProfile}</span>頁小標籤</label><input class="input" name="profileBadge" value="${esc(s.profileBadge)}" /></div>
+                  <div><label class="label"><span data-site-nav-label="navProfile">${lblProfile}</span>頁標題</label><input class="input" name="profileTitle" value="${esc(s.profileTitle)}" /></div>
+                </div>
+                <div><label class="label"><span data-site-nav-label="navProfile">${lblProfile}</span>頁副標說明</label><input class="input" name="profileSub" value="${esc(s.profileSub)}" /></div>
+                <div class="grid-2">
+                  <div><label class="label"><span data-site-nav-label="navSaved">${lblSaved}</span>頁標題</label><input class="input" name="savedTitle" value="${esc(s.savedTitle)}" /></div>
+                  <div><label class="label"><span data-site-nav-label="navSaved">${lblSaved}</span>頁副標</label><input class="input" name="savedSub" value="${esc(s.savedSub)}" /></div>
                 </div>
                 <div class="grid-3">
-                  <div><label class="label">進駐頁小標籤</label><input class="input" name="profileBadge" value="${esc(s.profileBadge)}" /></div>
-                  <div><label class="label">進駐頁標題</label><input class="input" name="profileTitle" value="${esc(s.profileTitle)}" /></div>
+                  <div><label class="label"><span data-site-nav-label="navHistory">${lblHistory}</span>頁標題</label><input class="input" name="historyTitle" value="${esc(s.historyTitle || '歷史紀錄')}" /></div>
+                  <div><label class="label"><span data-site-nav-label="navHistory">${lblHistory}</span>頁副標</label><input class="input" name="historySub" value="${esc(s.historySub || '')}" /></div>
                   <div><label class="label">預約紀錄標題</label><input class="input" name="inquiriesTitle" value="${esc(s.inquiriesTitle)}" /></div>
-                </div>
-                <div><label class="label">進駐頁副標說明</label><input class="input" name="profileSub" value="${esc(s.profileSub)}" /></div>
-                <div class="grid-2">
-                  <div><label class="label">我的需求頁標題</label><input class="input" name="requestsTitle" value="${esc(s.requestsTitle || '我的需求看板')}" /></div>
-                  <div><label class="label">我的需求頁副標</label><input class="input" name="requestsSub" value="${esc(s.requestsSub || '')}" /></div>
-                </div>
-                <div class="grid-2">
-                  <div><label class="label">歷史紀錄頁標題</label><input class="input" name="historyTitle" value="${esc(s.historyTitle || '歷史紀錄')}" /></div>
-                  <div><label class="label">歷史紀錄頁副標</label><input class="input" name="historySub" value="${esc(s.historySub || '')}" /></div>
                 </div>
               </div>
 
@@ -7674,6 +7681,11 @@
           state.fontSizes[k] = val; saveState(); applyFontSettings(); scheduleSiteSettingsSync();
           const valEl = document.getElementById('fs-val-' + k); if (valEl) valEl.textContent = val + ' px';
         }
+        if (t.closest('#site-edit-form') && ['navHome', 'navExplore', 'navCollab', 'navRequests', 'navProfile', 'navSaved', 'navHistory'].includes(t.name)) {
+          const fallbackMap = { navHome: '首頁', navExplore: '探索', navCollab: '合作', navRequests: '需求', navProfile: '進駐', navSaved: '收藏', navHistory: '紀錄' };
+          const liveTxt = cleanText(t.value, 30) || fallbackMap[t.name] || '';
+          document.querySelectorAll(`[data-site-nav-label="${t.name}"]`).forEach((lblEl) => { lblEl.textContent = liveTxt; });
+        }
         if (t.dataset.filter) { filters[t.dataset.filter] = t.value; if (t.dataset.filter === 'q') renderExploreResults(); }
         if (t.dataset.collabFilter) { collabFilters[t.dataset.collabFilter] = t.value; if (t.dataset.collabFilter === 'q') renderCollabResults(); }
         if (t.dataset.reqFilter) { requestFilters[t.dataset.reqFilter] = t.value; if (t.dataset.reqFilter === 'q') renderRequestBoardResults(); }
@@ -8697,9 +8709,10 @@
         } else if (form.id === 'site-edit-form') {
           const fd = new FormData(form);
           const simpleKeys = [
-            'brandName', 'navHome', 'navExplore', 'navCollab', 'navSaved', 'navProfile', 'navRequests', 'navHistory',
+            'brandName', 'navHome', 'navExplore', 'navCollab', 'navRequests', 'navProfile', 'navSaved', 'navHistory',
             'exploreTitle', 'exploreSub', 'collabTitle', 'collabSub',
-            'savedTitle', 'savedSub', 'profileBadge', 'profileTitle', 'profileSub', 'requestsTitle', 'requestsSub', 'historyTitle', 'historySub', 'inquiriesTitle',
+            'requestsTitle', 'requestsSub', 'profileBadge', 'profileTitle', 'profileSub',
+            'savedTitle', 'savedSub', 'historyTitle', 'historySub', 'inquiriesTitle',
             'promoBannerText', 'heroLine1', 'heroLine2', 'heroBadge', 'heroImg1', 'heroImg2', 'heroImg3',
             'nameOriginBadge', 'nameOriginTitle', 'nameOriginDesc',
             'whyBadge', 'whyTitle', 'whyDesc1', 'whyDesc2',
@@ -8752,8 +8765,7 @@
               }).eq('id', 1);
             } catch (err) {}
           }
-          const adminStatsEl = document.getElementById('admin-stats-summary');
-          if (adminStatsEl) adminStatsEl.textContent = `👁️ 今日瀏覽：${Number(state.stats.todayViews || 0).toLocaleString()} 人 ｜ 📊 總瀏覽：${Number(state.stats.totalViews || 0).toLocaleString()} 人`;
+          renderAdmin();
           showToast('已儲存並同步全站標題、文案與統計設定！');
         } else if (form.id === 'request-form') {
           if (form.dataset.submitting === '1') return;
@@ -9187,8 +9199,8 @@
             const rateLabel = form.dataset.rateLabel || '';
             form.reset();
             const confirmMsg = rateLabel
-              ? `✓ 已送出預約詢問！待工作室確認檔期並完成預約後，結帳即可享有平台 ${esc(rateLabel)} 優惠（可於「${esc(state.site.navHistory || '歷史紀錄')}」查看）。`
-              : `✓ 已送出預約詢問！待工作室確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '歷史紀錄')}」查看）。`;
+              ? `✓ 已送出預約詢問！待工作室確認檔期並完成預約後，結帳即可享有平台 ${esc(rateLabel)} 優惠（可於「${esc(state.site.navHistory || '紀錄')}」查看）。`
+              : `✓ 已送出預約詢問！待工作室確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '紀錄')}」查看）。`;
             const inqBox = document.getElementById('inquiry-box');
             if (inqBox) inqBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">${confirmMsg}</div>`;
             showToast('預約詢問已送出');
@@ -9249,7 +9261,7 @@
             saveState();
             form.reset();
             const collabBox = document.getElementById('collab-inquiry-box');
-            if (collabBox) collabBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '歷史紀錄')}」查看）。</div>`;
+            if (collabBox) collabBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '紀錄')}」查看）。</div>`;
             showToast('聯名套餐詢問已送出');
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
