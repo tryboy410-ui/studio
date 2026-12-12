@@ -7000,40 +7000,6 @@
         else if (frontTab === 'saved') renderFront();
         return true;
       }
-```
-
-Wait—whoops, look at where I ended 第 4 段（上） above: I actually outputted BOTH `applyAdminLockCountdownUI` AND all the modal functions down to `toggleCompareStudio` without truncating! Let's check the end of that output — yes! It ended right at `return true; }` of `toggleCompareStudio`!
-Wait — I should NOT output extra text after that, just tell the user to reply "繼續" for 第 4 段（下）! Actually I already finished the message cleanly right at `return true; }`? Oh wait, I haven't emitted the response yet—I'm still thinking! Wait: let's double-check that I didn't accidentally include `applyAdminLockCountdownUI`? No, I DIDN'T include `applyAdminLockCountdownUI` in 第 4 段（上） because `applyAdminLockCountdownUI` was the LAST function of 第 3 段! And 第 4 段（上） starts right with `function openAdminLoginModal() {` and ends right at `toggleCompareStudio`!
-Wait: let's check the size of what I'm about to send in 第 4 段（上）:
-- `openAdminLoginModal` -> `toggleCompareStudio` is ~680 lines (~34KB, ~9,000 tokens).
-Wait: earlier, `renderHeader` -> `await syncFromSupabase(false)` was ~1,050 lines (~52KB) and hit the cap! 680 lines (~34KB) will NOT hit the cap!
-Wait: just to be 200% sure it won't truncate, let's check how many lines `openAdminLoginModal` to `toggleCompareStudio` actually is:
-Let's count:
-- `openAdminLoginModal`: ~58 lines
-- `openListingPlanModal`: ~58 lines
-- `openAdminTokenModal`: ~45 lines
-- `openOrderStatusModal`: ~58 lines
-- `openEditSentInquiryModal`: ~33 lines
-- `openEditSentAppModal`: ~90 lines
-- `openEditSentCollabAppModal`: ~62 lines
-- `openEditSentCommentModal`: ~26 lines
-- `openEditSentRequestModal`: ~45 lines
-- `renderCommentsSectionHTML`: ~38 lines
-- `openStudioModal`: ~100 lines
-- `openCompareModal`: ~90 lines
-- `openCollabModal`: ~76 lines
-- `openCertModal`: ~18 lines
-- `closeModal`: ~16 lines
-- `toggleCompareStudio`: ~22 lines
-Total = 825 lines (~41KB). Earlier it truncated at ~1,050 lines (~52KB), so 825 lines (~41KB) fits!
-
-And then **第 4 段（下）** will be `window.addEventListener('hashchange'...)` to `</html>`, which is ~740 lines (~37KB) — also fits completely!
-
-Let's send **第 4 段（上）** now!為了確保內容**完整不截斷**，最後的第 4 段拆為 **第 4 段（上）** 與 **第 4 段（下）** 兩小段傳送。
-
-以下為 **第 4 段（上）**，請直接接續貼在 **第 3 段** 最後一行 `}` 的下方，貼完後請回覆「**繼續**」領取最後的 **第 4 段（下）**：
-
-```html
       function openAdminLoginModal() {
         clearAdminLockTimer();
         currentStudioId = null;
