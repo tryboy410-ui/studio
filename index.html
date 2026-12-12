@@ -1032,7 +1032,7 @@
 
   <!-- 提示訊息 -->
   <div class="toast hidden" id="toast"></div>
-    <script>
+  <script>
     const SUPABASE_URL = 'https://mkpqgqswvfocwtfrqmwk.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_TuML5B1VYW8KfXWmZqsnxg_gn1t0hiZ';
 
@@ -1054,58 +1054,6 @@
       const LOGIN_LOCK_KEY = 'shiyu_admin_lock_v1';
       const MAX_COMPARE = 6;
       const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
-
-      function generateEditToken() {
-        try {
-          if (window.crypto && typeof window.crypto.randomUUID === 'function') {
-            return window.crypto.randomUUID();
-          }
-          if (window.crypto && window.crypto.getRandomValues) {
-            const arr = new Uint8Array(16);
-            window.crypto.getRandomValues(arr);
-            return Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join('');
-          }
-        } catch (e) {}
-        return 'tok-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2);
-      }
-
-      function generateManageCode() {
-        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-        let code = '';
-        try {
-          if (window.crypto && window.crypto.getRandomValues) {
-            const arr = new Uint8Array(8);
-            window.crypto.getRandomValues(arr);
-            for (let i = 0; i < arr.length; i++) {
-              code += chars[arr[i] % chars.length];
-            }
-            return 'SY-' + code;
-          }
-        } catch (e) {}
-        for (let i = 0; i < 8; i++) {
-          code += chars[Math.floor(Math.random() * chars.length)];
-        }
-        return 'SY-' + code;
-      }
-
-      function generateUserManageCode() {
-        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-        let code = '';
-        try {
-          if (window.crypto && window.crypto.getRandomValues) {
-            const arr = new Uint8Array(8);
-            window.crypto.getRandomValues(arr);
-            for (let i = 0; i < arr.length; i++) {
-              code += chars[arr[i] % chars.length];
-            }
-            return 'SY-U-' + code;
-          }
-        } catch (e) {}
-        for (let i = 0; i < 8; i++) {
-          code += chars[Math.floor(Math.random() * chars.length)];
-        }
-        return 'SY-U-' + code;
-      }
 
       function safeUrl(rawUrl, fallback) {
         const fb = (typeof fallback === 'string') ? fallback : '';
@@ -1696,7 +1644,6 @@
       }
 
       const DEFAULT_DATA = {
-        userManageCode: '',
         fontScale: 1,
         fontSizes: { ...DEFAULT_FONT_SIZES },
         stats: { totalViews: 0, todayViews: 0, todayDate: '', showPublic: true },
@@ -1722,7 +1669,7 @@
           requestsTitle: '我的需求看板',
           requestsSub: '在探索工作室找不到完全符合需求的嗎？把你想找的作品或客製需求寫下來，讓合適的獨立工作室主動聯繫您。',
           historyTitle: '歷史紀錄',
-          historySub: '使用單一通行證即可集中管理與跨裝置轉移所有紀錄（預約詢問、進駐申請與管理、跨店合作、公開留言、客製需求與收藏清單）。',
+          historySub: '集中管理您在本站送出的紀錄（預約詢問、進駐申請與管理、跨店合作、公開留言與客製需求）。',
           inquiriesTitle: '我的預約詢問紀錄',
           defaultDiscountRate: 0.9,
           promoBannerText: '透過「室嶼 SHIYU」完成預約並消費，結帳即享 9 折專屬優惠',
@@ -1800,7 +1747,6 @@
       recordPageView();
 
       let isAdminAuthed = getLocalSessionAuth();
-      let adminStudioTokens = {};
       let viewMode = 'front';
       let frontTab = 'home';
       let exploreMode = 'studio';
@@ -1823,7 +1769,6 @@
       let pendingAdminPrompt = false;
       let backdropMouseDownOnSelf = false;
       let applySubmittedStudioName = '';
-      let applySubmittedManageCode = '';
       let applyDraftCoverImage = '';
       let applyDraftServices = [{ name: '', price: '', duration: '' }];
       let isProcessingApplyImage = false;
@@ -1837,45 +1782,12 @@
       let toastTimer = null;
       let supabaseClientCache = null;
       let siteSettingsSyncTimer = null;
-      let prefsSyncTimer = null;
       let realtimeChannel = null;
       let realtimeSyncTimer = null;
       let lockedScrollY = 0;
       let lastCloudSyncAt = 0;
-      let lastPersonalSyncAt = 0;
       let isCloudSyncing = false;
-
-      function getUserManageCode() {
-        const cur = cleanText(state && state.userManageCode, 80);
-        if (cur && cur.length >= 6) return cur;
-        const generated = generateUserManageCode();
-        state.userManageCode = generated;
-        saveState();
-        return generated;
-      }
-
-      function countLegacyPersonalRecords() {
-        const curCode = getUserManageCode();
-        let count = 0;
-        (Array.isArray(state.inquiries) ? state.inquiries : []).forEach((x) => {
-          if (x && x.editToken && x.editToken !== curCode) count++;
-        });
-        getMyApplications().forEach((x) => {
-          if (x && x.editToken && !x.tokenInvalid && x.status !== 'withdrawn' && x.editToken !== curCode) count++;
-        });
-        getMyCollabApplications().forEach((x) => {
-          if (x && x.editToken && x.editToken !== curCode) count++;
-        });
-        getMyComments().forEach((x) => {
-          if (x && x.editToken && x.editToken !== curCode) count++;
-        });
-        getMyRequests().forEach((x) => {
-          if (x && x.editToken && x.editToken !== curCode) count++;
-        });
-        return count;
-      }
-
-      function renderOrderTypesCheckboxesHTML(inputName, selectedTypes, idPrefix) {
+            function renderOrderTypesCheckboxesHTML(inputName, selectedTypes, idPrefix) {
         const selSet = new Set(Array.isArray(selectedTypes) ? selectedTypes : []);
         return `
           <div class="studio-check-grid" id="${esc(idPrefix || (inputName + '-grid'))}">
@@ -2036,13 +1948,6 @@
           msg.includes('row-level security') ||
           msg.includes('permission denied')
         );
-      }
-
-      function isRpcMissingError(err) {
-        if (!err) return false;
-        const code = String(err.code || '');
-        const msg = String(err.message || '').toLowerCase();
-        return code === '42883' || code === 'PGRST202' || msg.includes('could not find the function');
       }
 
       function clearLegacySupabaseLocalAuth() {
@@ -2371,563 +2276,141 @@
         };
       }
 
-      async function registerClientRecordInCloud(tableName, id, token) {
-        const client = getSupabaseClient();
-        if (!client || !id || !token) return false;
-        try {
-          const { data, error } = await client.rpc('register_personal_record', {
-            p_table: tableName,
-            p_id: id,
-            p_token: token
-          });
-          if (!error) return Boolean(data);
-          if (isRpcMissingError(error)) {
-            const { data: d2, error: e2 } = await client.rpc('register_client_record', {
-              p_table: tableName,
-              p_id: id,
-              p_token: token
-            });
-            return !e2 && Boolean(d2);
-          }
-          return false;
-        } catch (err) {
-          return false;
-        }
-      }
-
-      async function syncPasscodePrefsToCloud() {
-        const client = getSupabaseClient();
-        if (!client) return false;
-        const code = cleanText(state && state.userManageCode, 80);
-        if (!code || code.length < 6) return false;
-        try {
-          const { data, error } = await client.rpc('client_sync_passcode_prefs', {
-            p_token: code,
-            p_saved_ids: Array.isArray(state.savedIds) ? state.savedIds : [],
-            p_compare_ids: Array.isArray(state.compareIds) ? state.compareIds : []
-          });
-          return !error && Boolean(data && data.ok);
-        } catch (e) {
-          return false;
-        }
-      }
-
-      function schedulePrefsSyncToCloud() {
-        if (!isSupabaseConfigured()) return;
-        clearTimeout(prefsSyncTimer);
-        prefsSyncTimer = setTimeout(() => {
-          prefsSyncTimer = null;
-          syncPasscodePrefsToCloud();
-        }, 400);
-      }
-
-      async function claimPersonalRecordsInCloud(manageCode) {
-        const codeTrim = cleanText(manageCode, 80);
-        if (!codeTrim || codeTrim.length < 6) return { ok: false, reason: 'invalid_token' };
-        if (!isSupabaseConfigured()) {
-          return { ok: false, reason: 'offline' };
-        }
-        try {
-          const client = getSupabaseClient();
-          const { data, error } = await client.rpc('client_claim_personal_records', {
-            p_token: codeTrim
-          });
-          if (error) {
-            return { ok: false, reason: isRpcMissingError(error) ? 'rpc_missing' : 'rpc_error', message: error.message };
-          }
-          if (!data || !data.ok) {
-            return { ok: false, reason: (data && data.reason) || 'invalid_token' };
-          }
-          return {
-            ok: true,
-            studios: Array.isArray(data.studios) ? data.studios.map(normalizeSupabaseStudio).filter(Boolean) : [],
-            inquiries: Array.isArray(data.inquiries) ? data.inquiries.map(normalizeSupabaseInquiry).filter(Boolean) : [],
-            collaborations: Array.isArray(data.collaborations) ? data.collaborations.map(normalizeSupabaseCollab).filter(Boolean) : [],
-            comments: Array.isArray(data.comments) ? data.comments.map(normalizeSupabaseComment).filter(Boolean) : [],
-            requests: Array.isArray(data.requests) ? data.requests.map(normalizeSupabaseRequest).filter(Boolean) : [],
-            savedIds: Array.isArray(data.savedIds) ? data.savedIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
-            compareIds: Array.isArray(data.compareIds) ? data.compareIds.map(x => cleanText(x, 80)).filter(Boolean) : []
-          };
-        } catch (err) {
-          return { ok: false, reason: 'network' };
-        }
-      }
-
-      async function rebindPersonalTokenInCloud(tableName, id, oldToken, newToken) {
-        const client = getSupabaseClient();
-        if (!client || !id || !oldToken || !newToken) return false;
-        try {
-          const { data, error } = await client.rpc('client_rebind_personal_token', {
-            p_table: tableName,
-            p_id: id,
-            p_old_token: oldToken,
-            p_new_token: newToken
-          });
-          return !error && Boolean(data);
-        } catch (e) {
-          return false;
-        }
-      }
-
-      function mergeClaimedPersonalRecords(res, code, replaceCurrentCode) {
-        if (!res || !res.ok) return { studioCount: 0, inqCount: 0, colCount: 0, cmtCount: 0, reqCount: 0 };
-        const nowCode = cleanText(code, 80);
-        if (replaceCurrentCode && nowCode) {
-          state.userManageCode = nowCode;
-        }
-
-        // 0. 工作室進駐申請與管理
-        const existingAppMap = new Map(getMyApplications().map(x => [x.id, x]));
-        (res.studios || []).forEach((cloudSt) => {
-          const mergedStudio = applyListingMetaToStudios([cloudSt], state.site && state.site.studioListings)[0];
-          const idxSt = state.studios.findIndex(s => s.id === mergedStudio.id);
-          if (idxSt >= 0) state.studios[idxSt] = mergedStudio;
-          else state.studios.unshift(mergedStudio);
-
-          const prevApp = existingAppMap.get(mergedStudio.id);
-          existingAppMap.set(mergedStudio.id, normalizeStudioOrderFields({
-            ...(prevApp || {}),
-            ...mergedStudio,
-            district: extractDistrictFromLocation(mergedStudio.city, mergedStudio.location),
-            editToken: nowCode,
-            tokenInvalid: false,
-            createdAt: (prevApp && prevApp.createdAt) || '',
-            updatedAt: (prevApp && prevApp.updatedAt) || ''
-          }));
-        });
-        state.myApplications = Array.from(existingAppMap.values());
-
-        // 1. 預約詢問
-        const existingInqMap = new Map((Array.isArray(state.inquiries) ? state.inquiries : []).map(x => [x.id, x]));
-        (res.inquiries || []).forEach((cloudInq) => {
-          const prev = existingInqMap.get(cloudInq.id);
-          existingInqMap.set(cloudInq.id, {
-            ...(prev || {}),
-            ...cloudInq,
-            editToken: nowCode,
-            updatedAt: (prev && prev.updatedAt) || ''
-          });
-        });
-        state.inquiries = Array.from(existingInqMap.values());
-
-        // 2. 跨店合作申請
-        const existingColMap = new Map(getMyCollabApplications().map(x => [x.id, x]));
-        (res.collaborations || []).forEach((cloudCol) => {
-          const prev = existingColMap.get(cloudCol.id);
-          const mergedApp = {
-            ...(prev || {}),
-            id: cloudCol.id,
-            title: cloudCol.title,
-            tag: cloudCol.tag,
-            city: cloudCol.city,
-            location: cloudCol.location,
-            studioIds: Array.isArray(cloudCol.studioIds) ? cloudCol.studioIds : [],
-            origPrice: cloudCol.origPrice,
-            comboPrice: cloudCol.comboPrice,
-            coverImage: cloudCol.coverImage,
-            tagline: cloudCol.tagline,
-            description: cloudCol.description,
-            bookingInfo: cloudCol.bookingInfo,
-            includes: Array.isArray(cloudCol.includes) ? cloudCol.includes : [],
-            status: cloudCol.status,
-            localOnly: false,
-            editToken: nowCode,
-            createdAt: (prev && prev.createdAt) || '',
-            updatedAt: (prev && prev.updatedAt) || ''
-          };
-          existingColMap.set(cloudCol.id, mergedApp);
-          if (!state.collaborations.some(c => c.id === cloudCol.id)) {
-            state.collaborations.unshift(cloudCol);
-          } else {
-            state.collaborations = state.collaborations.map(c => c.id === cloudCol.id ? cloudCol : c);
-          }
-        });
-        state.myCollabApplications = Array.from(existingColMap.values());
-
-        // 3. 公開留言
-        const existingCmtMap = new Map(getMyComments().map(x => [x.id, x]));
-        const claimedCmtIds = new Set();
-        (res.comments || []).forEach((cloudCmt) => {
-          claimedCmtIds.add(cloudCmt.id);
-          const prev = existingCmtMap.get(cloudCmt.id);
-          existingCmtMap.set(cloudCmt.id, {
-            ...(prev || {}),
-            ...cloudCmt,
-            status: 'active',
-            editToken: nowCode,
-            updatedAt: (prev && prev.updatedAt) || ''
-          });
-          if (!(state.comments || []).some(c => c.id === cloudCmt.id)) {
-            if (!Array.isArray(state.comments)) state.comments = [];
-            state.comments.unshift(cloudCmt);
-          }
-        });
-        state.myComments = Array.from(existingCmtMap.values());
-        if (claimedCmtIds.size > 0 && Array.isArray(state.localHiddenCommentIds)) {
-          state.localHiddenCommentIds = state.localHiddenCommentIds.filter(id => !claimedCmtIds.has(id));
-        }
-
-        // 4. 客製需求
-        const existingReqMap = new Map(getMyRequests().map(x => [x.id, x]));
-        const claimedReqIds = new Set();
-        (res.requests || []).forEach((cloudReq) => {
-          claimedReqIds.add(cloudReq.id);
-          const prev = existingReqMap.get(cloudReq.id);
-          existingReqMap.set(cloudReq.id, {
-            ...(prev || {}),
-            ...cloudReq,
-            localOnly: false,
-            editToken: nowCode,
-            updatedAt: (prev && prev.updatedAt) || ''
-          });
-          if (!(state.requests || []).some(r => r.id === cloudReq.id)) {
-            if (!Array.isArray(state.requests)) state.requests = [];
-            state.requests.unshift(cloudReq);
-          } else {
-            state.requests = state.requests.map(r => r.id === cloudReq.id ? cloudReq : r);
-          }
-        });
-        state.myRequests = Array.from(existingReqMap.values());
-        if (claimedReqIds.size > 0 && Array.isArray(state.localHiddenRequestIds)) {
-          state.localHiddenRequestIds = state.localHiddenRequestIds.filter(id => !claimedReqIds.has(id));
-        }
-
-        // 5. 收藏與並排比較清單
-        if (Array.isArray(res.savedIds) && res.savedIds.length > 0) {
-          if (replaceCurrentCode) {
-            state.savedIds = Array.from(new Set([...res.savedIds, ...(Array.isArray(state.savedIds) ? state.savedIds : [])]));
-          } else if (!Array.isArray(state.savedIds) || state.savedIds.length === 0) {
-            state.savedIds = res.savedIds.slice();
-          }
-        }
-        if (Array.isArray(res.compareIds) && res.compareIds.length > 0) {
-          if (replaceCurrentCode) {
-            state.compareIds = Array.from(new Set([...res.compareIds, ...(Array.isArray(state.compareIds) ? state.compareIds : [])])).slice(0, MAX_COMPARE);
-          } else if (!Array.isArray(state.compareIds) || state.compareIds.length === 0) {
-            state.compareIds = res.compareIds.slice(0, MAX_COMPARE);
-          }
-        }
-
-        saveState();
-        return {
-          studioCount: (res.studios || []).length,
-          inqCount: (res.inquiries || []).length,
-          colCount: (res.collaborations || []).length,
-          cmtCount: (res.comments || []).length,
-          reqCount: (res.requests || []).length
-        };
-      }
-
-      async function syncPersonalRecordsFromCloud(showMsg) {
-        if (!isSupabaseConfigured()) return false;
-        const code = cleanText(state && state.userManageCode, 80);
-        if (!code || code.length < 6) return false;
-        const res = await claimPersonalRecordsInCloud(code);
-        if (!res.ok) {
-          if (showMsg) showToast(cloudSyncFailMessage(res, '通行證雲端同步失敗'));
-          return false;
-        }
-        mergeClaimedPersonalRecords(res, code, false);
-        lastPersonalSyncAt = Date.now();
-        if (showMsg) {
-          const total = res.studios.length + res.inquiries.length + res.collaborations.length + res.comments.length + res.requests.length;
-          showToast(`已從雲端同步全部紀錄最新進度（共 ${total} 筆）`);
-        }
-        return true;
-      }
-
-      async function claimStudioInCloud(studioName, manageCode) {
-        const nameTrim = cleanText(studioName, 40);
-        const codeTrim = cleanText(manageCode, 80);
-        if (!nameTrim || !codeTrim) return { ok: false, reason: 'missing_fields' };
-        if (!isSupabaseConfigured()) {
-          const matchedApp = getMyApplications().find(a => a.name === nameTrim && a.editToken === codeTrim);
-          if (matchedApp) {
-            const st = state.studios.find(s => s.id === matchedApp.id) || matchedApp;
-            return { ok: true, studio: normalizeStudioListingFields(st) };
-          }
-          return { ok: false, reason: 'not_found' };
-        }
-        try {
-          const client = getSupabaseClient();
-          const { data, error } = await client.rpc('client_claim_studio', {
-            p_name: nameTrim,
-            p_token: codeTrim
-          });
-          if (error) {
-            return { ok: false, reason: 'rpc_missing', message: error.message };
-          }
-          if (data && data.ok && data.studio) {
-            return { ok: true, studio: normalizeSupabaseStudio(data.studio) };
-          }
-          return { ok: false, reason: (data && data.reason) || 'not_found' };
-        } catch (err) {
-          return { ok: false, reason: 'network' };
-        }
-      }
-
-      async function adminGetStudioTokenInCloud(studioId) {
-        const client = getSupabaseClient();
-        if (!client) {
-          const localApp = getMyApplications().find(a => a.id === studioId);
-          const code = (localApp && localApp.editToken) || adminStudioTokens[studioId] || '';
-          return { ok: true, code: code };
-        }
-        try {
-          const { data, error } = await client.rpc('admin_get_studio_token', {
-            p_studio_id: studioId
-          });
-          if (error) return { ok: false, message: error.message };
-          const code = (data && data.ok && data.code) ? cleanText(data.code, 80) : '';
-          if (code) adminStudioTokens[studioId] = code;
-          else delete adminStudioTokens[studioId];
-          return { ok: true, code: code };
-        } catch (err) {
-          return { ok: false, message: 'network' };
-        }
-      }
-
-      async function adminLoadAllStudioTokensInCloud() {
-        const client = getSupabaseClient();
-        if (!client || !isAdminAuthed) return;
-        try {
-          const { data, error } = await client.rpc('admin_get_all_studio_tokens');
-          if (!error && Array.isArray(data)) {
-            const nextMap = {};
-            data.forEach((row) => {
-              if (row && row.studio_id && row.manage_code) {
-                nextMap[cleanText(row.studio_id, 80)] = cleanText(row.manage_code, 80);
-              }
-            });
-            adminStudioTokens = nextMap;
-          }
-        } catch (err) {}
-      }
-
-      async function adminSetStudioTokenInCloud(studioId, token) {
-        const client = getSupabaseClient();
-        if (!client) {
-          adminStudioTokens[studioId] = token;
-          return { ok: true, localOnly: true };
-        }
-        try {
-          const { data, error } = await client.rpc('admin_set_studio_token', {
-            p_studio_id: studioId,
-            p_token: token
-          });
-          if (error) return { ok: false, message: error.message };
-          if (data) adminStudioTokens[studioId] = token;
-          return { ok: Boolean(data) };
-        } catch (err) {
-          return { ok: false, message: 'network' };
-        }
-      }
-
-      async function verifyMyStudioTokensInCloud() {
-        const client = getSupabaseClient();
-        if (!client || !Array.isArray(state.myApplications)) return false;
-        const candidates = state.myApplications
-          .filter(a => a && a.id && a.editToken && a.status !== 'withdrawn' && !a.tokenInvalid)
-          .slice(0, 10);
-        if (candidates.length === 0) return false;
-        try {
-          const { data, error } = await client.rpc('client_check_studio_tokens', {
-            p_items: candidates.map(a => ({ id: a.id, token: a.editToken }))
-          });
-          if (error || !Array.isArray(data)) return false;
-          const invalidSet = new Set(data.filter(r => r && r.id && r.valid === false).map(r => r.id));
-          if (invalidSet.size === 0) return false;
-          state.myApplications = state.myApplications.map(a => {
-            if (a && invalidSet.has(a.id)) {
-              return { ...a, editToken: '', tokenInvalid: true };
-            }
-            return a;
-          });
-          saveState();
-          return true;
-        } catch (err) {
-          return false;
-        }
-      }
-
-      async function manageClientCommentInCloud(id, token, action, cmtObj) {
+      async function manageClientCommentInCloud(id, action, cmtObj) {
         const client = getSupabaseClient();
         if (!client) return { ok: true, localOnly: true };
         try {
-          if (token) {
-            const { data, error } = await client.rpc('client_manage_comment', {
-              p_id: id,
-              p_token: token,
-              p_action: action,
-              p_studio_id: cmtObj ? (cmtObj.studioId || '') : '',
-              p_studio_name: cmtObj ? (cmtObj.studioName || '') : '',
-              p_author: cmtObj ? (cmtObj.author || '') : '',
-              p_text: cmtObj ? (cmtObj.text || '') : ''
-            });
-            if (!error && data && data.ok) return { ok: true };
-            if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
-            if (error && !isRpcMissingError(error)) {
-              return { ok: false, reason: 'rpc_error', message: error.message };
-            }
-          }
           if (action === 'edit' && cmtObj) {
             const { data: rows, error: e2 } = await client.from('comments').update({ author: cmtObj.author, text: cmtObj.text }).eq('id', id).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'withdraw' || action === 'delete') {
             const { data: rows, error: e2 } = await client.from('comments').delete().eq('id', id).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'resubmit' && cmtObj) {
             const { data: rows, error: e2 } = await client.from('comments').upsert(toSupabaseComment(cmtObj)).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           }
-          return { ok: false, reason: token ? 'rpc_missing' : 'no_token' };
+          return { ok: false, reason: 'not_found' };
         } catch (err) {
           return { ok: false, reason: 'network' };
         }
       }
 
-      async function manageClientInquiryInCloud(id, token, action, inqObj) {
+      async function manageClientInquiryInCloud(id, action, inqObj) {
         const client = getSupabaseClient();
         if (!client) return { ok: true, localOnly: true };
         try {
-          if (token) {
-            const { data, error } = await client.rpc('client_manage_inquiry', {
-              p_id: id,
-              p_token: token,
-              p_action: action,
-              p_customer_name: inqObj ? (inqObj.customerName || '') : '',
-              p_contact: inqObj ? (inqObj.contact || '') : '',
-              p_date_pref: inqObj ? (inqObj.datePref || '') : '',
-              p_note: inqObj ? (inqObj.note || '') : '',
-              p_studio_name: inqObj ? (inqObj.studioName || '') : '',
-              p_service: inqObj ? (inqObj.service || '') : '',
-              p_status: inqObj ? (inqObj.status || '') : ''
-            });
-            if (!error && data && data.ok) return { ok: true };
-            if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
-            if (error && !isRpcMissingError(error)) {
-              return { ok: false, reason: 'rpc_error', message: error.message };
-            }
-          }
           if (action === 'edit' && inqObj) {
             const { data: rows, error: e2 } = await client.from('inquiries').update(toSupabaseInquiry(inqObj)).eq('id', id).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'withdraw') {
             const { data: rows, error: e2 } = await client.from('inquiries').update({ status: '已收回' }).eq('id', id).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'resubmit') {
             const { data: rows, error: e2 } = await client.from('inquiries').update({ status: '待回覆' }).eq('id', id).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'delete') {
             const { data: rows, error: e2 } = await client.from('inquiries').delete().eq('id', id).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           }
-          return { ok: false, reason: token ? 'rpc_missing' : 'no_token' };
+          return { ok: false, reason: 'not_found' };
         } catch (err) {
           return { ok: false, reason: 'network' };
         }
       }
 
-      async function manageClientStudioAppInCloud(id, token, action, studioObj) {
+      async function manageClientStudioAppInCloud(id, action, studioObj) {
         const client = getSupabaseClient();
         if (!client) return { ok: true, localOnly: true };
         try {
           const payload = studioObj ? toSupabaseStudio(studioObj) : {};
-          if (token) {
-            const { data, error } = await client.rpc('client_manage_studio_app', {
-              p_id: id,
-              p_token: token,
-              p_action: action,
-              p_payload: payload
-            });
-            if (!error && data && data.ok) return { ok: true };
-            if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
-          }
-          if (action === 'edit' && studioObj && studioObj.status === 'pending') {
-            const { data: rows, error: e2 } = await client.from('studios').update(payload).eq('id', id).eq('status', 'pending').select('id');
+          if (action === 'set_order_status' && studioObj) {
+            const { data: rows, error: e2 } = await client.from('studios').update({
+              order_status: payload.order_status,
+              order_types: payload.order_types,
+              order_note: payload.order_note
+            }).eq('id', id).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
+          } else if (action === 'edit' && studioObj) {
+            let q = client.from('studios').update(payload).eq('id', id);
+            if (studioObj.status === 'pending') q = q.eq('status', 'pending');
+            const { data: rows, error: e2 } = await q.select('id');
+            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'withdraw' || action === 'delete') {
             const { data: rows, error: e2 } = await client.from('studios').delete().eq('id', id).eq('status', 'pending').select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'resubmit' && studioObj) {
             const { data: rows, error: e2 } = await client.from('studios').upsert(payload).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           }
-          return { ok: false, reason: token ? 'rpc_missing' : 'no_token' };
+          return { ok: false, reason: 'not_found' };
         } catch (err) {
           return { ok: false, reason: 'network' };
         }
       }
 
-      async function manageClientCollabAppInCloud(id, token, action, collabObj) {
+      async function manageClientCollabAppInCloud(id, action, collabObj) {
         const client = getSupabaseClient();
         if (!client) return { ok: true, localOnly: true };
         try {
           const payload = collabObj ? toSupabaseCollab(collabObj) : {};
-          if (token) {
-            const { data, error } = await client.rpc('client_manage_collab_app', {
-              p_id: id,
-              p_token: token,
-              p_action: action,
-              p_payload: payload
-            });
-            if (!error && data && data.ok) return { ok: true };
-            if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
-            if (error && !isRpcMissingError(error)) {
-              return { ok: false, reason: 'rpc_error', message: error.message };
-            }
-          }
           if (action === 'edit' && collabObj) {
             const { data: rows, error: e2 } = await client.from('collaborations').update(payload).eq('id', id).eq('status', 'pending').select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'withdraw' || action === 'delete') {
             const { data: rows, error: e2 } = await client.from('collaborations').delete().eq('id', id).eq('status', 'pending').select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'resubmit' && collabObj) {
             const { data: rows, error: e2 } = await client.from('collaborations').upsert(payload).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           }
-          return { ok: false, reason: token ? 'rpc_missing' : 'no_token' };
+          return { ok: false, reason: 'not_found' };
         } catch (err) {
           return { ok: false, reason: 'network' };
         }
       }
 
-      async function manageClientRequestInCloud(id, token, action, reqObj) {
+      async function manageClientRequestInCloud(id, action, reqObj) {
         const client = getSupabaseClient();
         if (!client) return { ok: true, localOnly: true };
         try {
           const payload = reqObj ? toSupabaseRequest(reqObj) : {};
-          if (token) {
-            const { data, error } = await client.rpc('client_manage_request', {
-              p_id: id,
-              p_token: token,
-              p_action: action,
-              p_payload: payload
-            });
-            if (!error && data && data.ok) return { ok: true };
-            if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
-            if (error && !isRpcMissingError(error)) {
-              return { ok: false, reason: 'rpc_error', message: error.message };
-            }
-          }
           if (action === 'edit' && reqObj) {
             const { data: rows, error: e2 } = await client.from('requests').update(payload).eq('id', id).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'fulfill') {
             const { data: rows, error: e2 } = await client.from('requests').update({ status: 'fulfilled' }).eq('id', id).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'reopen') {
             const { data: rows, error: e2 } = await client.from('requests').update({ status: 'open' }).eq('id', id).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'withdraw' || action === 'delete') {
             const { data: rows, error: e2 } = await client.from('requests').delete().eq('id', id).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'resubmit' && reqObj) {
             const { data: rows, error: e2 } = await client.from('requests').upsert(payload).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
+            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           }
-          return { ok: false, reason: token ? 'rpc_missing' : 'no_token' };
+          return { ok: false, reason: 'not_found' };
         } catch (err) {
           return { ok: false, reason: 'network' };
         }
@@ -2935,28 +2418,23 @@
 
       function cloudSyncFailMessage(res, baseText) {
         if (res && res.reason === 'already_approved') return '此申請已由管理員核准上架，無法自行收回或刪除，請聯繫平台管理員或改為「暫停接單」';
-        if (res && res.reason === 'unauthorized') return '通行證驗證失敗，請確認通行證是否正確或先在「紀錄」頁檢查目前通行證';
         if (res && res.reason === 'not_found') return '雲端已找不到此筆紀錄（可能已被刪除）';
-        if (res && res.reason === 'no_token') return baseText + '（此筆紀錄無雲端通行證，請先綁定或向管理員查詢）';
         if (res && res.reason === 'rpc_error' && res.message) return baseText + '（' + res.message + '）';
-        return baseText + '（雲端未同步，請確認已在 Supabase 執行第 1 段最新 SQL）';
+        return baseText + '（雲端未同步，請稍後再試）';
       }
 
       async function verifyAdminAuthSession() {
         if (!isSupabaseConfigured()) {
           isAdminAuthed = getLocalSessionAuth();
-          if (!isAdminAuthed) adminStudioTokens = {};
           return isAdminAuthed;
         }
         try {
           const client = getSupabaseClient();
           const { data, error } = await client.auth.getSession();
           isAdminAuthed = Boolean(!error && data && data.session);
-          if (!isAdminAuthed) adminStudioTokens = {};
           return isAdminAuthed;
         } catch (e) {
           isAdminAuthed = false;
-          adminStudioTokens = {};
           return false;
         }
       }
@@ -3187,11 +2665,6 @@
             }
           }
 
-          if (authed) {
-            await adminLoadAllStudioTokensInCloud();
-          }
-          const hasInvalidatedToken = await verifyMyStudioTokensInCloud();
-
           const { data: sbCollabs, error: colErr } = await fetchTableRows(client, 'collaborations');
           if (colErr) {
             console.error('讀取 collaborations 失敗：', colErr);
@@ -3271,17 +2744,8 @@
               console.error('讀取 inquiries 失敗：', inqErr);
               if (!syncErrMsg) syncErrMsg = '預約詢問讀取失敗：' + inqErr.message;
             } else if (Array.isArray(sbInq)) {
-              const tokenMap = new Map();
-              (Array.isArray(state.inquiries) ? state.inquiries : []).forEach(x => {
-                if (x && x.id && x.editToken) tokenMap.set(x.id, x.editToken);
-              });
-              state.inquiries = sbInq.map(normalizeSupabaseInquiry).filter(Boolean).map(inq => ({
-                ...inq,
-                editToken: tokenMap.get(inq.id) || ''
-              }));
+              state.inquiries = sbInq.map(normalizeSupabaseInquiry).filter(Boolean);
             }
-          } else if (state.userManageCode && (showDoneToast || Date.now() - lastPersonalSyncAt > 12000)) {
-            await syncPersonalRecordsFromCloud(false);
           }
 
           let cloudViews = null;
@@ -3324,7 +2788,7 @@
           const isTypingInForm = Boolean(
             activeEl && (
               (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) &&
-                (activeEl.closest('#apply-form') || activeEl.closest('#claim-personal-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#admin-token-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-inquiry-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('.filter-bar'))) ||
+                (activeEl.closest('#apply-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-inquiry-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('.filter-bar'))) ||
               activeEl.closest('#apply-form, #apply-collab-form, #request-form')
             )
           );
@@ -3334,9 +2798,6 @@
           } else {
             renderFooter();
             if (viewMode === 'front' && frontTab === 'requests') renderRequestBoardResults();
-          }
-          if (hasInvalidatedToken && !showDoneToast) {
-            showToast(`⚠️ 偵測到管理員已重設工作室通行碼，請於「${state.site.navHistory || '紀錄'}」重新輸入新通行碼登入`);
           }
 
           if (currentStudioId) {
@@ -3577,8 +3038,6 @@
           const district = cleanText(a.district || extractDistrictFromLocation(city, a.location), 40);
           return normalizeStudioOrderFields({
             id: cleanText(a.id || ('studio-app-' + idx), 80),
-            editToken: cleanText(a.editToken || '', 80),
-            tokenInvalid: Boolean(a.tokenInvalid),
             name: cleanText(a.name || '未命名工作室', 40) || '未命名工作室',
             category: cleanText(a.category || CATEGORIES[0], 40) || CATEGORIES[0],
             city: city,
@@ -3618,7 +3077,6 @@
           const city = normalizeCity(a.city, loc);
           return {
             id: cleanText(a.id || ('collab-app-' + idx), 80),
-            editToken: cleanText(a.editToken || '', 80),
             localOnly: Boolean(a.localOnly),
             title: cleanText(a.title || '跨店聯名組合', 80) || '跨店聯名組合',
             tag: cleanText(a.tag || '雙店聯名', 30) || '雙店聯名',
@@ -3649,7 +3107,6 @@
         if (!Array.isArray(rawCmts)) return [];
         return rawCmts.filter(c => c && typeof c === 'object').map((c, idx) => ({
           id: cleanText(c.id || ('mycmt-' + idx), 80),
-          editToken: cleanText(c.editToken || '', 80),
           studioId: cleanText(c.studioId || '', 80),
           studioName: cleanText(c.studioName || '', 60),
           author: cleanText(c.author || '', 30),
@@ -3660,7 +3117,7 @@
         })).filter(c => c.author && c.text);
       }
 
-      function sanitizeRequestsList(rawReqs, includeToken) {
+      function sanitizeRequestsList(rawReqs, includeLocalFlag) {
         if (!Array.isArray(rawReqs)) return [];
         return rawReqs.filter(r => r && typeof r === 'object').map((r, idx) => {
           const loc = cleanText(r.location || '', 50);
@@ -3680,8 +3137,7 @@
             createdAt: cleanText(r.createdAt || '', 30),
             updatedAt: cleanText(r.updatedAt || '', 30)
           };
-          if (includeToken) {
-            item.editToken = cleanText(r.editToken || '', 80);
+          if (includeLocalFlag) {
             item.localOnly = Boolean(r.localOnly);
           }
           return item;
@@ -3840,7 +3296,6 @@
         const cleanInquiries = Array.isArray(raw.inquiries)
           ? raw.inquiries.filter(inq => inq && typeof inq === 'object').map((inq, idx) => ({
               id: cleanText(inq.id || ('inq-imp-' + idx), 80),
-              editToken: cleanText(inq.editToken || '', 80),
               studioName: cleanText(inq.studioName || '', 80),
               service: cleanText(inq.service || '', 120),
               customerName: cleanText(inq.customerName || '', 30),
@@ -3865,7 +3320,6 @@
         const cleanRequests = sanitizeRequestsList(raw.requests, false).filter(r => r.status !== 'withdrawn' && !deletedRequestSet.has(r.id));
 
         return {
-          userManageCode: cleanText(raw.userManageCode || '', 80),
           fontScale: cleanFontScale,
           fontSizes: cleanFontSizes,
           stats: buildStatsState(raw.stats),
@@ -3933,7 +3387,6 @@
             : fallback.comments;
           const loadedRequests = sanitizeRequestsList(parsed.requests, false).filter(r => r.status !== 'withdrawn' && !deletedRequestSet.has(r.id));
           return {
-            userManageCode: cleanText(parsed.userManageCode || '', 80),
             fontScale: [0.9, 1, 1.15, 1.3].includes(rawScale) ? rawScale : 1,
             fontSizes: fontSizes,
             stats: buildStatsState(parsed.stats),
@@ -4090,7 +3543,8 @@
           currentStudioId = null; currentCollabId = null;
         }
       }
-            function renderHeader() {
+
+      function renderHeader() {
         document.querySelectorAll('[data-nav-key]').forEach((el) => {
           const k = el.dataset.navKey;
           if (state.site[k]) el.textContent = state.site[k];
@@ -4600,15 +4054,6 @@
                     <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                       <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applySubmittedStudioName)}」的進駐申請！</p>
                       <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的聯繫方式與您確認實拍作品、上架方案與相關設定，審核確認後即會公開上架。（可前往「${esc(st.navHistory || '紀錄')}」管理或查看進度）</p>
-                      ${applySubmittedManageCode ? `
-                        <div style="margin-top:10px; padding:10px 12px; background:var(--ivory); border:1px solid rgba(34,73,55,0.2); border-radius:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-                          <div class="sub-text">
-                            🪪 <strong>一碼通用通行證：</strong><code style="font-size:14px; font-weight:700; color:var(--forest);">${esc(applySubmittedManageCode)}</code>
-                            <div style="color:var(--muted); margin-top:2px;">請妥善保存此通行證！它通用於您在本站的所有紀錄（工作室管理、預約詢問、跨店合作、公開留言、客製需求與收藏清單），日後換手機或電腦時只要到「${esc(st.navHistory || '紀錄')}」輸入這組通行證即可一次轉移全部紀錄。</div>
-                          </div>
-                          <button type="button" class="btn btn-forest btn-sm" data-action="copy-text" data-label="通行證" data-val="${esc(applySubmittedManageCode)}">📋 複製通行證</button>
-                        </div>
-                      ` : ''}
                     </div>
                   ` : ''}
                   <form id="apply-form" class="stack" style="gap:12px;">
@@ -4689,7 +4134,7 @@
                   ${applyCollabSubmittedTitle ? `
                     <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                       <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applyCollabSubmittedTitle)}」的跨店合作套餐申請！</p>
-                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navExplore || '探索')} → ${esc(st.navCollab || '合作')}」專區。（可前往「${esc(st.navHistory || '紀錄')}」查看申請進度，並可使用您的統一通行證跨裝置轉移）</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navExplore || '探索')} → ${esc(st.navCollab || '合作')}」專區。（可前往「${esc(st.navHistory || '紀錄')}」查看申請進度）</p>
                     </div>
                   ` : ''}
                   <div class="compare-notice">
@@ -4839,41 +4284,11 @@
           const myCollabApps = getMyCollabApplications();
           const myCmts = getMyComments();
           const myReqs = getMyRequests();
-          const personalCode = getUserManageCode();
-          const legacyCount = countLegacyPersonalRecords();
           main.innerHTML = `
             <section class="stack">
               <div>
                 <h1 class="section-heading">${esc(st.historyTitle || '歷史紀錄')}</h1>
-                <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.historySub || '使用單一通行證即可集中管理與跨裝置轉移所有紀錄（預約詢問、進駐申請與管理、跨店合作、公開留言、客製需求與收藏清單）。')}</p>
-              </div>
-
-              <div class="card stack" style="gap:12px; border-color:rgba(34,73,55,0.28);">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
-                  <div>
-                    <h2 class="section-heading">🪪 一碼通行證（跨裝置轉移全部紀錄）</h2>
-                    <p class="sub-text" style="color:var(--muted); margin-top:4px;">一組通行證即可同步並轉移您在本站的所有紀錄（<strong>工作室進駐申請與管理、預約詢問、跨店合作申請、公開留言、客製需求與收藏清單</strong>）。換手機、換電腦或轉移至其他系統操作時，只需輸入這組通行證即可一次轉移全部紀錄並取得編輯、接單狀態切換、收回與刪除權限。</p>
-                  </div>
-                  <button type="button" class="btn btn-sage btn-sm" data-action="sync-personal-records">↻ 同步最新進度</button>
-                </div>
-                <div style="padding:10px 12px; background:var(--linen); border:1px solid var(--hairline); border-radius:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-                  <div class="sub-text">
-                    目前通行證：<code style="font-size:14px; font-weight:700; color:var(--forest);">${esc(personalCode)}</code>
-                  </div>
-                  <button type="button" class="btn btn-ivory btn-sm" data-action="copy-text" data-label="通行證" data-val="${esc(personalCode)}">📋 複製通行證</button>
-                </div>
-                ${legacyCount > 0 && isSupabaseConfigured() ? `
-                  <div style="padding:10px 12px; background:#FFFBF0; border:1px solid #F2DB9F; border-radius:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-                    <div class="sub-text" style="color:var(--bronze);">
-                      偵測到本機尚有 <strong>${legacyCount}</strong> 筆舊版紀錄（包含早期工作室或個人紀錄）尚未綁定至目前通行證，可一鍵歸戶合併。
-                    </div>
-                    <button type="button" class="btn btn-peach btn-sm" data-action="migrate-legacy-records">🔗 一鍵綁定舊紀錄</button>
-                  </div>
-                ` : ''}
-                <form id="claim-personal-form" class="grid-2" style="align-items:end; gap:10px;">
-                  <div><label class="label">輸入其他裝置／系統的通行證 *</label><input class="input" name="personalCode" required maxlength="80" placeholder="例如：SY-U-XXXXXXXX（亦相容舊版工作室通行碼）" /></div>
-                  <div><button type="submit" class="btn btn-forest" style="width:100%;">一鍵同步／轉移全部紀錄</button></div>
-                </form>
+                <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.historySub || '集中管理您在本站送出的紀錄（預約詢問、進駐申請與管理、跨店合作、公開留言與客製需求）。')}</p>
               </div>
 
               <div class="card stack" style="gap:12px;">
@@ -4918,7 +4333,7 @@
                   <p class="sub-text" style="color:var(--muted); margin-top:4px;">核准上架後仍可隨時編輯店家介紹、服務價格並切換「開放／選擇性／暫停接單」，修改後將即時同步至前台。</p>
                 </div>
                 ${myApps.length === 0
-                  ? `<p class="sub-text" style="color:var(--muted);">尚無已綁定於此通行證的工作室紀錄（可於「${esc(st.navProfile || '進駐')}」提案申請，或於上方輸入既有通行證一鍵轉移）。</p>`
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無工作室進駐申請紀錄（可於「${esc(st.navProfile || '進駐')}」提案申請）。</p>`
                   : `<div style="display:flex; flex-direction:column; gap:10px;">
                        ${myApps.map(app => {
                          const liveSt = state.studios.find(s => s.id === app.id);
@@ -4926,7 +4341,6 @@
                          const statusLabel = displaySt.status === 'approved' ? '已核准上架' : (app.status === 'withdrawn' ? '已收回' : '待審核');
                          const statusCls = displaySt.status === 'approved' ? 'pill-sage' : 'pill-peach';
                          const isApproved = displaySt.status === 'approved' && app.status !== 'withdrawn';
-                         const needsReclaim = app.status !== 'withdrawn' && (app.tokenInvalid || !app.editToken);
                          return `
                            <div class="comment-item">
                              <div class="comment-item-head" style="flex-wrap:wrap;">
@@ -4947,37 +4361,20 @@
                              ` : ''}
                              <div class="sub-text" style="color:var(--muted); margin-top:4px;">地址：${esc(displaySt.address)}</div>
                              <div class="sub-text" style="color:var(--muted); margin-top:2px;">規則：${esc(displaySt.bookingInfo)}</div>
-                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">${app.createdAt ? `送出日期：${esc(app.createdAt)}` : '已透過通行證同步'}${app.updatedAt ? `（已編輯 ${esc(app.updatedAt)}）` : ''}</div>
-                             ${needsReclaim ? `
-                               <div class="sub-text" style="color:var(--danger); font-weight:600; margin-top:8px; background:#FEEAEA; border:1px solid #F5C2C2; padding:8px 10px; border-radius:10px;">
-                                 ⚠️ 原本的通行碼已失效（可能已由管理員重設）。請向管理員確認新通行碼後，於上方「一碼通行證」輸入重新同步即可恢復管理。
-                               </div>
-                             ` : (app.editToken === personalCode ? `
-                               <div class="sub-text" style="color:var(--forest); margin-top:4px;">🪪 已綁定目前通行證（跨裝置同步中）</div>
-                             ` : (app.editToken ? `
-                               <div class="sub-text" style="color:var(--muted); margin-top:4px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                                 <span>🔑 舊版獨立通行碼：<code>${esc(app.editToken)}</code></span>
-                                 <button type="button" class="btn btn-ivory btn-sm" style="padding:2px 8px; font-size:11px; min-height:26px;" data-action="copy-text" data-label="通行碼" data-val="${esc(app.editToken)}">複製</button>
-                               </div>
-                             ` : ''))}
+                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">${app.createdAt ? `送出日期：${esc(app.createdAt)}` : ''}${app.updatedAt ? `（已編輯 ${esc(app.updatedAt)}）` : ''}</div>
                              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
-                               ${needsReclaim ? `
-                                 <button type="button" class="btn btn-forest btn-sm" data-action="reclaim-studio" data-name="${esc(displaySt.name)}">🔑 輸入新通行碼重新登入</button>
-                                 <button type="button" class="btn btn-peach btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">移除本機失效紀錄</button>
-                               ` : `
-                                 ${app.status !== 'withdrawn' ? `<button type="button" class="btn btn-forest btn-sm" data-action="open-order-status-modal" data-id="${esc(app.id)}">⚡ 接單狀態設定</button>` : ''}
-                                 <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-app" data-id="${esc(app.id)}">編輯店家資料</button>
-                                 ${isApproved
-                                   ? `<button type="button" class="btn btn-peach btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">從本機移除捷徑</button>`
-                                   : `
-                                     ${app.status === 'withdrawn'
-                                       ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-app" data-id="${esc(app.id)}">重新送出</button>`
-                                       : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-app" data-id="${esc(app.id)}">收回</button>`
-                                     }
-                                     <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-app" data-id="${esc(app.id)}">刪除</button>
-                                   `
-                                 }
-                               `}
+                               ${app.status !== 'withdrawn' ? `<button type="button" class="btn btn-forest btn-sm" data-action="open-order-status-modal" data-id="${esc(app.id)}">⚡ 接單狀態設定</button>` : ''}
+                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-app" data-id="${esc(app.id)}">編輯店家資料</button>
+                               ${isApproved
+                                 ? `<button type="button" class="btn btn-peach btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">從本機移除捷徑</button>`
+                                 : `
+                                   ${app.status === 'withdrawn'
+                                     ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-app" data-id="${esc(app.id)}">重新送出</button>`
+                                     : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-app" data-id="${esc(app.id)}">收回</button>`
+                                   }
+                                   <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-app" data-id="${esc(app.id)}">刪除</button>
+                                 `
+                               }
                              </div>
                            </div>
                          `;
@@ -5114,7 +4511,6 @@
         const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
         const disableDate = (d.listingPlan === 'unset' || d.listingPlan === 'unlimited');
         const isExisting = state.studios.some(x => x.id === d.id);
-        const currentCode = adminStudioTokens[d.id] || '';
         return `
           <div class="card stack" style="gap:14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
@@ -5208,20 +4604,6 @@
                   </div>
                 </div>
               </div>
-
-              ${isExisting ? `
-                <div class="admin-site-group" style="padding:12px 14px; gap:8px;">
-                  <strong class="sub-text" style="color:var(--forest);">🔑 跨裝置管理通行證（與申請方手機同步一致）</strong>
-                  <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                    ${currentCode
-                      ? `<span class="pill pill-sage">目前通行證：<code>${esc(currentCode)}</code></span>
-                         <button type="button" class="btn btn-ivory btn-sm" data-action="copy-text" data-label="通行證" data-val="${esc(currentCode)}">📋 複製</button>`
-                      : `<span class="pill pill-peach">⚠️ 尚未設定雲端通行證</span>`
-                    }
-                    <button type="button" class="btn btn-sage btn-sm" data-action="admin-open-token-modal" data-id="${esc(d.id)}">🔑 ${currentCode ? '檢視／重設通行碼' : '設定店家通行碼'}</button>
-                  </div>
-                </div>
-              ` : ''}
 
               <div><label class="label">詳細地址／交通說明</label><input class="input" data-draft="address" value="${esc(d.address)}" maxlength="150" /></div>
               <div><label class="label">預約規則說明</label><input class="input" data-draft="bookingInfo" value="${esc(d.bookingInfo)}" maxlength="150" /></div>
@@ -5380,7 +4762,6 @@
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
                       <button type="button" class="btn btn-forest btn-sm" data-action="admin-open-listing-modal" data-id="${esc(s.id)}" data-mode="approve">⚙️ 審核／設定上架</button>
-                      <button type="button" class="btn btn-sage btn-sm" data-action="admin-open-token-modal" data-id="${esc(s.id)}">🔑 通行碼</button>
                       <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
                       <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
                     </div>
@@ -5407,7 +4788,6 @@
                       <div style="display:flex; gap:6px; flex-wrap:wrap;">
                         <button type="button" class="btn btn-peach btn-sm" data-action="admin-open-listing-modal" data-id="${esc(s.id)}" data-mode="adjust">⏱️ 調整期限</button>
                         <button type="button" class="btn btn-sage btn-sm" data-action="admin-toggle-cert" data-id="${esc(s.id)}">${s.certified ? '取消認證' : '授予認證'}</button>
-                        <button type="button" class="btn btn-ivory btn-sm" data-action="admin-open-token-modal" data-id="${esc(s.id)}">🔑 通行碼</button>
                         <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
                         <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
                       </div>
@@ -5433,7 +4813,6 @@
                       </div>
                       <div style="display:flex; gap:6px; flex-wrap:wrap;">
                         <button type="button" class="btn btn-forest btn-sm" data-action="admin-open-listing-modal" data-id="${esc(s.id)}" data-mode="renew">💳 續約上架</button>
-                        <button type="button" class="btn btn-ivory btn-sm" data-action="admin-open-token-modal" data-id="${esc(s.id)}">🔑 通行碼</button>
                         <button type="button" class="btn btn-ivory btn-sm" data-action="admin-edit-studio" data-id="${esc(s.id)}">編輯</button>
                         <button type="button" class="btn btn-danger btn-sm" data-action="admin-del-studio" data-id="${esc(s.id)}">刪除</button>
                       </div>
@@ -6171,58 +5550,6 @@
         lockBodyScroll();
       }
 
-      async function openAdminTokenModal(studioId) {
-        const s = state.studios.find(x => x.id === studioId);
-        if (!s) return;
-        currentStudioId = null;
-        currentCollabId = null;
-
-        let existingCode = adminStudioTokens[studioId] || '';
-        if (!existingCode && isSupabaseConfigured()) {
-          const fetchRes = await adminGetStudioTokenInCloud(studioId);
-          if (fetchRes.ok && fetchRes.code) existingCode = fetchRes.code;
-        }
-        if (!existingCode) {
-          const localApp = getMyApplications().find(a => a.id === studioId);
-          if (localApp && localApp.editToken && !localApp.tokenInvalid) existingCode = localApp.editToken;
-        }
-
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-lg');
-        box.classList.add('modal-box-sm');
-        box.innerHTML = `
-          <div class="modal-head">
-            <strong class="section-heading">🔑 店家管理通行證</strong>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-          </div>
-          <div class="modal-body stack">
-            <div class="compare-notice">
-              工作室：<strong>${esc(s.name)}</strong><br>
-              ${existingCode
-                ? '下方為與店家申請手機完全一致的通行證。若店家遺失可直接複製提供；若需更換可點擊「🎲 產生新碼」重設（重設後原手機舊碼將自動失效並提示重新登入）。'
-                : '此工作室尚未在雲端登記通行證。請點擊「🎲 產生新碼」建立並儲存，儲存後可提供給店家登入。'
-              }
-            </div>
-            <form id="admin-token-form" class="stack" style="margin-top:0; gap:12px;" data-studio-id="${esc(s.id)}">
-              <div>
-                <label class="label" for="admin-token-input">管理通行證 *（至少 6 字元）</label>
-                <div style="display:flex; gap:6px;">
-                  <input class="input" id="admin-token-input" name="manageCode" required minlength="6" maxlength="80" value="${esc(existingCode || generateUserManageCode())}" />
-                  <button type="button" class="btn btn-sage btn-sm" style="flex-shrink:0;" data-action="gen-admin-token">🎲 產生新碼</button>
-                </div>
-              </div>
-              <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
-                <button type="button" class="btn btn-ivory btn-sm" data-action="copy-token-input">📋 複製通行證</button>
-                <button type="submit" class="btn btn-forest btn-sm">確認儲存通行證</button>
-              </div>
-            </form>
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        box.scrollTop = 0;
-        lockBodyScroll();
-      }
-
       function openOrderStatusModal(studioId) {
         const app = getMyApplications().find(x => x.id === studioId);
         if (!app) return;
@@ -6994,977 +6321,13 @@
           showToast(`已加入比較（${state.compareIds.length}/${MAX_COMPARE}）：${st ? st.name : ''}`);
         }
         saveState();
-        schedulePrefsSyncToCloud();
         renderCompareDock();
         if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
         else if (frontTab === 'saved') renderFront();
         return true;
       }
-      function openAdminLoginModal() {
-        clearAdminLockTimer();
-        currentStudioId = null;
-        currentCollabId = null;
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-lg');
-        box.classList.add('modal-box-sm');
 
-        const useSupabase = isSupabaseConfigured();
-        const localEnv = isLocalTestEnv();
-        let formHTML = '';
-
-        if (useSupabase) {
-          formHTML = `
-            <form id="admin-login-form" class="stack" style="margin-top:0;" data-auth-mode="supabase">
-              <div><label class="label">管理員 Email</label><input class="input" type="email" name="email" id="admin-email-input" required placeholder="admin@example.com" autocomplete="username" /></div>
-              <div><label class="label">管理員密碼</label><input class="input" type="password" name="password" id="admin-pw-input" required placeholder="請輸入 Supabase 帳號密碼" autocomplete="current-password" /></div>
-              <div class="error-text hidden" id="admin-pw-error"></div>
-              <button type="submit" id="admin-login-submit" data-default-label="登入管理後台" class="btn btn-forest" style="width:100%;">登入管理後台</button>
-            </form>
-          `;
-        } else if (localEnv) {
-          const hasLocalHash = Boolean(getLocalAdminHash());
-          if (!hasLocalHash) {
-            formHTML = `
-              <form id="admin-login-form" class="stack" style="margin-top:0;" data-auth-mode="local-setup">
-                <p class="sub-text" style="color:var(--muted);">目前為本機測試環境（未連接 Supabase）。請先設定一組本機管理密碼（至少 6 字元）：</p>
-                <div><label class="label">設定本機管理密碼 *</label><input class="input" type="password" name="password" id="admin-pw-input" required minlength="6" placeholder="請輸入至少 6 字元密碼" autocomplete="new-password" /></div>
-                <div><label class="label">再次確認密碼 *</label><input class="input" type="password" name="confirmPassword" required minlength="6" placeholder="請再次輸入密碼" autocomplete="new-password" /></div>
-                <div class="error-text hidden" id="admin-pw-error"></div>
-                <button type="submit" id="admin-login-submit" data-default-label="完成設定並進入後台" class="btn btn-forest" style="width:100%;">完成設定並進入後台</button>
-              </form>
-            `;
-          } else {
-            formHTML = `
-              <form id="admin-login-form" class="stack" style="margin-top:0;" data-auth-mode="local-login">
-                <p class="sub-text" style="color:var(--muted);">目前為本機測試環境（未連接 Supabase），請輸入本機管理密碼驗證身分。</p>
-                <div><label class="label">本機管理密碼</label><input class="input" type="password" name="password" id="admin-pw-input" required placeholder="請輸入管理密碼" autocomplete="current-password" /></div>
-                <div class="error-text hidden" id="admin-pw-error"></div>
-                <button type="submit" id="admin-login-submit" data-default-label="確認進入後台" class="btn btn-forest" style="width:100%;">確認進入後台</button>
-              </form>
-            `;
-          }
-        } else {
-          formHTML = `
-            <div class="stack" style="margin-top:0;">
-              <p class="body-text" style="color:var(--danger); font-weight:700;">尚未設定 Supabase 身分驗證服務</p>
-              <p class="sub-text" style="color:var(--muted);">為確保公開環境安全，未設定 SUPABASE_URL 與 SUPABASE_KEY 時，非本機測試環境不開放後台登入。</p>
-            </div>
-          `;
-        }
-
-        box.innerHTML = `<div class="modal-head"><strong style="font-size:16px;">管理員驗證</strong><button class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button></div><div class="modal-body">${formHTML}</div>`;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        box.scrollTop = 0;
-        lockBodyScroll();
-
-        if (applyAdminLockCountdownUI()) {
-          adminLockTimer = setInterval(() => { if (!applyAdminLockCountdownUI()) clearAdminLockTimer(); }, 1000);
-        }
-        setTimeout(() => {
-          const inp = document.getElementById('admin-email-input') || document.getElementById('admin-pw-input');
-          if (inp && !inp.disabled) inp.focus();
-        }, 50);
-      }
-
-      function openListingPlanModal(studioId, mode) {
-        const s = state.studios.find(x => x.id === studioId);
-        if (!s) return;
-        currentStudioId = null;
-        currentCollabId = null;
-        const norm = normalizeStudioListingFields(s);
-        let defaultPlan = norm.listingPlan;
-        let defaultExpires = norm.listingExpiresAt;
-
-        if (mode === 'renew') {
-          defaultPlan = 'paid';
-          defaultExpires = addMonthsToDateTimeStr(getNowDateTimeStr(), 3);
-        }
-
-        const disableDate = (defaultPlan === 'unset' || defaultPlan === 'unlimited');
-        const modalTitle = mode === 'renew'
-          ? `續約上架：${s.name}`
-          : mode === 'adjust'
-            ? `調整上架期限：${s.name}`
-            : `審核／設定上架：${s.name}`;
-
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-sm', 'modal-box-lg');
-        box.innerHTML = `
-          <div class="modal-head">
-            <strong class="section-heading">${esc(modalTitle)}</strong>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-          </div>
-          <div class="modal-body stack">
-            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
-              <span class="sub-text" style="color:var(--muted);">目前狀態：</span>
-              ${getListingBadgeHTML(norm)}
-            </div>
-            <div class="compare-notice">
-              💡 申請進駐不代表即免費上架；請點擊下方快捷鍵或自行調整到期時間（每月以 30 天計，精確至時分秒，到期後前台自動隱藏）。
-            </div>
-            <form id="listing-plan-form" class="stack" style="margin-top:0; gap:12px;" data-studio-id="${esc(s.id)}">
-              ${quickListingButtonsHTML('modal')}
-              <div class="grid-2">
-                <div>
-                  <label class="label" for="listing-modal-plan">狀態類型 *</label>
-                  <select class="select" id="listing-modal-plan" name="listingPlan">
-                    ${LISTING_PLANS.map(p => `<option value="${esc(p.value)}" ${defaultPlan === p.value ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
-                  </select>
-                </div>
-                <div>
-                  <label class="label" for="listing-modal-expires">到期時間（可自訂時分秒）</label>
-                  <input class="input" type="datetime-local" step="1" id="listing-modal-expires" name="listingExpiresAt" value="${esc(defaultExpires)}" ${disableDate ? 'disabled' : ''} />
-                </div>
-              </div>
-              <div>
-                <label class="label" for="listing-modal-note">備註（選填，僅後台可見）</label>
-                <input class="input" id="listing-modal-note" name="listingNote" value="${esc(norm.listingNote || '')}" maxlength="150" placeholder="例如：2026/12/08 匯款末五碼 12345" />
-              </div>
-              <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; font-weight:700;">
-                <input type="checkbox" name="certified" ${s.certified ? 'checked' : ''} /> 同時授予「✓ 優質認證」標章
-              </label>
-              <div style="display:flex; gap:10px; justify-content:flex-end;">
-                <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
-                <button type="submit" class="btn btn-forest">確認儲存</button>
-              </div>
-            </form>
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        box.scrollTop = 0;
-        lockBodyScroll();
-      }
-
-      async function openAdminTokenModal(studioId) {
-        const s = state.studios.find(x => x.id === studioId);
-        if (!s) return;
-        currentStudioId = null;
-        currentCollabId = null;
-
-        let existingCode = adminStudioTokens[studioId] || '';
-        if (!existingCode && isSupabaseConfigured()) {
-          const fetchRes = await adminGetStudioTokenInCloud(studioId);
-          if (fetchRes.ok && fetchRes.code) existingCode = fetchRes.code;
-        }
-        if (!existingCode) {
-          const localApp = getMyApplications().find(a => a.id === studioId);
-          if (localApp && localApp.editToken && !localApp.tokenInvalid) existingCode = localApp.editToken;
-        }
-
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-lg');
-        box.classList.add('modal-box-sm');
-        box.innerHTML = `
-          <div class="modal-head">
-            <strong class="section-heading">🔑 店家管理通行證</strong>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-          </div>
-          <div class="modal-body stack">
-            <div class="compare-notice">
-              工作室：<strong>${esc(s.name)}</strong><br>
-              ${existingCode
-                ? '下方為與店家申請手機完全一致的通行證。若店家遺失可直接複製提供；若需更換可點擊「🎲 產生新碼」重設（重設後原手機舊碼將自動失效並提示重新登入）。'
-                : '此工作室尚未在雲端登記通行證。請點擊「🎲 產生新碼」建立並儲存，儲存後可提供給店家登入。'
-              }
-            </div>
-            <form id="admin-token-form" class="stack" style="margin-top:0; gap:12px;" data-studio-id="${esc(s.id)}">
-              <div>
-                <label class="label" for="admin-token-input">管理通行證 *（至少 6 字元）</label>
-                <div style="display:flex; gap:6px;">
-                  <input class="input" id="admin-token-input" name="manageCode" required minlength="6" maxlength="80" value="${esc(existingCode || generateUserManageCode())}" />
-                  <button type="button" class="btn btn-sage btn-sm" style="flex-shrink:0;" data-action="gen-admin-token">🎲 產生新碼</button>
-                </div>
-              </div>
-              <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
-                <button type="button" class="btn btn-ivory btn-sm" data-action="copy-token-input">📋 複製通行證</button>
-                <button type="submit" class="btn btn-forest btn-sm">確認儲存通行證</button>
-              </div>
-            </form>
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        box.scrollTop = 0;
-        lockBodyScroll();
-      }
-
-      function openOrderStatusModal(studioId) {
-        const app = getMyApplications().find(x => x.id === studioId);
-        if (!app) return;
-        const liveSt = state.studios.find(x => x.id === studioId);
-        const current = normalizeStudioOrderFields(liveSt && app.status !== 'withdrawn' ? { ...app, ...liveSt } : app);
-        currentStudioId = null;
-        currentCollabId = null;
-
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-sm', 'modal-box-lg');
-        box.innerHTML = `
-          <div class="modal-head">
-            <strong class="section-heading">⚡ 接單狀態設定：${esc(current.name)}</strong>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-          </div>
-          <div class="modal-body stack">
-            <div class="compare-notice">
-              選擇後會立即亮燈顯示於探索列表與工作室詳情頁，所有訪客與其他裝置皆會即時同步看見。
-            </div>
-            <form id="order-status-form" class="stack" style="margin-top:0; gap:14px;" data-id="${esc(app.id)}">
-              <div>
-                <label class="label">請選擇目前接單燈號 *</label>
-                <div style="display:flex; flex-direction:column; gap:8px;">
-                  <label class="studio-check-item" style="padding:10px 12px; justify-content:space-between;">
-                    <span style="display:flex; align-items:center; gap:8px;">
-                      <input type="radio" name="orderStatus" value="open" ${current.orderStatus === 'open' ? 'checked' : ''} />
-                      <span><strong>🟢 開放接單</strong>（綠燈：歡迎預約與各類客製需求）</span>
-                    </span>
-                  </label>
-                  <label class="studio-check-item" style="padding:10px 12px; justify-content:space-between;">
-                    <span style="display:flex; align-items:center; gap:8px;">
-                      <input type="radio" name="orderStatus" value="selective" ${current.orderStatus === 'selective' ? 'checked' : ''} />
-                      <span><strong>🟡 選擇性接單</strong>（黃燈：僅承接部分指定類型或特定檔期）</span>
-                    </span>
-                  </label>
-                  <label class="studio-check-item" style="padding:10px 12px; justify-content:space-between;">
-                    <span style="display:flex; align-items:center; gap:8px;">
-                      <input type="radio" name="orderStatus" value="paused" ${current.orderStatus === 'paused' ? 'checked' : ''} />
-                      <span><strong>🔴 暫停接單</strong>（紅燈：檔期已滿或店休調整中）</span>
-                    </span>
-                  </label>
-                </div>
-              </div>
-
-              <div id="order-modal-types-wrap" class="${current.orderStatus === 'paused' ? 'hidden' : ''}">
-                <label class="label">請勾選目前可承接的訂單類型（可複選）</label>
-                ${renderOrderTypesCheckboxesHTML('orderTypes', current.orderTypes, 'order-modal-types-grid')}
-              </div>
-
-              <div>
-                <label class="label" id="order-modal-note-label" for="order-modal-note-input">${current.orderStatus === 'paused' ? '暫停原因／預計恢復接單日期（選填）' : '接單條件或補充說明（選填，上限 150 字）'}</label>
-                <input class="input" id="order-modal-note-input" name="orderNote" maxlength="150" value="${esc(current.orderNote || '')}" placeholder="${current.orderStatus === 'paused' ? '例如：檔期已滿，預計 1/15 重新開放預約' : '例如：目前僅接提前 14 天以上預約／週末時段優先'}" />
-              </div>
-
-              <div style="display:flex; gap:10px; justify-content:flex-end;">
-                <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
-                <button type="submit" class="btn btn-forest">儲存並立即亮燈同步</button>
-              </div>
-            </form>
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        box.scrollTop = 0;
-        lockBodyScroll();
-      }
-
-      function openEditSentInquiryModal(id) {
-        const inq = state.inquiries.find(x => x.id === id);
-        if (!inq) return;
-        currentStudioId = null;
-        currentCollabId = null;
-        const dateVal = isValidDateStr(inq.datePref) ? inq.datePref : '';
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-sm', 'modal-box-lg');
-        box.innerHTML = `
-          <div class="modal-head">
-            <strong class="section-heading">編輯預約詢問紀錄</strong>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-          </div>
-          <div class="modal-body stack">
-            <div class="compare-notice">
-              對象：<strong>${esc(inq.studioName)}</strong><br>項目：${esc(inq.service)}
-            </div>
-            <form id="edit-sent-inquiry-form" class="stack" style="margin-top:0; gap:12px;" data-id="${esc(inq.id)}">
-              <div class="grid-2">
-                <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" value="${esc(inq.customerName)}" /></div>
-                <div><label class="label">台灣手機號碼 *</label><input class="input" type="tel" name="contact" required maxlength="20" value="${esc(inq.contact)}" placeholder="0912345678" inputmode="tel" /></div>
-              </div>
-              <div><label class="label">期望預約日期 *（必填）</label><input class="input" type="date" name="datePref" required value="${esc(dateVal)}" min="${getTodayDateStr()}" /></div>
-              <div><label class="label">問題 *（必填，上限 300 字）</label><textarea class="textarea" name="note" rows="3" required maxlength="300" placeholder="請輸入想詢問的問題...">${esc(inq.note || '')}</textarea></div>
-              <div style="display:flex; gap:10px; justify-content:flex-end;">
-                <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
-                <button type="submit" class="btn btn-forest">儲存修改</button>
-              </div>
-            </form>
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        box.scrollTop = 0;
-        lockBodyScroll();
-      }
-
-      function openEditSentAppModal(id) {
-        const app = getMyApplications().find(x => x.id === id);
-        if (!app) return;
-        const liveSt = state.studios.find(x => x.id === id);
-        const source = (liveSt && app.status !== 'withdrawn') ? { ...app, ...liveSt } : app;
-        currentStudioId = null;
-        currentCollabId = null;
-        editingSentAppDraft = normalizeStudioOrderFields(JSON.parse(JSON.stringify(source)));
-        if (!Array.isArray(editingSentAppDraft.services) || editingSentAppDraft.services.length === 0) {
-          editingSentAppDraft.services = [{ name: '', price: '', duration: '' }];
-        }
-        const city = normalizeCity(editingSentAppDraft.city, editingSentAppDraft.location);
-        editingSentAppDraft.city = city;
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-sm', 'modal-box-lg');
-        box.innerHTML = `
-          <div class="modal-head">
-            <strong class="section-heading">編輯店家資料：${esc(editingSentAppDraft.name)}</strong>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-          </div>
-          <div class="modal-body stack">
-            ${editingSentAppDraft.status === 'approved' ? `
-              <div class="compare-notice">
-                ✓ 您的工作室已核准上架，修改並儲存後會立即同步更新至前台（優質認證標章與上架期限仍由平台後台統一控管）。
-              </div>
-            ` : ''}
-            <form id="edit-sent-app-form" class="stack" style="margin-top:0; gap:12px;" data-id="${esc(app.id)}">
-              <div class="grid-2">
-                <div><label class="label">工作室名稱 *</label><input class="input" name="name" required maxlength="40" value="${esc(editingSentAppDraft.name)}" /></div>
-                <div>
-                  <label class="label">服務分類 *</label>
-                  <select class="select" name="category" required>
-                    ${CATEGORIES.map(c => `<option value="${esc(c)}" ${editingSentAppDraft.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-                  </select>
-                </div>
-              </div>
-              <div class="grid-3">
-                <div><label class="label">所在縣市 *</label><select class="select" name="city" id="sent-app-city-select" required>${cityOptionsHTML(city, false)}</select></div>
-                <div><label class="label">所在地區 *</label><select class="select" name="district" id="sent-app-district-select" required>${districtOptionsHTML(city, editingSentAppDraft.location)}</select></div>
-                <div><label class="label">最低起價 *</label><input class="input" type="number" name="minPrice" required min="0" max="1000000" value="${Number(editingSentAppDraft.minPrice || 0)}" /></div>
-              </div>
-              <div><label class="label">詳細地址／交通說明 *</label><input class="input" name="address" required maxlength="150" value="${esc(editingSentAppDraft.address)}" /></div>
-              <div><label class="label">預約規則說明 *</label><input class="input" name="bookingInfo" required maxlength="150" value="${esc(editingSentAppDraft.bookingInfo)}" /></div>
-
-              <div class="admin-site-group" style="padding:12px 14px; gap:10px;">
-                <strong class="sub-text" style="color:var(--forest);">🚦 接單狀態與可接類型</strong>
-                <div class="grid-2">
-                  <div>
-                    <label class="label">目前接單燈號</label>
-                    <select class="select" name="orderStatus" id="sent-app-order-status-select">
-                      <option value="open" ${editingSentAppDraft.orderStatus === 'open' ? 'selected' : ''}>🟢 開放接單</option>
-                      <option value="selective" ${editingSentAppDraft.orderStatus === 'selective' ? 'selected' : ''}>🟡 選擇性接單</option>
-                      <option value="paused" ${editingSentAppDraft.orderStatus === 'paused' ? 'selected' : ''}>🔴 暫停接單</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label class="label" id="sent-app-order-note-label">${editingSentAppDraft.orderStatus === 'paused' ? '暫停原因／預計恢復日期（選填）' : '接單條件或補充說明（選填）'}</label>
-                    <input class="input" name="orderNote" maxlength="150" value="${esc(editingSentAppDraft.orderNote || '')}" placeholder="例如：目前僅接提前 14 天預約" />
-                  </div>
-                </div>
-                <div id="sent-app-order-types-wrap" class="${editingSentAppDraft.orderStatus === 'paused' ? 'hidden' : ''}">
-                  <label class="label">可承接的訂單類型（可複選）</label>
-                  ${renderOrderTypesCheckboxesHTML('orderTypes', editingSentAppDraft.orderTypes, 'sent-app-order-types-grid')}
-                </div>
-              </div>
-
-              <div>
-                <label class="label" for="sent-app-cover-input">更換工作室封面圖片（選填，支援 JPG、PNG、WebP 上限 2MB）</label>
-                <input class="input" type="file" id="sent-app-cover-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
-                <div id="sent-app-cover-error" class="error-text hidden"></div>
-                <div id="sent-app-cover-preview" class="${editingSentAppDraft.coverImage ? '' : 'hidden'}" style="margin-top:8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-                  <img id="sent-app-cover-preview-img" src="${esc(safeUrl(editingSentAppDraft.coverImage, ''))}" alt="封面預覽" style="width:128px; height:80px; object-fit:cover; border-radius:12px; border:1px solid var(--hairline); background:var(--sand);" />
-                </div>
-              </div>
-
-              <div><label class="label">一句理念（上限 180 字）</label><input class="input" name="tagline" maxlength="180" value="${esc(editingSentAppDraft.tagline || '')}" /></div>
-              <div><label class="label">品牌故事（上限 1000 字）</label><textarea class="textarea" name="story" rows="3" maxlength="1000">${esc(editingSentAppDraft.story || '')}</textarea></div>
-              <div class="grid-2">
-                <div><label class="label">LINE ID / 顯示名稱（選填）</label><input class="input" name="line" maxlength="100" value="${esc(editingSentAppDraft.line || '')}" /></div>
-                <div><label class="label">自訂 LINE 連結網址（選填）</label><input class="input" name="lineUrl" value="${esc(editingSentAppDraft.lineUrl || '')}" /></div>
-              </div>
-              <div class="grid-2">
-                <div><label class="label">Instagram 帳號（選填）</label><input class="input" name="ig" maxlength="100" value="${esc(editingSentAppDraft.ig || '')}" /></div>
-                <div><label class="label">自訂 IG 連結網址（選填）</label><input class="input" name="igUrl" value="${esc(editingSentAppDraft.igUrl || '')}" /></div>
-              </div>
-              <div>
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                  <span class="label" style="margin:0;">服務項目與價格 *</span>
-                  <button type="button" class="btn btn-sage btn-sm" data-action="sent-app-add-service">+ 新增服務項目</button>
-                </div>
-                <div id="sent-app-services-list">${renderSentAppServicesHTML()}</div>
-              </div>
-              <div style="display:flex; gap:10px; justify-content:flex-end;">
-                <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
-                <button type="submit" class="btn btn-forest">儲存並同步</button>
-              </div>
-            </form>
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        box.scrollTop = 0;
-        lockBodyScroll();
-      }
-
-      function openEditSentCollabAppModal(id) {
-        const app = getMyCollabApplications().find(x => x.id === id);
-        if (!app) return;
-        currentStudioId = null;
-        currentCollabId = null;
-        editingSentCollabAppDraft = JSON.parse(JSON.stringify(app));
-        if (!Array.isArray(editingSentCollabAppDraft.includes) || editingSentCollabAppDraft.includes.length === 0) {
-          editingSentCollabAppDraft.includes = [{ studioName: '', item: '' }];
-        }
-        const city = normalizeCity(editingSentCollabAppDraft.city, editingSentCollabAppDraft.location);
-        editingSentCollabAppDraft.city = city;
-        const approvedPartners = getApprovedStudios();
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-sm', 'modal-box-lg');
-        box.innerHTML = `
-          <div class="modal-head">
-            <strong class="section-heading">編輯跨店合作套餐申請：${esc(app.title)}</strong>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-          </div>
-          <div class="modal-body stack">
-            <form id="edit-sent-collab-app-form" class="stack" style="margin-top:0; gap:12px;" data-id="${esc(app.id)}">
-              <div class="grid-2">
-                <div><label class="label">聯名套餐名稱 *</label><input class="input" name="title" required maxlength="80" value="${esc(editingSentCollabAppDraft.title)}" /></div>
-                <div>
-                  <label class="label">企劃類型 *</label>
-                  <select class="select" name="tag" required>
-                    ${COLLAB_TAGS.map(t => `<option value="${esc(t)}" ${editingSentCollabAppDraft.tag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}
-                  </select>
-                </div>
-              </div>
-              <div class="grid-2">
-                <div><label class="label">主要合作縣市 *</label><select class="select" name="city" required>${cityOptionsHTML(city, false)}</select></div>
-                <div><label class="label">合作地區／取貨方式說明 *</label><input class="input" name="location" required maxlength="50" value="${esc(editingSentCollabAppDraft.location)}" /></div>
-              </div>
-              <div class="grid-2">
-                <div><label class="label">原價合計 *</label><input class="input" type="number" name="origPrice" required min="0" max="10000000" value="${Number(editingSentCollabAppDraft.origPrice || 0)}" /></div>
-                <div><label class="label">聯名優惠價 *</label><input class="input" type="number" name="comboPrice" required min="0" max="10000000" value="${Number(editingSentCollabAppDraft.comboPrice || 0)}" /></div>
-              </div>
-              ${approvedPartners.length > 0 ? `
-                <div>
-                  <label class="label">勾選參與合作的已進駐工作室（選填）</label>
-                  <div class="studio-check-grid">
-                    ${approvedPartners.map(p => `
-                      <label class="studio-check-item">
-                        <input type="checkbox" name="collabStudioIds" value="${esc(p.id)}" ${(editingSentCollabAppDraft.studioIds || []).includes(p.id) ? 'checked' : ''} />
-                        <span>${esc(p.name)}</span>
-                      </label>
-                    `).join('')}
-                  </div>
-                </div>
-              ` : ''}
-              <div><label class="label">預訂規則與出貨須知 *</label><input class="input" name="bookingInfo" required maxlength="150" value="${esc(editingSentCollabAppDraft.bookingInfo)}" /></div>
-              <div><label class="label">申請窗口聯繫方式（選填）</label><input class="input" name="contactNote" maxlength="100" value="${esc(editingSentCollabAppDraft.contactNote || '')}" /></div>
-              <div><label class="label">一句話亮點（上限 180 字）</label><input class="input" name="tagline" maxlength="180" value="${esc(editingSentCollabAppDraft.tagline || '')}" /></div>
-              <div><label class="label">企劃詳細說明（上限 1000 字）</label><textarea class="textarea" name="description" rows="3" maxlength="1000">${esc(editingSentCollabAppDraft.description || '')}</textarea></div>
-              <div>
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                  <span class="label" style="margin:0;">套餐包含明細 *</span>
-                  <button type="button" class="btn btn-sage btn-sm" data-action="sent-collab-app-add-inc">+ 新增包含項目</button>
-                </div>
-                <div id="sent-collab-app-includes-list">${renderSentCollabAppIncludesHTML()}</div>
-              </div>
-              <div style="display:flex; gap:10px; justify-content:flex-end;">
-                <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
-                <button type="submit" class="btn btn-forest">儲存修改</button>
-              </div>
-            </form>
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        box.scrollTop = 0;
-        lockBodyScroll();
-      }
-
-      function openEditSentCommentModal(id, reopenStudioId) {
-        const cmt = getMyComments().find(x => x.id === id);
-        if (!cmt) return;
-        currentStudioId = null;
-        currentCollabId = null;
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-sm', 'modal-box-lg');
-        box.innerHTML = `
-          <div class="modal-head">
-            <strong class="section-heading">編輯公開留言</strong>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-          </div>
-          <div class="modal-body stack">
-            <div class="compare-notice">留言對象：<strong>${esc(cmt.studioName || '工作室')}</strong></div>
-            <form id="edit-sent-comment-form" class="stack" style="margin-top:0; gap:12px;" data-id="${esc(cmt.id)}" data-reopen-studio-id="${esc(reopenStudioId || '')}">
-              <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="author" required maxlength="30" value="${esc(cmt.author)}" /></div>
-              <div><label class="label">留言內容 *（上限 300 字）</label><textarea class="textarea" name="text" rows="3" required maxlength="300">${esc(cmt.text)}</textarea></div>
-              <div style="display:flex; gap:10px; justify-content:flex-end;">
-                <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
-                <button type="submit" class="btn btn-forest">儲存修改</button>
-              </div>
-            </form>
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        box.scrollTop = 0;
-        lockBodyScroll();
-      }
-
-      function openEditSentRequestModal(id) {
-        const req = getMyRequests().find(x => x.id === id);
-        if (!req) return;
-        currentStudioId = null;
-        currentCollabId = null;
-        const dateVal = isValidDateStr(req.neededDate) ? req.neededDate : '';
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-sm', 'modal-box-lg');
-        box.innerHTML = `
-          <div class="modal-head">
-            <strong class="section-heading">編輯需求內容：${esc(req.title)}</strong>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-          </div>
-          <div class="modal-body stack">
-            <form id="edit-sent-request-form" class="stack" style="margin-top:0; gap:12px;" data-id="${esc(req.id)}">
-              <div class="grid-2">
-                <div><label class="label">需求標題 *（上限 60 字）</label><input class="input" name="title" required maxlength="60" value="${esc(req.title)}" /></div>
-                <div>
-                  <label class="label">需求分類 *</label>
-                  <select class="select" name="category" required>
-                    ${REQUEST_CATEGORIES.map(c => `<option value="${esc(c)}" ${req.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-                  </select>
-                </div>
-              </div>
-              <div class="grid-3">
-                <div>
-                  <label class="label">希望縣市／方式 *</label>
-                  <select class="select" name="city" required>
-                    ${requestCityOptionsHTML(req.city || '全台皆可', false)}
-                  </select>
-                </div>
-                <div><label class="label">詳細區域／取貨偏好（選填）</label><input class="input" name="location" maxlength="50" value="${esc(req.location || '')}" /></div>
-                <div><label class="label">預算範圍 *</label><input class="input" name="budget" required maxlength="40" value="${esc(req.budget)}" /></div>
-              </div>
-              <div class="grid-2">
-                <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" value="${esc(req.customerName)}" /></div>
-                <div><label class="label">期望完成／取貨日期（選填）</label><input class="input" type="date" name="neededDate" value="${esc(dateVal)}" /></div>
-              </div>
-              <div><label class="label">聯繫方式 *（供工作室主動聯繫）</label><input class="input" name="contact" required maxlength="80" value="${esc(req.contact)}" /></div>
-              <div><label class="label">需求詳細說明 *（上限 500 字）</label><textarea class="textarea" name="description" rows="3" required maxlength="500">${esc(req.description)}</textarea></div>
-              <div style="display:flex; gap:10px; justify-content:flex-end;">
-                <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
-                <button type="submit" class="btn btn-forest">儲存修改</button>
-              </div>
-            </form>
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        box.scrollTop = 0;
-        lockBodyScroll();
-      }
-
-      function renderCommentsSectionHTML(studioId, justPosted) {
-        const studioComments = getStudioComments(studioId);
-        return `
-          <div class="service-head-bar" style="justify-content:space-between; margin-bottom:12px;">
-            <span class="body-text" style="font-weight:700;">💬 顧客留言區 (${studioComments.length})</span>
-            <span class="sub-text" style="color:var(--muted);">歡迎分享實際體驗與作品心得</span>
-          </div>
-          ${justPosted ? '<div class="pill pill-sage" style="margin-bottom:10px; display:inline-flex;">✓ 感謝分享！您的留言已成功送出並公開顯示。</div>' : ''}
-          <div class="comments-list">
-            ${studioComments.length === 0
-              ? `<div class="sub-text" style="color:var(--muted); text-align:center; padding:12px 0;">目前還沒有留言，歡迎成為第一位留下心得的人！</div>`
-              : studioComments.map((cmt) => {
-                  const isMine = isMyCommentId(cmt.id);
-                  return `
-                    <div class="comment-item">
-                      <div class="comment-item-head">
-                        <span class="comment-author">${esc(cmt.author)}${isMine ? ' <span class="pill pill-sage" style="padding:1px 7px; font-size:10px;">我的留言</span>' : ''}</span>
-                        <span class="comment-date">${esc(cmt.createdAt)}</span>
-                      </div>
-                      <div class="body-text">${esc(cmt.text)}</div>
-                      ${isMine ? `
-                        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
-                          <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-comment" data-id="${esc(cmt.id)}" data-from="modal">編輯</button>
-                          <button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-comment" data-id="${esc(cmt.id)}" data-from="modal">收回</button>
-                          <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-comment" data-id="${esc(cmt.id)}" data-from="modal">刪除</button>
-                        </div>
-                      ` : ''}
-                    </div>
-                  `;
-                }).join('')
-            }
-          </div>
-          <form id="studio-comment-form" class="comment-form-box stack" style="margin-top:0; gap:10px;" data-studio-id="${esc(studioId)}">
-            <div><label class="label" for="comment-author-input">您的稱呼 *（上限 30 字）</label><input class="input" id="comment-author-input" name="author" required placeholder="例如：王小姐、小美" maxlength="30" /></div>
-            <div><label class="label" for="comment-text-input">留言內容 *（上限 300 字）</label><textarea class="textarea" id="comment-text-input" name="text" rows="2" required placeholder="分享你對這間工作室的感想、作品體驗或推薦之處..." maxlength="300"></textarea></div>
-            <button type="submit" class="btn btn-forest btn-sm" style="align-self:flex-end;">送出留言</button>
-          </form>
-        `;
-      }
-
-      function openStudioModal(id, shouldSyncHash, scrollToComments) {
-        if (shouldSyncHash === undefined) shouldSyncHash = true;
-        const s = getApprovedStudios().find((x) => x.id === id);
-        if (!s) return;
-        const isSameModal = currentStudioId === s.id;
-        currentCollabId = null; currentStudioId = s.id;
-        if (shouldSyncHash) syncHash('#' + (frontTab === 'saved' ? 'saved' : 'explore') + '/' + encodeURIComponent(s.id));
-
-        const normOrder = normalizeStudioOrderFields(s);
-        const orderMeta = getOrderStatusMeta(normOrder.orderStatus);
-        const isSaved = state.savedIds.indexOf(s.id) !== -1;
-        const isCompared = (state.compareIds || []).indexOf(s.id) !== -1;
-        const saveCount = getStudioSaveCount(s);
-        const rate = getStudioDiscountRate(s), discOpt = getDiscountOption(rate);
-        const bannerText = getStudioPromoBannerText(s, rate);
-        const safeLineHref = buildLineUrl(s), safeIgHref = buildIgUrl(s), coverSrc = safeUrl(s.coverImage, '');
-        const linkedCollabs = getApprovedCollabs().filter(c => Array.isArray(c.studioIds) && c.studioIds.includes(s.id));
-
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-sm', 'modal-box-lg');
-        box.innerHTML = `
-          <div class="modal-head">
-            <strong class="section-heading">${esc(s.name)}</strong>
-            <div class="modal-head-actions">
-              ${fontSelectHTML('modal-font-size-select')}
-              <button class="btn btn-sm ${isCompared ? 'btn-sage' : 'btn-ivory'}" data-action="toggle-compare" data-id="${esc(s.id)}">${isCompared ? '✓ 比較中' : '+ 加入比較'}</button>
-              <button class="btn btn-sm ${isSaved ? 'btn-forest' : 'btn-ivory'}" data-action="toggle-save" data-id="${esc(s.id)}">${isSaved ? '♥ 已收藏' : '♡ 收藏'} (${saveCount.toLocaleString()})</button>
-              <button class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-            </div>
-          </div>
-          <div class="modal-body stack">
-            <img src="${esc(coverSrc)}" alt="${esc(s.name)}" style="width:100%; aspect-ratio:16/10; object-fit:cover; border-radius:16px; background:var(--sand);" onerror="this.style.display='none'" />
-            <div>
-              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
-                <span class="pill pill-sage">${esc(s.category)}・${esc(s.location)}</span>
-                ${s.style ? `<span class="pill pill-peach">${esc(s.style)}</span>` : ''}
-                ${s.certified ? '<span class="pill pill-sage">✓ 優質認證工作室</span>' : ''}
-              </div>
-              <p class="body-text" style="font-weight:600; margin-top:6px;">${esc(s.tagline)}</p>
-              <p class="body-text" style="color:var(--muted); margin-top:6px;">${esc(s.story)}</p>
-              <p class="sub-text" style="color:var(--muted); margin-top:8px;">📍 ${esc(s.address)}<br>🗓️ ${esc(s.bookingInfo)}</p>
-            </div>
-
-            <div class="order-status-panel ${orderMeta.panelClass}">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                <strong class="body-text" style="font-weight:700;">目前接單狀態</strong>
-                ${renderOrderStatusBadgeHTML(normOrder)}
-              </div>
-              ${normOrder.orderStatus === 'paused'
-                ? `<div class="sub-text" style="color:var(--danger); font-weight:600;">${normOrder.orderNote ? esc(normOrder.orderNote) : '工作室目前暫停接單中，可先點擊上方「♡ 收藏」關注後續開放動態。'}</div>`
-                : `
-                  ${normOrder.orderTypes.length > 0
-                    ? `<div class="order-type-tags">${normOrder.orderTypes.map(t => `<span class="order-type-chip">✓ ${esc(t)}</span>`).join('')}</div>`
-                    : ''
-                  }
-                  ${normOrder.orderNote ? `<div class="sub-text" style="color:var(--muted);">💬 店家說明：${esc(normOrder.orderNote)}</div>` : ''}
-                `
-              }
-            </div>
-
-            <div class="card" style="padding:16px;">
-              <div class="service-head-bar">
-                <span class="body-text" style="font-weight:700;">服務項目與價格</span>
-                <span class="service-action-hint">👇 點擊項目即可詢問預約</span>
-              </div>
-              ${bannerText ? `<div class="service-promo-banner"><span>🎁</span><span>${esc(bannerText)}</span></div>` : ''}
-              <div>
-                ${(s.services || []).map((srv) => {
-                  const dealPrice = calcDiscountPrice(srv.price, rate);
-                  return `
-                    <div class="service-item-row" data-action="pick-service" data-id="${esc(s.id)}" data-srv="${esc(srv.name)}" data-price="${esc(srv.price)}" data-deal="${esc(dealPrice || '')}" data-rate-label="${esc(discOpt.short)}">
-                      <div><div class="body-text" style="font-weight:600;">${esc(srv.name)}</div><div class="sub-text" style="color:var(--muted);">${esc(srv.duration)}</div></div>
-                      <div class="service-price-col">
-                        ${rate >= 0.999
-                          ? `<div class="price-deal-row"><strong class="price-regular">${esc(srv.price)}</strong><span style="color:var(--muted);">→</span></div>`
-                          : dealPrice
-                            ? `<span class="price-orig">原價 ${esc(srv.price)}</span><div class="price-deal-row"><span class="promo-tag">${esc(discOpt.short)}</span><strong class="price-deal">${esc(dealPrice)}</strong><span style="color:var(--muted);">→</span></div>`
-                            : `<div class="price-deal-row"><span class="promo-tag">${esc(discOpt.short)}</span><strong class="price-deal">${esc(srv.price)}</strong><span style="color:var(--muted);">→</span></div>`
-                        }
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-            ${linkedCollabs.length > 0
-              ? `<div class="card" style="padding:16px;">
-                   <div class="body-text" style="font-weight:700; margin-bottom:10px;">🤝 本工作室參與中的跨店合作套餐</div>
-                   <div style="display:flex; flex-direction:column; gap:8px;">
-                     ${linkedCollabs.map(c => `
-                       <div class="collab-linked-mini" data-action="open-collab" data-id="${esc(c.id)}">
-                         <div><div class="body-text" style="font-weight:700; color:var(--forest);">${esc(c.title)}</div><div class="sub-text" style="color:var(--muted);">${esc(getCollabPartnerTitle(c))} ・ 聯名價 $${Number(c.comboPrice || 0).toLocaleString()}</div></div>
-                         <span class="btn btn-peach btn-sm" style="flex-shrink:0;">查看套餐 →</span>
-                       </div>
-                     `).join('')}
-                   </div>
-                 </div>`
-              : ''
-            }
-            <div id="inquiry-box" class="hidden card" style="border-color:var(--forest);"></div>
-            <div class="card" id="studio-comments-section" style="padding:16px;">${renderCommentsSectionHTML(s.id, false)}</div>
-            <div class="grid-2">
-              <div class="social-btn-group">
-                ${safeLineHref
-                  ? `<a class="btn btn-forest social-main-link" href="${esc(safeLineHref)}" target="_blank" rel="noopener noreferrer">💬 開啟 LINE 聯繫（${esc(formatSocialDisplay(s.line))}）</a>`
-                  : `<span class="btn btn-forest social-main-link" style="opacity:0.55; cursor:not-allowed;">💬 未設定 LINE</span>`
-                }
-                ${s.line ? `<button type="button" class="btn btn-sage btn-sm social-copy-btn" data-action="copy-text" data-label="LINE" data-val="${esc(s.line)}" title="複製 LINE ID／連結">複製</button>` : ''}
-              </div>
-              <div class="social-btn-group">
-                ${safeIgHref
-                  ? `<a class="btn btn-ivory social-main-link" href="${esc(safeIgHref)}" target="_blank" rel="noopener noreferrer">📷 前往 IG 頁面（${esc(formatSocialDisplay(s.ig))}）</a>`
-                  : `<span class="btn btn-ivory social-main-link" style="opacity:0.55; cursor:not-allowed;">📷 未設定 IG</span>`
-                }
-                ${s.ig ? `<button type="button" class="btn btn-ivory btn-sm social-copy-btn" data-action="copy-text" data-label="IG" data-val="${esc(s.ig)}" title="複製 IG 帳號／連結">複製</button>` : ''}
-              </div>
-            </div>
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        if (!isSameModal) box.scrollTop = 0;
-        lockBodyScroll();
-        if (scrollToComments) {
-          setTimeout(() => {
-            const cmtSec = document.getElementById('studio-comments-section');
-            if (cmtSec) cmtSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }, 60);
-        }
-      }
-
-      function openCompareModal() {
-        const items = getCompareStudios();
-        if (items.length === 0) { closeModal(false); return; }
-        currentStudioId = null; currentCollabId = null;
-        const baseCategory = items[0].category, selectedSet = new Set(items.map(x => x.id));
-        const suggestions = getApprovedStudios()
-          .filter(st => !selectedSet.has(st.id))
-          .sort((a, b) => (a.category === baseCategory ? 0 : 1) - (b.category === baseCategory ? 0 : 1))
-          .slice(0, 8);
-
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-sm'); box.classList.add('modal-box-lg');
-        box.innerHTML = `
-          <div class="modal-head">
-            <div><strong class="section-heading">⚖️ 價值與服務並排對照 (${items.length}/${MAX_COMPARE})</strong></div>
-            <div class="modal-head-actions">
-              <button type="button" class="btn btn-ivory btn-sm" data-action="clear-compare-in-modal">清空列表</button>
-              <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-            </div>
-          </div>
-          <div class="modal-body stack">
-            <div class="compare-notice">💡 我們不做「最低價排行」：每間獨立工作室的價格皆反映用料來源、客製深度與投入時長，建議將「服務內容、時長、風格與地區」並排一起評估，挑出最契合你的手藝人。</div>
-            ${items.length >= 3
-              ? `<div class="compare-scroll-tools">
-                   <span class="sub-text" style="color:var(--muted);">若螢幕較窄無法一次看完 ${items.length} 間，可左右滑動或點擊箭頭切換：</span>
-                   <div class="compare-scroll-arrows">
-                     <button type="button" class="btn btn-ivory btn-sm" data-action="compare-scroll" data-dir="-1">◀ 往左看</button>
-                     <button type="button" class="btn btn-ivory btn-sm" data-action="compare-scroll" data-dir="1">往右看 ▶</button>
-                   </div>
-                 </div>`
-              : ''
-            }
-            <div class="compare-scroll" id="compare-scroll-area">
-              <div class="compare-grid cols-${Math.min(MAX_COMPARE, Math.max(1, items.length))}">
-                ${items.map((s) => {
-                  const normOrder = normalizeStudioOrderFields(s);
-                  const rate = getStudioDiscountRate(s), discOpt = getDiscountOption(rate);
-                  const saveCount = getStudioSaveCount(s), commentCount = getStudioComments(s.id).length;
-                  return `
-                    <div class="compare-col">
-                      <div class="compare-col-head">
-                        <img src="${esc(safeUrl(s.coverImage, ''))}" alt="${esc(s.name)}" onerror="this.style.display='none'" />
-                        ${s.certified ? '<span class="studio-cert-tag">✓ 優質認證</span>' : ''}
-                        <button type="button" class="compare-col-remove" data-action="compare-remove-in-modal" data-id="${esc(s.id)}">移除</button>
-                      </div>
-                      <div class="compare-col-body">
-                        <div>
-                          <div class="studio-name" style="white-space:normal;">${esc(s.name)}</div>
-                          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;"><span class="pill pill-sage">${esc(s.category)}</span>${s.style ? `<span class="pill pill-peach">${esc(s.style)}</span>` : ''}</div>
-                        </div>
-                        <div class="compare-row-block">
-                          <div class="compare-row-label">目前接單狀態</div>
-                          <div style="margin-bottom:4px;">${renderOrderStatusBadgeHTML(normOrder)}</div>
-                          <div class="sub-text" style="color:var(--muted);">
-                            ${normOrder.orderStatus === 'paused'
-                              ? (normOrder.orderNote ? esc(normOrder.orderNote) : '目前暫停接單')
-                              : `${normOrder.orderTypes.length > 0 ? '可接：' + esc(normOrder.orderTypes.join('、')) : ''}${normOrder.orderNote ? `<br>${esc(normOrder.orderNote)}` : ''}`
-                            }
-                          </div>
-                        </div>
-                        <div class="compare-row-block">
-                          <div class="compare-row-label">起價參考與平台禮遇</div>
-                          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-                            <strong style="font-size:calc(16px * var(--font-scale)); color:var(--forest);">$${Number(s.minPrice || 0).toLocaleString()}起</strong>
-                            ${rate < 0.999 ? `<span class="promo-tag">完成預約享 ${esc(discOpt.label)}</span>` : '<span class="sub-text" style="color:var(--muted);">標準實價</span>'}
-                          </div>
-                        </div>
-                        <div class="compare-row-block">
-                          <div class="compare-row-label">價格包含的服務明細</div>
-                          <div class="compare-srv-list">
-                            ${(s.services || []).map((srv) => {
-                              const deal = calcDiscountPrice(srv.price, rate);
-                              return `
-                                <div class="compare-srv-item">
-                                  <div class="compare-srv-top"><span>${esc(srv.name)}</span><span style="color:var(--forest); flex-shrink:0;">${deal ? `${esc(deal)} <span style="font-size:10px; color:var(--muted); text-decoration:line-through; font-weight:400;">${esc(srv.price)}</span>` : esc(srv.price)}</span></div>
-                                  <div class="compare-srv-dur">包含：${esc(srv.duration || '依店內說明')}</div>
-                                </div>
-                              `;
-                            }).join('')}
-                          </div>
-                        </div>
-                        <div class="compare-row-block"><div class="compare-row-label">地區與交通位置</div><div class="sub-text" style="font-weight:700;">${esc(s.location)}</div><div class="sub-text" style="color:var(--muted);">${esc(s.address)}</div></div>
-                        <div class="compare-row-block"><div class="compare-row-label">預約前置期與規則</div><div class="sub-text">${esc(s.bookingInfo)}</div></div>
-                        <div class="compare-row-block"><div class="compare-row-label">作品風格與一句話理念</div><div class="sub-text" style="color:var(--muted);">${esc(s.tagline)}</div></div>
-                        <div class="compare-row-block"><div class="compare-row-label">口碑與人氣參考</div><div class="sub-text" style="font-weight:600;">♥ ${saveCount.toLocaleString()} 人收藏 ・ 💬 ${commentCount.toLocaleString()} 則留言</div></div>
-                        <div style="margin-top:auto; padding-top:8px;"><button type="button" class="btn btn-forest btn-sm" style="width:100%;" data-action="open-studio" data-id="${esc(s.id)}">查看詳情並預約 →</button></div>
-                      </div>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-            ${items.length < MAX_COMPARE && suggestions.length > 0
-              ? `<div class="compare-suggest-box">
-                   <div class="sub-text" style="font-weight:700; color:var(--forest); margin-bottom:8px;">＋ 還可以再加入 ${MAX_COMPARE - items.length} 間工作室並排對照（已優先推薦同分類）：</div>
-                   <div style="display:flex; flex-wrap:wrap; gap:8px;">${suggestions.map(st => `<button type="button" class="btn btn-ivory btn-sm" data-action="compare-add-in-modal" data-id="${esc(st.id)}">+ ${esc(st.name)}（${esc(st.category)}・$${Number(st.minPrice || 0).toLocaleString()}起）</button>`).join('')}</div>
-                 </div>`
-              : ''
-            }
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        box.scrollTop = 0;
-        lockBodyScroll();
-      }
-
-      function openCollabModal(id, shouldSyncHash) {
-        if (shouldSyncHash === undefined) shouldSyncHash = true;
-        const c = getApprovedCollabs().find((x) => x.id === id);
-        if (!c) return;
-        const isSameModal = currentCollabId === c.id;
-        currentStudioId = null; currentCollabId = c.id;
-        if (shouldSyncHash) syncHash('#collab/' + encodeURIComponent(c.id));
-
-        const partners = getCollabStudios(c), partnerTitle = getCollabPartnerTitle(c);
-        const orig = Number(c.origPrice || 0), combo = Number(c.comboPrice || 0), diff = orig > combo ? orig - combo : 0;
-        const coverSrc = safeUrl(c.coverImage, '');
-
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-sm', 'modal-box-lg');
-        box.innerHTML = `
-          <div class="modal-head">
-            <strong class="section-heading">${esc(c.title)}</strong>
-            <div class="modal-head-actions">${fontSelectHTML('modal-font-size-select')}<button class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button></div>
-          </div>
-          <div class="modal-body stack">
-            <img src="${esc(coverSrc)}" alt="${esc(c.title)}" style="width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:16px; background:var(--sand);" onerror="this.style.display='none'" />
-            <div>
-              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
-                <span class="pill pill-sage">🤝 ${esc(c.tag || '跨店聯名')}</span>
-                <span class="pill pill-peach">${esc(c.location || c.city)}</span>
-                ${c.certified ? '<span class="pill pill-sage">✓ 平台聯合推薦</span>' : ''}
-              </div>
-              <p class="body-text" style="font-weight:700;">${esc(c.tagline)}</p>
-              <p class="body-text" style="color:var(--muted); margin-top:6px;">${esc(c.description)}</p>
-              <p class="sub-text" style="color:var(--muted); margin-top:8px;">🗓️ ${esc(c.bookingInfo)}</p>
-            </div>
-            ${partners.length > 0
-              ? `<div>
-                   <div class="sub-text" style="font-weight:700; color:var(--muted); margin-bottom:6px;">參與合作工作室（點擊可查看各店完整介紹）：</div>
-                   <div style="display:flex; flex-wrap:wrap; gap:8px;">${partners.map(p => `<button type="button" class="collab-partner-chip" data-action="open-studio" data-id="${esc(p.id)}"><span>🏠 ${esc(p.name)}（${esc(p.category)}）</span><span>→</span></button>`).join('')}</div>
-                 </div>`
-              : ''
-            }
-            <div class="card" style="padding:16px;">
-              <div class="service-head-bar" style="justify-content:space-between;">
-                <span class="body-text" style="font-weight:700;">🎁 聯名套餐包含內容</span>
-                <div style="text-align:right;">
-                  ${orig > combo ? `<span class="price-orig">原價合計 $${orig.toLocaleString()}</span>` : ''}
-                  <div class="price-deal-row">${diff > 0 ? `<span class="promo-tag">現省 $${diff.toLocaleString()}</span>` : ''}<strong class="price-deal" style="font-size:calc(18px * var(--font-scale));">$${combo.toLocaleString()}</strong></div>
-                </div>
-              </div>
-              <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
-                ${(c.includes || []).map(inc => `<div class="collab-include-card-row"><span class="sub-text" style="font-weight:700; color:var(--forest);">來自「${esc(inc.studioName)}」</span><span class="body-text">${esc(inc.item)}</span></div>`).join('')}
-              </div>
-              <button type="button" class="btn btn-forest" style="width:100%;" data-action="pick-collab" data-id="${esc(c.id)}" data-title="${esc(c.title)}" data-partners="${esc(partnerTitle)}" data-price="$${combo.toLocaleString()}">👇 預約詢問此跨店聯名套餐（$${combo.toLocaleString()}）</button>
-            </div>
-            <div id="collab-inquiry-box" class="hidden card" style="border-color:var(--forest);"></div>
-            ${partners.length > 0
-              ? `<div class="card" style="padding:14px; background:var(--linen);">
-                   <div class="sub-text" style="font-weight:700; color:var(--muted); margin-bottom:8px;">或直接聯繫任一合作工作室窗口：</div>
-                   <div style="display:flex; flex-direction:column; gap:8px;">
-                     ${partners.map(p => {
-                       const lUrl = buildLineUrl(p), iUrl = buildIgUrl(p);
-                       return `
-                         <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding-bottom:6px; border-bottom:1px dashed var(--hairline);">
-                           <strong class="sub-text">${esc(p.name)}</strong>
-                           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                             ${lUrl ? `<a class="btn btn-sage btn-sm" href="${esc(lUrl)}" target="_blank" rel="noopener noreferrer">💬 LINE</a>` : ''}
-                             ${iUrl ? `<a class="btn btn-ivory btn-sm" href="${esc(iUrl)}" target="_blank" rel="noopener noreferrer">📷 IG</a>` : ''}
-                           </div>
-                         </div>
-                       `;
-                     }).join('')}
-                   </div>
-                 </div>`
-              : ''
-            }
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        if (!isSameModal) box.scrollTop = 0;
-        lockBodyScroll();
-      }
-
-      function openCertModal() {
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-sm', 'modal-box-lg');
-        box.innerHTML = `
-          <div class="modal-head"><strong class="section-heading">優質認證，不是買得到的</strong><button class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button></div>
-          <div class="modal-body stack">
-            <p class="body-text" style="color:var(--muted);">由平台人工審核，與付費完全無關，確保每一位預約者安心：</p>
-            <div class="card" style="padding:14px;">
-              <p class="body-text" style="margin-bottom:8px;"><strong>1. 作品真實性：</strong>確認皆為工作室本人實際施作實拍，無盜圖。</p>
-              <p class="body-text" style="margin-bottom:8px;"><strong>2. 服務資訊透明：</strong>明確列出價格、施作時間與加價標準。</p>
-              <p class="body-text" style="margin-bottom:8px;"><strong>3. 服務品質：</strong>評估用料來源、環境衛生與接待體驗。</p>
-              <p class="body-text"><strong>4. 可信度與評價：</strong>長期追蹤真實顧客回饋，絕不販售標章。</p>
-            </div>
-            <button class="btn btn-forest" data-action="cert-apply">立即申請進駐成為夥伴</button>
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        box.scrollTop = 0;
-        lockBodyScroll();
-      }
-
-      function closeModal(shouldSyncHash) {
-        if (shouldSyncHash === undefined) shouldSyncHash = true;
-        clearAdminLockTimer();
-        editingSentAppDraft = null;
-        editingSentCollabAppDraft = null;
-        document.getElementById('modal-backdrop').classList.add('hidden');
-        unlockBodyScroll();
-        if (currentStudioId || currentCollabId) {
-          currentStudioId = null; currentCollabId = null;
-          if (shouldSyncHash && viewMode === 'front') {
-            syncHash((frontTab === 'explore' && exploreMode === 'collab') ? '#collab' : '#' + frontTab);
-          }
-        } else if (shouldSyncHash && viewMode === 'front' && window.location.hash === '#admin') {
-          syncHash((frontTab === 'explore' && exploreMode === 'collab') ? '#collab' : '#' + frontTab);
-        }
-      }
-
-      function toggleCompareStudio(id) {
-        if (!getApprovedStudios().some(x => x.id === id)) return false;
-        if (!Array.isArray(state.compareIds)) state.compareIds = [];
-        const exists = state.compareIds.indexOf(id) !== -1;
-        if (exists) {
-          state.compareIds = state.compareIds.filter(x => x !== id);
-          showToast('已從並排比較移除');
-        } else {
-          if (state.compareIds.length >= MAX_COMPARE) {
-            showToast(`一次最多同時比較 ${MAX_COMPARE} 間工作室，請先移除其中一間`);
-            return false;
-          }
-          state.compareIds.push(id);
-          const st = getApprovedStudios().find(x => x.id === id);
-          showToast(`已加入比較（${state.compareIds.length}/${MAX_COMPARE}）：${st ? st.name : ''}`);
-        }
-        saveState();
-        schedulePrefsSyncToCloud();
-        renderCompareDock();
-        if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
-        else if (frontTab === 'saved') renderFront();
-        return true;
-      }
-            window.addEventListener('hashchange', async () => {
+      window.addEventListener('hashchange', async () => {
         if (window.location.hash === lastHandledHash) return;
         lastHandledHash = window.location.hash;
         if (window.location.hash === '#admin') await verifyAdminAuthSession();
@@ -8011,7 +6374,6 @@
           }
           if (frontTab !== 'profile') {
             applySubmittedStudioName = '';
-            applySubmittedManageCode = '';
             applyDraftCoverImage = '';
             applyDraftServices = [{ name: '', price: '', duration: '' }];
             applyCollabSubmittedTitle = '';
@@ -8028,10 +6390,6 @@
           window.scrollTo({ top: 0, behavior: 'smooth' });
           if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 8000)) {
             syncFromSupabase(false);
-          } else if (frontTab === 'history' && isSupabaseConfigured() && !isAdminAuthed && state.userManageCode && (Date.now() - lastPersonalSyncAt > 5000)) {
-            syncPersonalRecordsFromCloud(false).then((ok) => {
-              if (ok && viewMode === 'front' && frontTab === 'history') renderFront();
-            });
           }
         } else if (act === 'switch-explore-mode') {
           exploreMode = el.dataset.mode === 'collab' ? 'collab' : 'studio';
@@ -8073,7 +6431,6 @@
           }
           clearLegacySupabaseLocalAuth();
           setLocalSessionAuth(false);
-          adminStudioTokens = {};
           viewMode = 'front'; editingStudioId = null; editingCollabId = null;
           syncHash((frontTab === 'explore' && exploreMode === 'collab') ? '#collab' : '#' + frontTab); renderAll(); showToast('已登出並鎖定管理後台');
         } else if (act === 'open-studio') { openStudioModal(el.dataset.id, true, false); }
@@ -8082,110 +6439,10 @@
         else if (act === 'open-cert') { openCertModal(); }
         else if (act === 'close-modal') { closeModal(true); }
         else if (act === 'open-order-status-modal') { openOrderStatusModal(el.dataset.id); }
-        else if (act === 'sync-personal-records') {
-          if (!isSupabaseConfigured()) {
-            showToast('目前為本機模式，無需雲端同步');
-            return;
-          }
-          const origTxt = el.textContent;
-          el.disabled = true; el.textContent = '同步中...';
-          try {
-            const ok = await syncPersonalRecordsFromCloud(true);
-            if (ok) renderAll();
-          } finally {
-            el.disabled = false; el.textContent = origTxt;
-          }
-        } else if (act === 'migrate-legacy-records') {
-          if (!isSupabaseConfigured()) return;
-          const personalCode = getUserManageCode();
-          const origTxt = el.textContent;
-          el.disabled = true; el.textContent = '綁定中...';
-          let okCount = 0;
-          try {
-            const apps = getMyApplications();
-            for (let i = 0; i < apps.length; i++) {
-              const x = apps[i];
-              if (x && x.editToken && !x.tokenInvalid && x.status !== 'withdrawn' && x.editToken !== personalCode) {
-                if (await rebindPersonalTokenInCloud('studios', x.id, x.editToken, personalCode)) {
-                  apps[i] = { ...x, editToken: personalCode };
-                  okCount++;
-                }
-              }
-            }
-            state.myApplications = apps;
-            for (let i = 0; i < state.inquiries.length; i++) {
-              const x = state.inquiries[i];
-              if (x && x.editToken && x.editToken !== personalCode) {
-                if (await rebindPersonalTokenInCloud('inquiries', x.id, x.editToken, personalCode)) {
-                  state.inquiries[i] = { ...x, editToken: personalCode };
-                  okCount++;
-                }
-              }
-            }
-            const colApps = getMyCollabApplications();
-            for (let i = 0; i < colApps.length; i++) {
-              const x = colApps[i];
-              if (x && x.editToken && x.editToken !== personalCode && !x.localOnly) {
-                if (await rebindPersonalTokenInCloud('collaborations', x.id, x.editToken, personalCode)) {
-                  colApps[i] = { ...x, editToken: personalCode };
-                  okCount++;
-                }
-              }
-            }
-            state.myCollabApplications = colApps;
-            const cmts = getMyComments();
-            for (let i = 0; i < cmts.length; i++) {
-              const x = cmts[i];
-              if (x && x.editToken && x.editToken !== personalCode) {
-                if (await rebindPersonalTokenInCloud('comments', x.id, x.editToken, personalCode)) {
-                  cmts[i] = { ...x, editToken: personalCode };
-                  okCount++;
-                }
-              }
-            }
-            state.myComments = cmts;
-            const reqs = getMyRequests();
-            for (let i = 0; i < reqs.length; i++) {
-              const x = reqs[i];
-              if (x && x.editToken && x.editToken !== personalCode && !x.localOnly) {
-                if (await rebindPersonalTokenInCloud('requests', x.id, x.editToken, personalCode)) {
-                  reqs[i] = { ...x, editToken: personalCode };
-                  okCount++;
-                }
-              }
-            }
-            state.myRequests = reqs;
-            await syncPasscodePrefsToCloud();
-            saveState();
-            renderFront();
-            showToast(okCount > 0
-              ? `✓ 已將 ${okCount} 筆舊紀錄綁定至通行證「${personalCode}」`
-              : '沒有可歸戶的雲端舊紀錄（或雲端已不存在該筆資料）');
-          } finally {
-            el.disabled = false; el.textContent = origTxt;
-          }
-        } else if (act === 'reclaim-studio') {
-          const claimForm = document.getElementById('claim-personal-form');
-          if (claimForm) {
-            claimForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            setTimeout(() => {
-              if (claimForm.elements.personalCode) claimForm.elements.personalCode.focus();
-            }, 250);
-          }
-        } else if (act === 'admin-open-token-modal') { openAdminTokenModal(el.dataset.id); }
-        else if (act === 'gen-admin-token') {
-          const inp = document.getElementById('admin-token-input');
-          if (inp) inp.value = generateUserManageCode();
-        } else if (act === 'copy-token-input') {
-          const inp = document.getElementById('admin-token-input');
-          if (inp && inp.value.trim()) {
-            copyToClipboard(inp.value.trim());
-            showToast('已複製通行證：' + inp.value.trim());
-          }
-        } else if (act === 'forget-local-app') {
+        else if (act === 'forget-local-app') {
           const id = el.dataset.id;
           const targetApp = getMyApplications().find(a => a.id === id);
-          if (!targetApp || !confirm(`確定要從這台裝置移除「${targetApp.name}」的捷徑紀錄嗎？\n（不會影響前台已上架的資料，日後可用通行證重新同步）`)) return;
+          if (!targetApp || !confirm(`確定要從這台裝置移除「${targetApp.name}」的捷徑紀錄嗎？\n（不會影響前台已上架的資料）`)) return;
           state.myApplications = getMyApplications().filter(a => a.id !== id);
           saveState();
           renderFront();
@@ -8199,7 +6456,7 @@
             el.textContent = isNow ? '✓ 比較中' : '+ 加入比較';
           }
         } else if (act === 'clear-compare') {
-          state.compareIds = []; saveState(); schedulePrefsSyncToCloud(); renderCompareDock();
+          state.compareIds = []; saveState(); renderCompareDock();
           if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults(); else if (frontTab === 'saved') renderFront();
           showToast('已清空比較清單');
         } else if (act === 'open-compare') { openCompareModal(); }
@@ -8207,13 +6464,13 @@
           const savedStudios = getApprovedStudios().filter(st => state.savedIds.indexOf(st.id) !== -1);
           if (savedStudios.length === 0) return;
           state.compareIds = savedStudios.slice(0, MAX_COMPARE).map(st => st.id);
-          saveState(); schedulePrefsSyncToCloud(); renderCompareDock(); renderFront(); openCompareModal();
+          saveState(); renderCompareDock(); renderFront(); openCompareModal();
         } else if (act === 'compare-add-in-modal') {
           const id = el.dataset.id;
           if (!getApprovedStudios().some(x => x.id === id)) return;
           if (!Array.isArray(state.compareIds)) state.compareIds = [];
           if (state.compareIds.length < MAX_COMPARE && state.compareIds.indexOf(id) === -1) {
-            state.compareIds.push(id); saveState(); schedulePrefsSyncToCloud(); renderCompareDock();
+            state.compareIds.push(id); saveState(); renderCompareDock();
             if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults(); else if (frontTab === 'saved') renderFront();
             openCompareModal();
           }
@@ -8222,11 +6479,11 @@
           if (scroller) scroller.scrollBy({ left: (Number(el.dataset.dir) || 1) * 260, behavior: 'smooth' });
         } else if (act === 'compare-remove-in-modal') {
           state.compareIds = (state.compareIds || []).filter(x => x !== el.dataset.id);
-          saveState(); schedulePrefsSyncToCloud(); renderCompareDock();
+          saveState(); renderCompareDock();
           if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults(); else if (frontTab === 'saved') renderFront();
           if (state.compareIds.length === 0) closeModal(false); else openCompareModal();
         } else if (act === 'clear-compare-in-modal') {
-          state.compareIds = []; saveState(); schedulePrefsSyncToCloud(); renderCompareDock();
+          state.compareIds = []; saveState(); renderCompareDock();
           if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults(); else if (frontTab === 'saved') renderFront();
           closeModal(false); showToast('已清空比較清單');
         } else if (act === 'cert-apply') {
@@ -8242,7 +6499,6 @@
             targetStudio.baseSavedCount = Math.max(0, Number(targetStudio.baseSavedCount || 0) + delta);
           }
           saveState();
-          schedulePrefsSyncToCloud();
           const isSavedNow = !wasSaved;
           el.classList.toggle('btn-forest', isSavedNow); el.classList.toggle('btn-ivory', !isSavedNow);
           el.textContent = `${isSavedNow ? '♥ 已收藏' : '♡ 收藏'} (${getStudioSaveCount(targetStudio).toLocaleString()})`;
@@ -8371,7 +6627,7 @@
           const origBtnTxt = el.textContent;
           el.disabled = true; el.textContent = '收回中...';
           try {
-            const cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'withdraw', targetInq);
+            const cloudRes = await manageClientInquiryInCloud(id, 'withdraw', targetInq);
             if (isSupabaseConfigured() && !cloudRes.ok) {
               showToast(cloudSyncFailMessage(cloudRes, '收回失敗'));
               return;
@@ -8390,24 +6646,17 @@
           const origBtnTxt = el.textContent;
           el.disabled = true; el.textContent = '重送中...';
           try {
-            let cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'resubmit', targetInq);
-            if (!cloudRes.ok && isSupabaseConfigured() && (cloudRes.reason === 'not_found' || !targetInq.editToken)) {
-              const newTok = targetInq.editToken || getUserManageCode();
+            let cloudRes = await manageClientInquiryInCloud(id, 'resubmit', targetInq);
+            if (!cloudRes.ok && isSupabaseConfigured() && cloudRes.reason === 'not_found') {
               const restoredInq = { ...targetInq, status: '待回覆' };
               const { error: insErr } = await getSupabaseClient().from('inquiries').upsert(toSupabaseInquiry(restoredInq));
-              if (!insErr) {
-                const regOk = await registerClientRecordInCloud('inquiries', restoredInq.id, newTok);
-                if (regOk) {
-                  targetInq.editToken = newTok;
-                  cloudRes = { ok: true };
-                }
-              }
+              if (!insErr) cloudRes = { ok: true };
             }
             if (isSupabaseConfigured() && !cloudRes.ok) {
               showToast(cloudSyncFailMessage(cloudRes, '重新送出失敗'));
               return;
             }
-            state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '待回覆', editToken: targetInq.editToken || i.editToken || '' } : i);
+            state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '待回覆' } : i);
             saveState();
             renderFront();
             showToast(isSupabaseConfigured() ? '已重新送出預約詢問紀錄（已同步至雲端）' : '已重新送出預約詢問紀錄');
@@ -8421,7 +6670,7 @@
           const origBtnTxt = el.textContent;
           el.disabled = true; el.textContent = '刪除中...';
           try {
-            const cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'delete', targetInq);
+            const cloudRes = await manageClientInquiryInCloud(id, 'delete', targetInq);
             if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
               showToast(cloudSyncFailMessage(cloudRes, '刪除失敗'));
               return;
@@ -8439,7 +6688,7 @@
           const id = el.dataset.id;
           const targetApp = getMyApplications().find(a => a.id === id);
           if (!targetApp || !confirm(`確定要收回「${targetApp.name}」的進駐申請嗎？`)) return;
-          const cloudRes = await manageClientStudioAppInCloud(id, targetApp.editToken, 'withdraw', null);
+          const cloudRes = await manageClientStudioAppInCloud(id, 'withdraw', null);
           if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
             showToast(cloudSyncFailMessage(cloudRes, ''));
             await syncFromSupabase(false);
@@ -8492,21 +6741,12 @@
             lineUrl: safeHrefUrl(targetApp.lineUrl),
             services: Array.isArray(targetApp.services) ? targetApp.services : []
           });
-          let cloudRes = await manageClientStudioAppInCloud(id, targetApp.editToken, 'resubmit', rebuiltStudio);
-          if (!cloudRes.ok && isSupabaseConfigured() && !targetApp.editToken) {
-            const newTok = getUserManageCode();
-            const { error: insErr } = await getSupabaseClient().from('studios').insert(toSupabaseStudio(rebuiltStudio));
-            if (!insErr) {
-              await registerClientRecordInCloud('studios', rebuiltStudio.id, newTok);
-              targetApp.editToken = newTok;
-              cloudRes = { ok: true };
-            }
-          }
+          let cloudRes = await manageClientStudioAppInCloud(id, 'resubmit', rebuiltStudio);
           if (isSupabaseConfigured() && !cloudRes.ok) {
             showToast(cloudSyncFailMessage(cloudRes, '重新送出失敗'));
             return;
           }
-          state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'pending', editToken: targetApp.editToken || a.editToken || '', tokenInvalid: false } : a);
+          state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'pending' } : a);
           if (!state.studios.some(s => s.id === id)) {
             state.studios.unshift(rebuiltStudio);
           }
@@ -8518,7 +6758,7 @@
           const id = el.dataset.id;
           const targetApp = getMyApplications().find(a => a.id === id);
           if (!targetApp || !confirm(`確定要刪除「${targetApp.name}」的進駐申請紀錄嗎？`)) return;
-          const cloudRes = await manageClientStudioAppInCloud(id, targetApp.editToken, 'delete', null);
+          const cloudRes = await manageClientStudioAppInCloud(id, 'delete', null);
           if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
             showToast(cloudSyncFailMessage(cloudRes, ''));
             await syncFromSupabase(false);
@@ -8545,7 +6785,7 @@
           if (!targetApp || !confirm(`確定要收回「${targetApp.title}」的跨店合作套餐申請嗎？`)) return;
           let cloudRes = { ok: true };
           if (!targetApp.localOnly) {
-            cloudRes = await manageClientCollabAppInCloud(id, targetApp.editToken, 'withdraw', null);
+            cloudRes = await manageClientCollabAppInCloud(id, 'withdraw', null);
             if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
               showToast(cloudSyncFailMessage(cloudRes, ''));
               await syncFromSupabase(false);
@@ -8588,23 +6828,12 @@
             bookingInfo: targetApp.bookingInfo,
             includes: Array.isArray(targetApp.includes) ? targetApp.includes : []
           };
-          let cloudRes = await manageClientCollabAppInCloud(id, targetApp.editToken, 'resubmit', rebuiltCollab);
-          if (!cloudRes.ok && isSupabaseConfigured() && (targetApp.localOnly || cloudRes.reason === 'not_found' || !targetApp.editToken)) {
-            const tokToUse = targetApp.editToken || getUserManageCode();
-            const { error: insErr } = await getSupabaseClient().from('collaborations').upsert(toSupabaseCollab(rebuiltCollab));
-            if (!insErr) {
-              const regOk = await registerClientRecordInCloud('collaborations', rebuiltCollab.id, tokToUse);
-              if (regOk) {
-                targetApp.editToken = tokToUse;
-                cloudRes = { ok: true };
-              }
-            }
-          }
+          let cloudRes = await manageClientCollabAppInCloud(id, 'resubmit', rebuiltCollab);
           if (isSupabaseConfigured() && !cloudRes.ok && !targetApp.localOnly) {
             showToast(cloudSyncFailMessage(cloudRes, '重新送出失敗'));
             return;
           }
-          state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? { ...a, status: 'pending', localOnly: !cloudRes.ok, editToken: targetApp.editToken || a.editToken || '' } : a);
+          state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? { ...a, status: 'pending', localOnly: !cloudRes.ok } : a);
           if (!state.collaborations.some(c => c.id === id)) {
             state.collaborations.unshift(rebuiltCollab);
           }
@@ -8617,7 +6846,7 @@
           if (!targetApp || !confirm(`確定要刪除「${targetApp.title}」的跨店合作套餐申請紀錄嗎？`)) return;
           let cloudRes = { ok: true };
           if (!targetApp.localOnly) {
-            cloudRes = await manageClientCollabAppInCloud(id, targetApp.editToken, 'delete', null);
+            cloudRes = await manageClientCollabAppInCloud(id, 'delete', null);
             if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
               showToast(cloudSyncFailMessage(cloudRes, ''));
               await syncFromSupabase(false);
@@ -8643,7 +6872,7 @@
           const targetCmt = getMyComments().find(c => c.id === id);
           if (!targetCmt || !confirm('確定要收回這則留言嗎？')) return;
           const fromModalStudio = el.dataset.from === 'modal' ? currentStudioId : '';
-          const cloudRes = await manageClientCommentInCloud(id, targetCmt.editToken, 'withdraw', targetCmt);
+          const cloudRes = await manageClientCommentInCloud(id, 'withdraw', targetCmt);
           if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
             showToast(cloudSyncFailMessage(cloudRes, '收回失敗'));
             return;
@@ -8672,23 +6901,12 @@
             text: targetCmt.text,
             createdAt: targetCmt.createdAt || new Date().toLocaleDateString('zh-TW')
           };
-          let cloudRes = await manageClientCommentInCloud(id, targetCmt.editToken, 'resubmit', restored);
-          if (!cloudRes.ok && isSupabaseConfigured() && !targetCmt.editToken) {
-            const newTok = getUserManageCode();
-            const { error: insErr } = await getSupabaseClient().from('comments').insert(toSupabaseComment(restored));
-            if (!insErr) {
-              const regOk = await registerClientRecordInCloud('comments', restored.id, newTok);
-              if (regOk) {
-                targetCmt.editToken = newTok;
-                cloudRes = { ok: true };
-              }
-            }
-          }
+          let cloudRes = await manageClientCommentInCloud(id, 'resubmit', restored);
           if (isSupabaseConfigured() && !cloudRes.ok) {
             showToast(cloudSyncFailMessage(cloudRes, '重新發布失敗'));
             return;
           }
-          state.myComments = getMyComments().map(c => c.id === id ? { ...c, status: 'active', editToken: targetCmt.editToken || c.editToken || '' } : c);
+          state.myComments = getMyComments().map(c => c.id === id ? { ...c, status: 'active' } : c);
           state.localHiddenCommentIds = (state.localHiddenCommentIds || []).filter(x => x !== id);
           if (!(state.comments || []).some(c => c.id === id)) {
             if (!Array.isArray(state.comments)) state.comments = [];
@@ -8703,7 +6921,7 @@
           const targetCmt = getMyComments().find(c => c.id === id);
           if (!targetCmt || !confirm('確定要刪除這則留言紀錄嗎？')) return;
           const fromModalStudio = el.dataset.from === 'modal' ? currentStudioId : '';
-          const cloudRes = await manageClientCommentInCloud(id, targetCmt.editToken, 'delete', targetCmt);
+          const cloudRes = await manageClientCommentInCloud(id, 'delete', targetCmt);
           if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
             showToast(cloudSyncFailMessage(cloudRes, '刪除失敗'));
             return;
@@ -8728,7 +6946,7 @@
           if (!targetReq) return;
           let cloudRes = { ok: true };
           if (!targetReq.localOnly) {
-            cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'fulfill', { ...targetReq, status: 'fulfilled' });
+            cloudRes = await manageClientRequestInCloud(id, 'fulfill', { ...targetReq, status: 'fulfilled' });
             if (isSupabaseConfigured() && !cloudRes.ok) {
               showToast(cloudSyncFailMessage(cloudRes, '更新狀態失敗'));
               return;
@@ -8745,7 +6963,7 @@
           if (!targetReq) return;
           let cloudRes = { ok: true };
           if (!targetReq.localOnly) {
-            cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'reopen', { ...targetReq, status: 'open' });
+            cloudRes = await manageClientRequestInCloud(id, 'reopen', { ...targetReq, status: 'open' });
             if (isSupabaseConfigured() && !cloudRes.ok) {
               showToast(cloudSyncFailMessage(cloudRes, '重新徵求失敗'));
               return;
@@ -8762,7 +6980,7 @@
           if (!targetReq || !confirm(`確定要收回需求「${targetReq.title}」嗎？`)) return;
           let cloudRes = { ok: true };
           if (!targetReq.localOnly) {
-            cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'withdraw', targetReq);
+            cloudRes = await manageClientRequestInCloud(id, 'withdraw', targetReq);
             if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
               showToast(cloudSyncFailMessage(cloudRes, '收回失敗'));
               return;
@@ -8794,23 +7012,12 @@
             createdAt: targetReq.createdAt || new Date().toLocaleDateString('zh-TW'),
             updatedAt: targetReq.updatedAt || ''
           };
-          let cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'resubmit', restored);
-          if (!cloudRes.ok && isSupabaseConfigured() && (targetReq.localOnly || cloudRes.reason === 'not_found' || !targetReq.editToken)) {
-            const tokToUse = targetReq.editToken || getUserManageCode();
-            const { error: insErr } = await getSupabaseClient().from('requests').upsert(toSupabaseRequest(restored));
-            if (!insErr) {
-              const regOk = await registerClientRecordInCloud('requests', restored.id, tokToUse);
-              if (regOk) {
-                targetReq.editToken = tokToUse;
-                cloudRes = { ok: true };
-              }
-            }
-          }
+          let cloudRes = await manageClientRequestInCloud(id, 'resubmit', restored);
           if (isSupabaseConfigured() && !cloudRes.ok && !targetReq.localOnly) {
             showToast(cloudSyncFailMessage(cloudRes, '重新發布失敗'));
             return;
           }
-          state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'open', localOnly: !cloudRes.ok, editToken: targetReq.editToken || r.editToken || '' } : r);
+          state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'open', localOnly: !cloudRes.ok } : r);
           state.localHiddenRequestIds = (state.localHiddenRequestIds || []).filter(x => x !== id);
           if (!(state.requests || []).some(r => r.id === id)) {
             if (!Array.isArray(state.requests)) state.requests = [];
@@ -8827,7 +7034,7 @@
           if (!targetReq || !confirm(`確定要刪除需求「${targetReq.title}」嗎？`)) return;
           let cloudRes = { ok: true };
           if (!targetReq.localOnly) {
-            cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'delete', targetReq);
+            cloudRes = await manageClientRequestInCloud(id, 'delete', targetReq);
             if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
               showToast(cloudSyncFailMessage(cloudRes, '刪除失敗'));
               return;
@@ -8974,7 +7181,6 @@
             state.compareIds = (state.compareIds || []).filter(id => id !== delId);
             state.comments = (state.comments || []).filter(c => c.studioId !== delId);
             state.myApplications = getMyApplications().filter(a => a.id !== delId);
-            delete adminStudioTokens[delId];
             state.collaborations = state.collaborations.map(c => ({ ...c, studioIds: (c.studioIds || []).filter(sid => sid !== delId) }));
             if (state.site.studioListings && state.site.studioListings[delId]) {
               delete state.site.studioListings[delId];
@@ -9579,89 +7785,6 @@
               }
             }
           }
-        } else if (form.id === 'admin-token-form') {
-          if (form.dataset.submitting === '1') return;
-          const studioId = form.dataset.studioId;
-          const fd = new FormData(form);
-          const manageCode = cleanText(fd.get('manageCode'), 80);
-          if (manageCode.length < 6) {
-            showToast('通行證至少需 6 字元'); return;
-          }
-          setFormSubmitting(form, true, '儲存中...');
-          try {
-            if (isSupabaseConfigured()) {
-              const authedNow = await verifyAdminAuthSession();
-              if (!authedNow) {
-                showToast('管理員登入已逾時，請重新登入後再設定');
-                openAdminLoginModal();
-                return;
-              }
-              const res = await adminSetStudioTokenInCloud(studioId, manageCode);
-              if (!res.ok) {
-                showToast('雲端設定失敗：' + (res.message || '請確認已執行第 1 段最新 Supabase SQL'));
-                return;
-              }
-            }
-            adminStudioTokens[studioId] = manageCode;
-            if (Array.isArray(state.myApplications)) {
-              state.myApplications = state.myApplications.map(a => a.id === studioId ? { ...a, editToken: manageCode, tokenInvalid: false } : a);
-              saveState();
-            }
-            copyToClipboard(manageCode);
-            closeModal(false);
-            if (viewMode === 'admin') renderAdmin();
-            showToast(`已設定並複製通行證「${manageCode}」！與店家手機完全一致`);
-          } finally {
-            setFormSubmitting(form, false);
-          }
-        } else if (form.id === 'claim-personal-form') {
-          if (form.dataset.submitting === '1') return;
-          const rlCheck = checkRateLimit('claim_personal', 5000, false);
-          if (!rlCheck.allowed) { showToast(`驗證過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
-          const fd = new FormData(form);
-          const personalCode = cleanText(fd.get('personalCode'), 80);
-          if (!personalCode || personalCode.length < 6) {
-            showToast('請輸入有效的通行證代碼（至少 6 字元）'); return;
-          }
-          if (!isSupabaseConfigured()) {
-            state.userManageCode = personalCode;
-            saveState();
-            form.reset();
-            renderAll();
-            showToast(`本機已切換通行證為「${personalCode}」`);
-            return;
-          }
-          setFormSubmitting(form, true, '同步轉移中...');
-          try {
-            const res = await claimPersonalRecordsInCloud(personalCode);
-            checkRateLimit('claim_personal', 5000, true);
-            if (!res.ok) {
-              if (res.reason === 'rpc_missing') {
-                showToast('雲端尚未建立跨裝置轉移函式，請先在 Supabase 執行第 1 段最新 SQL');
-              } else {
-                showToast('通行證同步失敗，請確認格式正確後重試');
-              }
-              return;
-            }
-            const totalFound = res.studios.length + res.inquiries.length + res.collaborations.length + res.comments.length + res.requests.length + res.savedIds.length;
-            if (totalFound === 0) {
-              if (!confirm(`雲端目前查無與通行證「${personalCode}」綁定的紀錄。\n確定要將此裝置改用這組通行證嗎？`)) {
-                return;
-              }
-            }
-            const counts = mergeClaimedPersonalRecords(res, personalCode, true);
-            if (res.savedIds.length === 0 && (state.savedIds.length > 0 || state.compareIds.length > 0)) {
-              schedulePrefsSyncToCloud();
-            }
-            lastPersonalSyncAt = Date.now();
-            form.reset();
-            renderAll();
-            showToast(totalFound > 0
-              ? `✓ 已一碼轉移！載入 ${counts.studioCount} 間工作室、${counts.inqCount} 筆詢問、${counts.colCount} 筆合作、${counts.cmtCount} 則留言、${counts.reqCount} 筆需求${res.savedIds.length ? `、${res.savedIds.length} 間收藏` : ''}`
-              : `已切換本機通行證為「${personalCode}」`);
-          } finally {
-            setFormSubmitting(form, false);
-          }
         } else if (form.id === 'order-status-form') {
           if (form.dataset.submitting === '1') return;
           const id = form.dataset.id;
@@ -9684,16 +7807,8 @@
 
           setFormSubmitting(form, true, '同步中...');
           try {
-            const cloudRes = await manageClientStudioAppInCloud(id, origApp.editToken, 'set_order_status', updatedStudio);
+            const cloudRes = await manageClientStudioAppInCloud(id, 'set_order_status', updatedStudio);
             if (isSupabaseConfigured() && !cloudRes.ok) {
-              if (cloudRes.reason === 'unauthorized') {
-                state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, editToken: '', tokenInvalid: true } : a);
-                saveState();
-                closeModal(false);
-                renderAll();
-                showToast('⚠️ 原本的通行碼已失效（可能已被管理員重設），請輸入新通行證重新同步');
-                return;
-              }
               showToast(cloudSyncFailMessage(cloudRes, '雲端同步失敗'));
               return;
             }
@@ -9812,7 +7927,7 @@
           };
           setFormSubmitting(form, true, '儲存同步中...');
           try {
-            const cloudRes = await manageClientInquiryInCloud(id, orig.editToken, 'edit', updated);
+            const cloudRes = await manageClientInquiryInCloud(id, 'edit', updated);
             if (isSupabaseConfigured() && !cloudRes.ok) {
               showToast(cloudSyncFailMessage(cloudRes, '儲存修改失敗'));
               return;
@@ -9942,16 +8057,8 @@
                 services: updatedApp.services,
                 status: preservedStatus
               });
-              cloudRes = await manageClientStudioAppInCloud(id, orig.editToken, 'edit', updatedStudio);
+              cloudRes = await manageClientStudioAppInCloud(id, 'edit', updatedStudio);
               if (isSupabaseConfigured() && !cloudRes.ok) {
-                if (cloudRes.reason === 'unauthorized') {
-                  state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, editToken: '', tokenInvalid: true } : a);
-                  saveState();
-                  closeModal(false);
-                  renderAll();
-                  showToast('⚠️ 原本的通行碼已失效（可能已被管理員重設），請輸入新通行證重新同步');
-                  return;
-                }
                 showToast(cloudSyncFailMessage(cloudRes, '雲端同步失敗'));
                 return;
               }
@@ -10062,7 +8169,7 @@
                 includes: updatedApp.includes
               };
               if (!orig.localOnly) {
-                cloudRes = await manageClientCollabAppInCloud(id, orig.editToken, 'edit', updatedCollab);
+                cloudRes = await manageClientCollabAppInCloud(id, 'edit', updatedCollab);
                 if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
                   showToast(cloudSyncFailMessage(cloudRes, ''));
                   closeModal(false);
@@ -10109,7 +8216,7 @@
           try {
             let cloudRes = { ok: true };
             if (updatedCmt.status === 'active') {
-              cloudRes = await manageClientCommentInCloud(id, orig.editToken, 'edit', updatedCmt);
+              cloudRes = await manageClientCommentInCloud(id, 'edit', updatedCmt);
               if (isSupabaseConfigured() && !cloudRes.ok) {
                 showToast(cloudSyncFailMessage(cloudRes, '儲存修改失敗'));
                 return;
@@ -10178,7 +8285,7 @@
             let cloudRes = { ok: true };
             if (updatedReq.status !== 'withdrawn') {
               if (!orig.localOnly) {
-                cloudRes = await manageClientRequestInCloud(id, orig.editToken, 'edit', updatedReq);
+                cloudRes = await manageClientRequestInCloud(id, 'edit', updatedReq);
                 if (isSupabaseConfigured() && !cloudRes.ok) {
                   showToast(cloudSyncFailMessage(cloudRes, '儲存修改失敗'));
                   return;
@@ -10406,7 +8513,6 @@
           if (!description) { showToast('請填寫需求詳細說明（不可為純空白）'); return; }
 
           const city = normalizeCity(rawCity, location);
-          const editToken = getUserManageCode();
           const newReq = {
             id: 'req-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             title: title,
@@ -10425,7 +8531,6 @@
           setFormSubmitting(form, true, '發布需求中...');
           try {
             let savedLocalOnly = false;
-            let regOk = true;
             if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('requests').insert(toSupabaseRequest(newReq));
               if (error) {
@@ -10436,8 +8541,6 @@
                   showToast('雲端發布失敗：' + error.message);
                   return;
                 }
-              } else {
-                regOk = await registerClientRecordInCloud('requests', newReq.id, editToken);
               }
             }
             checkRateLimit('request', 15000, true);
@@ -10446,7 +8549,6 @@
             if (!Array.isArray(state.myRequests)) state.myRequests = [];
             state.myRequests.unshift({
               ...newReq,
-              editToken: editToken,
               localOnly: savedLocalOnly,
               updatedAt: ''
             });
@@ -10456,7 +8558,7 @@
             renderAll();
             showToast(savedLocalOnly
               ? `已發布需求「${newReq.title}」（本機暫存；請於 Supabase 建立 requests 表與權限以同步所有裝置）`
-              : (!regOk ? `已發布需求「${newReq.title}」，但通行證雲端登記失敗，請確認第 1 段 SQL 已執行` : `已成功發布需求「${newReq.title}」！`));
+              : `已成功發布需求「${newReq.title}」！`);
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
@@ -10535,7 +8637,6 @@
           const finalServices = cleanedServices;
 
           const finalTagline = tagline || '新申請加入之獨立創作者。';
-          const editToken = getUserManageCode();
           const newStudio = normalizeStudioOrderFields({
             id: 'studio-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             name: name,
@@ -10569,22 +8670,18 @@
 
           setFormSubmitting(form, true, '送出申請中...');
           try {
-            let regOk = true;
             if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('studios').insert(toSupabaseStudio(newStudio));
               if (error) {
                 showToast('雲端送出失敗：' + error.message);
                 return;
               }
-              regOk = await registerClientRecordInCloud('studios', newStudio.id, editToken);
             }
             checkRateLimit('apply', 20000, true);
             state.studios.unshift(newStudio);
             if (!Array.isArray(state.myApplications)) state.myApplications = [];
             state.myApplications.unshift({
               ...newStudio,
-              editToken: editToken,
-              tokenInvalid: false,
               district: district,
               createdAt: new Date().toLocaleDateString('zh-TW'),
               updatedAt: ''
@@ -10594,11 +8691,8 @@
             applyDraftCoverImage = '';
             applyDraftServices = [{ name: '', price: '', duration: '' }];
             applySubmittedStudioName = newStudio.name;
-            applySubmittedManageCode = editToken;
             renderAll();
-            showToast(regOk
-              ? `已送出「${newStudio.name}」進駐申請，已自動綁定至您的統一通行證！`
-              : `已送出「${newStudio.name}」，但通行證雲端登記失敗，請確認第 1 段 SQL 已執行`);
+            showToast(`已送出「${newStudio.name}」進駐申請，等待審核與設定上架方案！`);
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
@@ -10670,7 +8764,6 @@
           const descWithContact = contactNote
             ? (description ? `${description}\n[審核聯繫：${contactNote}]` : `[審核聯繫：${contactNote}]`)
             : (description || '由獨立工作室聯名提案之合作企劃。');
-          const editToken = getUserManageCode();
           const coverImg = safeUrl(applyCollabDraftCoverImage, '') || makeCoverSvg('#F3E6D8', '#E6EDE3', '#224937', title, '跨店合作聯名企劃');
 
           const newCollab = {
@@ -10694,7 +8787,6 @@
           setFormSubmitting(form, true, '送出申請中...');
           try {
             let savedLocalOnly = false;
-            let regOk = true;
             if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('collaborations').insert(toSupabaseCollab(newCollab));
               if (error) {
@@ -10705,8 +8797,6 @@
                   showToast('雲端送出失敗：' + error.message);
                   return;
                 }
-              } else {
-                regOk = await registerClientRecordInCloud('collaborations', newCollab.id, editToken);
               }
             }
             checkRateLimit('apply_collab', 20000, true);
@@ -10716,7 +8806,6 @@
               ...newCollab,
               description: description,
               contactNote: contactNote,
-              editToken: editToken,
               localOnly: savedLocalOnly,
               createdAt: new Date().toLocaleDateString('zh-TW'),
               updatedAt: ''
@@ -10729,7 +8818,7 @@
             renderAll();
             showToast(savedLocalOnly
               ? `已送出「${newCollab.title}」（本機暫存；請於 Supabase 補齊 collaborations status 欄位與匿名提案權限以同步後台）`
-              : (!regOk ? `已送出「${newCollab.title}」，但通行證雲端登記失敗，請確認第 1 段 SQL 已執行` : `已送出「${newCollab.title}」跨店合作套餐申請，待審核核准後即可上架！`));
+              : `已送出「${newCollab.title}」跨店合作套餐申請，待審核核准後即可上架！`);
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
@@ -10749,7 +8838,6 @@
           const st = getApprovedStudios().find(x => x.id === studioId);
           if (!st) return;
 
-          const editToken = getUserManageCode();
           const newCmt = {
             id: 'cmt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             studioId: studioId,
@@ -10761,14 +8849,12 @@
 
           setFormSubmitting(form, true, '送出中...');
           try {
-            let regOk = true;
             if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('comments').insert(toSupabaseComment(newCmt));
               if (error) {
                 showToast('雲端送出失敗：' + error.message);
                 return;
               }
-              regOk = await registerClientRecordInCloud('comments', newCmt.id, editToken);
             }
             checkRateLimit('comment', 10000, true);
             if (!Array.isArray(state.comments)) state.comments = [];
@@ -10776,7 +8862,6 @@
             if (!Array.isArray(state.myComments)) state.myComments = [];
             state.myComments.unshift({
               ...newCmt,
-              editToken: editToken,
               updatedAt: '',
               status: 'active'
             });
@@ -10786,7 +8871,7 @@
             if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(studioId, true);
             else openStudioModal(studioId, false, true);
             if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults(); else if (frontTab === 'saved') renderFront();
-            showToast(regOk ? '已發布留言！' : '已發布留言，但通行證雲端登記失敗，請確認第 1 段 SQL 已執行');
+            showToast('已發布留言！');
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
@@ -10816,10 +8901,8 @@
           const st = getApprovedStudios().find(x => x.id === form.dataset.studioId);
           if (!st) return;
 
-          const editToken = getUserManageCode();
           const newInq = {
             id: 'inq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-            editToken: editToken,
             studioName: st.name,
             service: cleanText(form.dataset.service, 120),
             customerName: customerName,
@@ -10833,14 +8916,12 @@
 
           setFormSubmitting(form, true, '送出中...');
           try {
-            let regOk = true;
             if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('inquiries').insert(toSupabaseInquiry(newInq));
               if (error) {
                 showToast('雲端送出失敗：' + error.message);
                 return;
               }
-              regOk = await registerClientRecordInCloud('inquiries', newInq.id, editToken);
             }
             checkRateLimit('inquiry', 15000, true);
             state.inquiries.unshift(newInq);
@@ -10852,7 +8933,7 @@
               : `✓ 已送出預約詢問！待工作室確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '紀錄')}」查看與編輯）。`;
             const inqBox = document.getElementById('inquiry-box');
             if (inqBox) inqBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">${confirmMsg}</div>`;
-            showToast(regOk ? '預約詢問已送出' : '預約詢問已送出，但通行證雲端登記失敗，請確認第 1 段 SQL 已執行');
+            showToast('預約詢問已送出');
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
@@ -10880,10 +8961,8 @@
           }
           if (!note) { showToast('請填寫想詢問的問題（必填，不可為純空白）'); return; }
 
-          const editToken = getUserManageCode();
           const newInq = {
             id: 'inq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-            editToken: editToken,
             studioName: '[跨店聯名] ' + cleanText(form.dataset.partners || '', 80),
             service: cleanText(form.dataset.service || '跨店聯名套餐', 120),
             customerName: customerName,
@@ -10897,14 +8976,12 @@
 
           setFormSubmitting(form, true, '送出中...');
           try {
-            let regOk = true;
             if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('inquiries').insert(toSupabaseInquiry(newInq));
               if (error) {
                 showToast('雲端送出失敗：' + error.message);
                 return;
               }
-              regOk = await registerClientRecordInCloud('inquiries', newInq.id, editToken);
             }
             checkRateLimit('inquiry', 15000, true);
             state.inquiries.unshift(newInq);
@@ -10912,7 +8989,7 @@
             form.reset();
             const collabBox = document.getElementById('collab-inquiry-box');
             if (collabBox) collabBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '紀錄')}」查看與編輯）。</div>`;
-            showToast(regOk ? '聯名套餐詢問已送出' : '聯名詢問已送出，但通行證雲端登記失敗，請確認第 1 段 SQL 已執行');
+            showToast('聯名套餐詢問已送出');
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
