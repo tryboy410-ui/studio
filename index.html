@@ -962,6 +962,7 @@
     .hidden { display: none !important; }
   </style>
 </head>
+<body>
   <header class="topbar">
     <div class="topbar-inner">
       <button class="brand" data-action="go-tab" data-tab="home" aria-label="室嶼 SHIYU 首頁">
@@ -1031,7 +1032,7 @@
 
   <!-- 提示訊息 -->
   <div class="toast hidden" id="toast"></div>
-    <script>
+  <script>
     const SUPABASE_URL = 'https://mkpqgqswvfocwtfrqmwk.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_TuML5B1VYW8KfXWmZqsnxg_gn1t0hiZ';
 
@@ -1085,6 +1086,25 @@
           code += chars[Math.floor(Math.random() * chars.length)];
         }
         return 'SY-' + code;
+      }
+
+      function generateUserManageCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        try {
+          if (window.crypto && window.crypto.getRandomValues) {
+            const arr = new Uint8Array(8);
+            window.crypto.getRandomValues(arr);
+            for (let i = 0; i < arr.length; i++) {
+              code += chars[arr[i] % chars.length];
+            }
+            return 'SY-U-' + code;
+          }
+        } catch (e) {}
+        for (let i = 0; i < 8; i++) {
+          code += chars[Math.floor(Math.random() * chars.length)];
+        }
+        return 'SY-U-' + code;
       }
 
       function safeUrl(rawUrl, fallback) {
@@ -1676,6 +1696,7 @@
       }
 
       const DEFAULT_DATA = {
+        userManageCode: '',
         fontScale: 1,
         fontSizes: { ...DEFAULT_FONT_SIZES },
         stats: { totalViews: 0, todayViews: 0, todayDate: '', showPublic: true },
@@ -1820,7 +1841,35 @@
       let realtimeSyncTimer = null;
       let lockedScrollY = 0;
       let lastCloudSyncAt = 0;
+      let lastPersonalSyncAt = 0;
       let isCloudSyncing = false;
+
+      function getUserManageCode() {
+        const cur = cleanText(state && state.userManageCode, 80);
+        if (cur && cur.length >= 6) return cur;
+        const generated = generateUserManageCode();
+        state.userManageCode = generated;
+        saveState();
+        return generated;
+      }
+
+      function countLegacyPersonalRecords() {
+        const curCode = getUserManageCode();
+        let count = 0;
+        (Array.isArray(state.inquiries) ? state.inquiries : []).forEach((x) => {
+          if (x && x.editToken && x.editToken !== curCode) count++;
+        });
+        getMyCollabApplications().forEach((x) => {
+          if (x && x.editToken && x.editToken !== curCode) count++;
+        });
+        getMyComments().forEach((x) => {
+          if (x && x.editToken && x.editToken !== curCode) count++;
+        });
+        getMyRequests().forEach((x) => {
+          if (x && x.editToken && x.editToken !== curCode) count++;
+        });
+        return count;
+      }
 
       function renderOrderTypesCheckboxesHTML(inputName, selectedTypes, idPrefix) {
         const selSet = new Set(Array.isArray(selectedTypes) ? selectedTypes : []);
@@ -1983,6 +2032,13 @@
           msg.includes('row-level security') ||
           msg.includes('permission denied')
         );
+      }
+
+      function isRpcMissingError(err) {
+        if (!err) return false;
+        const code = String(err.code || '');
+        const msg = String(err.message || '').toLowerCase();
+        return code === '42883' || code === 'PGRST202' || msg.includes('could not find the function');
       }
 
       function clearLegacySupabaseLocalAuth() {
@@ -2315,16 +2371,206 @@
         const client = getSupabaseClient();
         if (!client || !id || !token) return false;
         try {
-          const { data, error } = await client.rpc('register_client_record', {
+          if (tableName === 'studios') {
+            const { data, error } = await client.rpc('register_client_record', {
+              p_table: tableName,
+              p_id: id,
+              p_token: token
+            });
+            return !error && Boolean(data);
+          }
+          const { data, error } = await client.rpc('register_personal_record', {
             p_table: tableName,
             p_id: id,
             p_token: token
           });
-          if (error) return false;
-          return Boolean(data);
+          if (!error) return Boolean(data);
+          if (isRpcMissingError(error)) {
+            const { data: d2, error: e2 } = await client.rpc('register_client_record', {
+              p_table: tableName,
+              p_id: id,
+              p_token: token
+            });
+            return !e2 && Boolean(d2);
+          }
+          return false;
         } catch (err) {
           return false;
         }
+      }
+
+      async function claimPersonalRecordsInCloud(manageCode) {
+        const codeTrim = cleanText(manageCode, 80);
+        if (!codeTrim || codeTrim.length < 6) return { ok: false, reason: 'invalid_token' };
+        if (!isSupabaseConfigured()) {
+          return { ok: false, reason: 'offline' };
+        }
+        try {
+          const client = getSupabaseClient();
+          const { data, error } = await client.rpc('client_claim_personal_records', {
+            p_token: codeTrim
+          });
+          if (error) {
+            return { ok: false, reason: isRpcMissingError(error) ? 'rpc_missing' : 'rpc_error', message: error.message };
+          }
+          if (!data || !data.ok) {
+            return { ok: false, reason: (data && data.reason) || 'invalid_token' };
+          }
+          return {
+            ok: true,
+            inquiries: Array.isArray(data.inquiries) ? data.inquiries.map(normalizeSupabaseInquiry).filter(Boolean) : [],
+            collaborations: Array.isArray(data.collaborations) ? data.collaborations.map(normalizeSupabaseCollab).filter(Boolean) : [],
+            comments: Array.isArray(data.comments) ? data.comments.map(normalizeSupabaseComment).filter(Boolean) : [],
+            requests: Array.isArray(data.requests) ? data.requests.map(normalizeSupabaseRequest).filter(Boolean) : []
+          };
+        } catch (err) {
+          return { ok: false, reason: 'network' };
+        }
+      }
+
+      async function rebindPersonalTokenInCloud(tableName, id, oldToken, newToken) {
+        const client = getSupabaseClient();
+        if (!client || !id || !oldToken || !newToken) return false;
+        try {
+          const { data, error } = await client.rpc('client_rebind_personal_token', {
+            p_table: tableName,
+            p_id: id,
+            p_old_token: oldToken,
+            p_new_token: newToken
+          });
+          return !error && Boolean(data);
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function mergeClaimedPersonalRecords(res, code, replaceCurrentCode) {
+        if (!res || !res.ok) return { inqCount: 0, colCount: 0, cmtCount: 0, reqCount: 0 };
+        const nowCode = cleanText(code, 80);
+        if (replaceCurrentCode && nowCode) {
+          state.userManageCode = nowCode;
+        }
+
+        // 1. 預約詢問（保留或更新狀態，加入他裝置送出的預約詢問）
+        const existingInqMap = new Map((Array.isArray(state.inquiries) ? state.inquiries : []).map(x => [x.id, x]));
+        (res.inquiries || []).forEach((cloudInq) => {
+          const prev = existingInqMap.get(cloudInq.id);
+          existingInqMap.set(cloudInq.id, {
+            ...(prev || {}),
+            ...cloudInq,
+            editToken: nowCode,
+            updatedAt: (prev && prev.updatedAt) || ''
+          });
+        });
+        state.inquiries = Array.from(existingInqMap.values());
+
+        // 2. 跨店合作申請
+        const existingColMap = new Map(getMyCollabApplications().map(x => [x.id, x]));
+        (res.collaborations || []).forEach((cloudCol) => {
+          const prev = existingColMap.get(cloudCol.id);
+          const mergedApp = {
+            ...(prev || {}),
+            id: cloudCol.id,
+            title: cloudCol.title,
+            tag: cloudCol.tag,
+            city: cloudCol.city,
+            location: cloudCol.location,
+            studioIds: Array.isArray(cloudCol.studioIds) ? cloudCol.studioIds : [],
+            origPrice: cloudCol.origPrice,
+            comboPrice: cloudCol.comboPrice,
+            coverImage: cloudCol.coverImage,
+            tagline: cloudCol.tagline,
+            description: cloudCol.description,
+            bookingInfo: cloudCol.bookingInfo,
+            includes: Array.isArray(cloudCol.includes) ? cloudCol.includes : [],
+            status: cloudCol.status,
+            localOnly: false,
+            editToken: nowCode,
+            createdAt: (prev && prev.createdAt) || '',
+            updatedAt: (prev && prev.updatedAt) || ''
+          };
+          existingColMap.set(cloudCol.id, mergedApp);
+          if (!state.collaborations.some(c => c.id === cloudCol.id)) {
+            state.collaborations.unshift(cloudCol);
+          } else {
+            state.collaborations = state.collaborations.map(c => c.id === cloudCol.id ? cloudCol : c);
+          }
+        });
+        state.myCollabApplications = Array.from(existingColMap.values());
+
+        // 3. 公開留言
+        const existingCmtMap = new Map(getMyComments().map(x => [x.id, x]));
+        const claimedCmtIds = new Set();
+        (res.comments || []).forEach((cloudCmt) => {
+          claimedCmtIds.add(cloudCmt.id);
+          const prev = existingCmtMap.get(cloudCmt.id);
+          existingCmtMap.set(cloudCmt.id, {
+            ...(prev || {}),
+            ...cloudCmt,
+            status: 'active',
+            editToken: nowCode,
+            updatedAt: (prev && prev.updatedAt) || ''
+          });
+          if (!(state.comments || []).some(c => c.id === cloudCmt.id)) {
+            if (!Array.isArray(state.comments)) state.comments = [];
+            state.comments.unshift(cloudCmt);
+          }
+        });
+        state.myComments = Array.from(existingCmtMap.values());
+        if (claimedCmtIds.size > 0 && Array.isArray(state.localHiddenCommentIds)) {
+          state.localHiddenCommentIds = state.localHiddenCommentIds.filter(id => !claimedCmtIds.has(id));
+        }
+
+        // 4. 客製需求
+        const existingReqMap = new Map(getMyRequests().map(x => [x.id, x]));
+        const claimedReqIds = new Set();
+        (res.requests || []).forEach((cloudReq) => {
+          claimedReqIds.add(cloudReq.id);
+          const prev = existingReqMap.get(cloudReq.id);
+          existingReqMap.set(cloudReq.id, {
+            ...(prev || {}),
+            ...cloudReq,
+            localOnly: false,
+            editToken: nowCode,
+            updatedAt: (prev && prev.updatedAt) || ''
+          });
+          if (!(state.requests || []).some(r => r.id === cloudReq.id)) {
+            if (!Array.isArray(state.requests)) state.requests = [];
+            state.requests.unshift(cloudReq);
+          } else {
+            state.requests = state.requests.map(r => r.id === cloudReq.id ? cloudReq : r);
+          }
+        });
+        state.myRequests = Array.from(existingReqMap.values());
+        if (claimedReqIds.size > 0 && Array.isArray(state.localHiddenRequestIds)) {
+          state.localHiddenRequestIds = state.localHiddenRequestIds.filter(id => !claimedReqIds.has(id));
+        }
+
+        saveState();
+        return {
+          inqCount: (res.inquiries || []).length,
+          colCount: (res.collaborations || []).length,
+          cmtCount: (res.comments || []).length,
+          reqCount: (res.requests || []).length
+        };
+      }
+
+      async function syncPersonalRecordsFromCloud(showMsg) {
+        if (!isSupabaseConfigured()) return false;
+        const code = cleanText(state && state.userManageCode, 80);
+        if (!code || code.length < 6) return false;
+        const res = await claimPersonalRecordsInCloud(code);
+        if (!res.ok) {
+          if (showMsg) showToast(cloudSyncFailMessage(res, '個人紀錄雲端同步失敗'));
+          return false;
+        }
+        mergeClaimedPersonalRecords(res, code, false);
+        lastPersonalSyncAt = Date.now();
+        if (showMsg) {
+          const total = res.inquiries.length + res.collaborations.length + res.comments.length + res.requests.length;
+          showToast(`已從雲端同步個人紀錄的最新進度（共 ${total} 筆）`);
+        }
+        return true;
       }
 
       async function claimStudioInCloud(studioName, manageCode) {
@@ -2457,6 +2703,9 @@
             });
             if (!error && data && data.ok) return { ok: true };
             if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
+            if (error && !isRpcMissingError(error)) {
+              return { ok: false, reason: 'rpc_error', message: error.message };
+            }
           }
           if (action === 'edit' && cmtObj) {
             const { data: rows, error: e2 } = await client.from('comments').update({ author: cmtObj.author, text: cmtObj.text }).eq('id', id).select('id');
@@ -2488,10 +2737,14 @@
               p_date_pref: inqObj ? (inqObj.datePref || '') : '',
               p_note: inqObj ? (inqObj.note || '') : '',
               p_studio_name: inqObj ? (inqObj.studioName || '') : '',
-              p_service: inqObj ? (inqObj.service || '') : ''
+              p_service: inqObj ? (inqObj.service || '') : '',
+              p_status: inqObj ? (inqObj.status || '') : ''
             });
             if (!error && data && data.ok) return { ok: true };
             if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
+            if (error && !isRpcMissingError(error)) {
+              return { ok: false, reason: 'rpc_error', message: error.message };
+            }
           }
           if (action === 'edit' && inqObj) {
             const { data: rows, error: e2 } = await client.from('inquiries').update(toSupabaseInquiry(inqObj)).eq('id', id).select('id');
@@ -2549,16 +2802,17 @@
         try {
           const payload = collabObj ? toSupabaseCollab(collabObj) : {};
           if (token) {
-            try {
-              const { data, error } = await client.rpc('client_manage_collab_app', {
-                p_id: id,
-                p_token: token,
-                p_action: action,
-                p_payload: payload
-              });
-              if (!error && data && data.ok) return { ok: true };
-              if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
-            } catch (rpcErr) {}
+            const { data, error } = await client.rpc('client_manage_collab_app', {
+              p_id: id,
+              p_token: token,
+              p_action: action,
+              p_payload: payload
+            });
+            if (!error && data && data.ok) return { ok: true };
+            if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
+            if (error && !isRpcMissingError(error)) {
+              return { ok: false, reason: 'rpc_error', message: error.message };
+            }
           }
           if (action === 'edit' && collabObj) {
             const { data: rows, error: e2 } = await client.from('collaborations').update(payload).eq('id', id).eq('status', 'pending').select('id');
@@ -2582,16 +2836,17 @@
         try {
           const payload = reqObj ? toSupabaseRequest(reqObj) : {};
           if (token) {
-            try {
-              const { data, error } = await client.rpc('client_manage_request', {
-                p_id: id,
-                p_token: token,
-                p_action: action,
-                p_payload: payload
-              });
-              if (!error && data && data.ok) return { ok: true };
-              if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
-            } catch (rpcErr) {}
+            const { data, error } = await client.rpc('client_manage_request', {
+              p_id: id,
+              p_token: token,
+              p_action: action,
+              p_payload: payload
+            });
+            if (!error && data && data.ok) return { ok: true };
+            if (!error && data && !data.ok) return { ok: false, reason: data.reason || 'unauthorized' };
+            if (error && !isRpcMissingError(error)) {
+              return { ok: false, reason: 'rpc_error', message: error.message };
+            }
           }
           if (action === 'edit' && reqObj) {
             const { data: rows, error: e2 } = await client.from('requests').update(payload).eq('id', id).select('id');
@@ -2617,9 +2872,11 @@
 
       function cloudSyncFailMessage(res, baseText) {
         if (res && res.reason === 'already_approved') return '此申請已由管理員核准上架，無法自行收回或刪除，請聯繫平台管理員或改為「暫停接單」';
-        if (res && res.reason === 'unauthorized') return '管理通行碼驗證失敗，請確認通行碼是否正確或聯繫管理員重設';
-        if (res && res.reason === 'no_token') return baseText + '（此為舊版紀錄無雲端通行碼，請向管理員取得通行碼）';
-        return baseText + '（雲端未同步，請確認已在 Supabase 執行最新同步 SQL）';
+        if (res && res.reason === 'unauthorized') return '管理通行碼驗證失敗，請確認通行碼是否正確或先在「紀錄」頁檢查個人通行碼';
+        if (res && res.reason === 'not_found') return '雲端已找不到此筆紀錄（可能已被刪除）';
+        if (res && res.reason === 'no_token') return baseText + '（此筆紀錄無雲端通行碼，請確認或向管理員查詢）';
+        if (res && res.reason === 'rpc_error' && res.message) return baseText + '（' + res.message + '）';
+        return baseText + '（雲端未同步，請確認已在 Supabase 執行第 1 段最新 SQL）';
       }
 
       async function verifyAdminAuthSession() {
@@ -2960,6 +3217,8 @@
                 editToken: tokenMap.get(inq.id) || ''
               }));
             }
+          } else if (state.userManageCode && (showDoneToast || Date.now() - lastPersonalSyncAt > 12000)) {
+            await syncPersonalRecordsFromCloud(false);
           }
 
           let cloudViews = null;
@@ -3002,7 +3261,7 @@
           const isTypingInForm = Boolean(
             activeEl && (
               (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) &&
-                (activeEl.closest('#apply-form') || activeEl.closest('#claim-studio-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#admin-token-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-inquiry-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('.filter-bar'))) ||
+                (activeEl.closest('#apply-form') || activeEl.closest('#claim-studio-form') || activeEl.closest('#claim-personal-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#admin-token-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-inquiry-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('.filter-bar'))) ||
               activeEl.closest('#apply-form, #apply-collab-form, #request-form')
             )
           );
@@ -3543,6 +3802,7 @@
         const cleanRequests = sanitizeRequestsList(raw.requests, false).filter(r => r.status !== 'withdrawn' && !deletedRequestSet.has(r.id));
 
         return {
+          userManageCode: cleanText(raw.userManageCode || '', 80),
           fontScale: cleanFontScale,
           fontSizes: cleanFontSizes,
           stats: buildStatsState(raw.stats),
@@ -3610,6 +3870,7 @@
             : fallback.comments;
           const loadedRequests = sanitizeRequestsList(parsed.requests, false).filter(r => r.status !== 'withdrawn' && !deletedRequestSet.has(r.id));
           return {
+            userManageCode: cleanText(parsed.userManageCode || '', 80),
             fontScale: [0.9, 1, 1.15, 1.3].includes(rawScale) ? rawScale : 1,
             fontSizes: fontSizes,
             stats: buildStatsState(parsed.stats),
@@ -3762,8 +4023,7 @@
           currentStudioId = null; currentCollabId = null;
         }
       }
-
-      function renderHeader() {
+            function renderHeader() {
         document.querySelectorAll('[data-nav-key]').forEach((el) => {
           const k = el.dataset.navKey;
           if (state.site[k]) el.textContent = state.site[k];
@@ -4362,7 +4622,7 @@
                   ${applyCollabSubmittedTitle ? `
                     <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                       <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applyCollabSubmittedTitle)}」的跨店合作套餐申請！</p>
-                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navExplore || '探索')} → ${esc(st.navCollab || '合作')}」專區。（可前往「${esc(st.navHistory || '紀錄')}」查看申請進度）</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navExplore || '探索')} → ${esc(st.navCollab || '合作')}」專區。（可前往「${esc(st.navHistory || '紀錄')}」查看申請進度，並可使用您的個人紀錄通行碼跨裝置同步）</p>
                     </div>
                   ` : ''}
                   <div class="compare-notice">
@@ -4512,6 +4772,8 @@
           const myCollabApps = getMyCollabApplications();
           const myCmts = getMyComments();
           const myReqs = getMyRequests();
+          const personalCode = getUserManageCode();
+          const legacyCount = countLegacyPersonalRecords();
           main.innerHTML = `
             <section class="stack">
               <div>
@@ -4522,7 +4784,7 @@
               <div class="card stack" style="gap:12px;">
                 <div>
                   <h2 class="section-heading">🔑 跨裝置管理我的工作室</h2>
-                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">若您曾在其他系統使用過平台，每筆紀錄都會有管理通行碼，輸入後即可在此裝置修改過往紀錄。</p>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">若您曾在其他裝置申請進駐工作室，輸入工作室名稱與專屬管理通行碼（SY-XXXXXXXX）後即可在此裝置修改店家資料與切換接單狀態。</p>
                 </div>
                 <form id="claim-studio-form" class="grid-3" style="align-items:end; gap:10px;">
                   <div><label class="label">工作室名稱 *</label><input class="input" name="studioName" required maxlength="40" placeholder="輸入完整工作室名稱" /></div>
@@ -4532,9 +4794,37 @@
               </div>
 
               <div class="card stack" style="gap:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+                  <div>
+                    <h2 class="section-heading">🪪 個人紀錄通行碼（跨裝置通用）</h2>
+                    <p class="sub-text" style="color:var(--muted); margin-top:4px;">通用於您送出的「預約詢問、跨店合作申請、公開留言、客製需求」。換手機或電腦時，只需輸入此通行碼即可一次同步轉移全部紀錄並取得編輯、收回與刪除權限。</p>
+                  </div>
+                  <button type="button" class="btn btn-sage btn-sm" data-action="sync-personal-records">↻ 同步最新進度</button>
+                </div>
+                <div style="padding:10px 12px; background:var(--linen); border:1px solid var(--hairline); border-radius:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                  <div class="sub-text">
+                    目前本機通行碼：<code style="font-size:14px; font-weight:700; color:var(--forest);">${esc(personalCode)}</code>
+                  </div>
+                  <button type="button" class="btn btn-ivory btn-sm" data-action="copy-text" data-label="個人紀錄通行碼" data-val="${esc(personalCode)}">📋 複製通行碼</button>
+                </div>
+                ${legacyCount > 0 && isSupabaseConfigured() ? `
+                  <div style="padding:10px 12px; background:#FFFBF0; border:1px solid #F2DB9F; border-radius:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                    <div class="sub-text" style="color:var(--bronze);">
+                      偵測到本機尚有 <strong>${legacyCount}</strong> 筆舊版紀錄尚未歸戶至目前個人通行碼，可一鍵綁定以便跨裝置轉移。
+                    </div>
+                    <button type="button" class="btn btn-peach btn-sm" data-action="migrate-legacy-records">🔗 一鍵綁定舊紀錄</button>
+                  </div>
+                ` : ''}
+                <form id="claim-personal-form" class="grid-2" style="align-items:end; gap:10px;">
+                  <div><label class="label">輸入舊裝置的個人紀錄通行碼 *</label><input class="input" name="personalCode" required maxlength="80" placeholder="例如：SY-U-XXXXXXXX" /></div>
+                  <div><button type="submit" class="btn btn-forest" style="width:100%;">跨裝置同步／切換個人紀錄</button></div>
+                </form>
+              </div>
+
+              <div class="card stack" style="gap:12px;">
                 <div>
                   <h2 class="section-heading">${esc(st.inquiriesTitle)} (${state.inquiries.length})</h2>
-                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您在本裝置送出的預約詢問，可隨時編輯內容、收回或刪除。</p>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您送出的預約詢問，可隨時編輯內容、收回或刪除，並會同步更新至雲端與管理後台。</p>
                 </div>
                 ${state.inquiries.length === 0
                   ? `<p class="sub-text" style="color:var(--muted);">尚無預約詢問紀錄。點擊任一工作室的服務項目即可送出預約詢問。</p>`
@@ -4642,10 +4932,10 @@
               <div class="card stack" style="gap:12px;">
                 <div>
                   <h2 class="section-heading">我的跨店合作套餐申請紀錄 (${myCollabApps.length})</h2>
-                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您在本裝置送出的跨店合作套餐申請，待審核期間可隨時編輯、收回或刪除。</p>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您送出的跨店合作套餐申請，待審核期間可隨時編輯、收回或刪除。</p>
                 </div>
                 ${myCollabApps.length === 0
-                  ? `<p class="sub-text" style="color:var(--muted);">尚無在本裝置送出的跨店合作套餐申請紀錄。</p>`
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無跨店合作套餐申請紀錄。</p>`
                   : `<div style="display:flex; flex-direction:column; gap:10px;">
                        ${myCollabApps.map(app => {
                          const statusLabel = app.status === 'approved' ? '已核准上架' : (app.status === 'withdrawn' ? '已收回' : '待審核');
@@ -4663,12 +4953,17 @@
                              <div class="sub-text" style="color:var(--muted); margin-top:2px;">送出日期：${esc(app.createdAt || '')}${app.updatedAt ? `（已編輯 ${esc(app.updatedAt)}）` : ''}</div>
                              ${app.tagline ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">亮點：${esc(app.tagline)}</div>` : ''}
                              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
-                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-collab-app" data-id="${esc(app.id)}">編輯</button>
-                               ${app.status === 'withdrawn'
-                                 ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-collab-app" data-id="${esc(app.id)}">重新送出</button>`
-                                 : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-collab-app" data-id="${esc(app.id)}">收回</button>`
+                               ${app.status !== 'approved' ? `<button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-collab-app" data-id="${esc(app.id)}">編輯</button>` : ''}
+                               ${app.status === 'approved'
+                                 ? `<span class="sub-text" style="color:var(--forest); font-weight:600;">✓ 已公開上架（如需調整請聯繫平台管理員）</span>`
+                                 : `
+                                   ${app.status === 'withdrawn'
+                                     ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-collab-app" data-id="${esc(app.id)}">重新送出</button>`
+                                     : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-collab-app" data-id="${esc(app.id)}">收回</button>`
+                                   }
+                                   <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-collab-app" data-id="${esc(app.id)}">刪除</button>
+                                 `
                                }
-                               <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-collab-app" data-id="${esc(app.id)}">刪除</button>
                              </div>
                            </div>
                          `;
@@ -4680,10 +4975,10 @@
               <div class="card stack" style="gap:12px;">
                 <div>
                   <h2 class="section-heading">我的公開留言紀錄 (${myCmts.length})</h2>
-                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您在本裝置送出的工作室留言，可隨時編輯內容、收回或刪除。</p>
+                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您送出的工作室留言，可隨時編輯內容、收回或刪除。</p>
                 </div>
                 ${myCmts.length === 0
-                  ? `<p class="sub-text" style="color:var(--muted);">尚無在本裝置送出的留言紀錄。</p>`
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無留言紀錄。</p>`
                   : `<div style="display:flex; flex-direction:column; gap:10px;">
                        ${myCmts.map(cmt => {
                          const isRecalled = cmt.status === 'withdrawn';
@@ -4712,11 +5007,11 @@
 
               <div class="card stack" style="gap:12px;">
                 <div>
-                  <h2 class="section-heading">我在本裝置提出的需求紀錄 (${myReqs.length})</h2>
+                  <h2 class="section-heading">我提出的需求紀錄 (${myReqs.length})</h2>
                   <p class="sub-text" style="color:var(--muted); margin-top:4px;">若已找到合適的工作室，可標記為「已找到工作室」，或隨時編輯內容、收回與刪除。</p>
                 </div>
                 ${myReqs.length === 0
-                  ? `<p class="sub-text" style="color:var(--muted);">尚無在本裝置發布的需求紀錄。</p>`
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無發布的需求紀錄。</p>`
                   : `<div style="display:flex; flex-direction:column; gap:10px;">
                        ${myReqs.map(r => {
                          const isRecalled = r.status === 'withdrawn';
@@ -4755,7 +5050,8 @@
           `;
         }
       }
-        function renderAdminStudioForm() {
+
+      function renderAdminStudioForm() {
         const d = normalizeStudioListingFields(draftStudio);
         draftStudio = d;
         const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
@@ -6711,6 +7007,10 @@
           window.scrollTo({ top: 0, behavior: 'smooth' });
           if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 8000)) {
             syncFromSupabase(false);
+          } else if (frontTab === 'history' && isSupabaseConfigured() && !isAdminAuthed && state.userManageCode && (Date.now() - lastPersonalSyncAt > 5000)) {
+            syncPersonalRecordsFromCloud(false).then((ok) => {
+              if (ok && viewMode === 'front' && frontTab === 'history') renderFront();
+            });
           }
         } else if (act === 'switch-explore-mode') {
           exploreMode = el.dataset.mode === 'collab' ? 'collab' : 'studio';
@@ -6761,7 +7061,77 @@
         else if (act === 'open-cert') { openCertModal(); }
         else if (act === 'close-modal') { closeModal(true); }
         else if (act === 'open-order-status-modal') { openOrderStatusModal(el.dataset.id); }
-        else if (act === 'reclaim-studio') {
+        else if (act === 'sync-personal-records') {
+          if (!isSupabaseConfigured()) {
+            showToast('目前為本機模式，無需雲端同步');
+            return;
+          }
+          const origTxt = el.textContent;
+          el.disabled = true; el.textContent = '同步中...';
+          try {
+            const ok = await syncPersonalRecordsFromCloud(true);
+            if (ok) renderFront();
+          } finally {
+            el.disabled = false; el.textContent = origTxt;
+          }
+        } else if (act === 'migrate-legacy-records') {
+          if (!isSupabaseConfigured()) return;
+          const personalCode = getUserManageCode();
+          const origTxt = el.textContent;
+          el.disabled = true; el.textContent = '綁定中...';
+          let okCount = 0;
+          try {
+            for (let i = 0; i < state.inquiries.length; i++) {
+              const x = state.inquiries[i];
+              if (x && x.editToken && x.editToken !== personalCode) {
+                if (await rebindPersonalTokenInCloud('inquiries', x.id, x.editToken, personalCode)) {
+                  state.inquiries[i] = { ...x, editToken: personalCode };
+                  okCount++;
+                }
+              }
+            }
+            const colApps = getMyCollabApplications();
+            for (let i = 0; i < colApps.length; i++) {
+              const x = colApps[i];
+              if (x && x.editToken && x.editToken !== personalCode && !x.localOnly) {
+                if (await rebindPersonalTokenInCloud('collaborations', x.id, x.editToken, personalCode)) {
+                  colApps[i] = { ...x, editToken: personalCode };
+                  okCount++;
+                }
+              }
+            }
+            state.myCollabApplications = colApps;
+            const cmts = getMyComments();
+            for (let i = 0; i < cmts.length; i++) {
+              const x = cmts[i];
+              if (x && x.editToken && x.editToken !== personalCode) {
+                if (await rebindPersonalTokenInCloud('comments', x.id, x.editToken, personalCode)) {
+                  cmts[i] = { ...x, editToken: personalCode };
+                  okCount++;
+                }
+              }
+            }
+            state.myComments = cmts;
+            const reqs = getMyRequests();
+            for (let i = 0; i < reqs.length; i++) {
+              const x = reqs[i];
+              if (x && x.editToken && x.editToken !== personalCode && !x.localOnly) {
+                if (await rebindPersonalTokenInCloud('requests', x.id, x.editToken, personalCode)) {
+                  reqs[i] = { ...x, editToken: personalCode };
+                  okCount++;
+                }
+              }
+            }
+            state.myRequests = reqs;
+            saveState();
+            renderFront();
+            showToast(okCount > 0
+              ? `✓ 已將 ${okCount} 筆舊紀錄綁定至個人通行碼「${personalCode}」`
+              : '沒有可歸戶的雲端舊紀錄（或雲端已不存在該筆資料）');
+          } finally {
+            el.disabled = false; el.textContent = origTxt;
+          }
+        } else if (act === 'reclaim-studio') {
           const claimForm = document.getElementById('claim-studio-form');
           if (claimForm) {
             if (claimForm.elements.studioName) claimForm.elements.studioName.value = el.dataset.name || '';
@@ -6969,10 +7339,14 @@
           el.disabled = true; el.textContent = '收回中...';
           try {
             const cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'withdraw', targetInq);
+            if (isSupabaseConfigured() && !cloudRes.ok) {
+              showToast(cloudSyncFailMessage(cloudRes, '收回失敗'));
+              return;
+            }
             state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '已收回' } : i);
             saveState();
             renderFront();
-            showToast(cloudRes.ok ? '已收回預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已收回'));
+            showToast(isSupabaseConfigured() ? '已收回預約詢問紀錄（已同步至雲端）' : '已收回預約詢問紀錄');
           } finally {
             el.disabled = false; el.textContent = origBtnTxt;
           }
@@ -6984,20 +7358,26 @@
           el.disabled = true; el.textContent = '重送中...';
           try {
             let cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'resubmit', targetInq);
-            if (!cloudRes.ok && isSupabaseConfigured() && !targetInq.editToken) {
-              const newTok = generateEditToken();
+            if (!cloudRes.ok && isSupabaseConfigured() && (cloudRes.reason === 'not_found' || !targetInq.editToken)) {
+              const newTok = targetInq.editToken || getUserManageCode();
               const restoredInq = { ...targetInq, status: '待回覆' };
               const { error: insErr } = await getSupabaseClient().from('inquiries').upsert(toSupabaseInquiry(restoredInq));
               if (!insErr) {
-                await registerClientRecordInCloud('inquiries', restoredInq.id, newTok);
-                targetInq.editToken = newTok;
-                cloudRes = { ok: true };
+                const regOk = await registerClientRecordInCloud('inquiries', restoredInq.id, newTok);
+                if (regOk) {
+                  targetInq.editToken = newTok;
+                  cloudRes = { ok: true };
+                }
               }
+            }
+            if (isSupabaseConfigured() && !cloudRes.ok) {
+              showToast(cloudSyncFailMessage(cloudRes, '重新送出失敗'));
+              return;
             }
             state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '待回覆', editToken: targetInq.editToken || i.editToken || '' } : i);
             saveState();
             renderFront();
-            showToast(cloudRes.ok ? '已重新送出預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已重送'));
+            showToast(isSupabaseConfigured() ? '已重新送出預約詢問紀錄（已同步至雲端）' : '已重新送出預約詢問紀錄');
           } finally {
             el.disabled = false; el.textContent = origBtnTxt;
           }
@@ -7009,10 +7389,14 @@
           el.disabled = true; el.textContent = '刪除中...';
           try {
             const cloudRes = await manageClientInquiryInCloud(id, targetInq.editToken, 'delete', targetInq);
+            if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
+              showToast(cloudSyncFailMessage(cloudRes, '刪除失敗'));
+              return;
+            }
             state.inquiries = state.inquiries.filter(i => i.id !== id);
             saveState();
             renderFront();
-            showToast(cloudRes.ok ? '已刪除預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
+            showToast(isSupabaseConfigured() ? '已刪除預約詢問紀錄（已同步至雲端）' : '已刪除預約詢問紀錄');
           } finally {
             el.disabled = false; el.textContent = origBtnTxt;
           }
@@ -7026,6 +7410,10 @@
           if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
             showToast(cloudSyncFailMessage(cloudRes, ''));
             await syncFromSupabase(false);
+            return;
+          }
+          if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
+            showToast(cloudSyncFailMessage(cloudRes, '收回失敗'));
             return;
           }
           state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'withdrawn' } : a);
@@ -7081,6 +7469,10 @@
               cloudRes = { ok: true };
             }
           }
+          if (isSupabaseConfigured() && !cloudRes.ok) {
+            showToast(cloudSyncFailMessage(cloudRes, '重新送出失敗'));
+            return;
+          }
           state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'pending', editToken: targetApp.editToken || a.editToken || '', tokenInvalid: false } : a);
           if (!state.studios.some(s => s.id === id)) {
             state.studios.unshift(rebuiltStudio);
@@ -7099,6 +7491,10 @@
             await syncFromSupabase(false);
             return;
           }
+          if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
+            showToast(cloudSyncFailMessage(cloudRes, '刪除失敗'));
+            return;
+          }
           state.myApplications = getMyApplications().filter(a => a.id !== id);
           const localSt = state.studios.find(s => s.id === id);
           if (localSt && localSt.status === 'pending') {
@@ -7114,11 +7510,18 @@
           const id = el.dataset.id;
           const targetApp = getMyCollabApplications().find(a => a.id === id);
           if (!targetApp || !confirm(`確定要收回「${targetApp.title}」的跨店合作套餐申請嗎？`)) return;
-          const cloudRes = await manageClientCollabAppInCloud(id, targetApp.editToken, 'withdraw', null);
-          if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
-            showToast(cloudSyncFailMessage(cloudRes, ''));
-            await syncFromSupabase(false);
-            return;
+          let cloudRes = { ok: true };
+          if (!targetApp.localOnly) {
+            cloudRes = await manageClientCollabAppInCloud(id, targetApp.editToken, 'withdraw', null);
+            if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
+              showToast(cloudSyncFailMessage(cloudRes, ''));
+              await syncFromSupabase(false);
+              return;
+            }
+            if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
+              showToast(cloudSyncFailMessage(cloudRes, '收回失敗'));
+              return;
+            }
           }
           state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? { ...a, status: 'withdrawn' } : a);
           const localCol = state.collaborations.find(c => c.id === id);
@@ -7153,14 +7556,20 @@
             includes: Array.isArray(targetApp.includes) ? targetApp.includes : []
           };
           let cloudRes = await manageClientCollabAppInCloud(id, targetApp.editToken, 'resubmit', rebuiltCollab);
-          if (!cloudRes.ok && isSupabaseConfigured()) {
-            const tokToUse = targetApp.editToken || generateEditToken();
+          if (!cloudRes.ok && isSupabaseConfigured() && (targetApp.localOnly || cloudRes.reason === 'not_found' || !targetApp.editToken)) {
+            const tokToUse = targetApp.editToken || getUserManageCode();
             const { error: insErr } = await getSupabaseClient().from('collaborations').upsert(toSupabaseCollab(rebuiltCollab));
             if (!insErr) {
-              await registerClientRecordInCloud('collaborations', rebuiltCollab.id, tokToUse);
-              targetApp.editToken = tokToUse;
-              cloudRes = { ok: true };
+              const regOk = await registerClientRecordInCloud('collaborations', rebuiltCollab.id, tokToUse);
+              if (regOk) {
+                targetApp.editToken = tokToUse;
+                cloudRes = { ok: true };
+              }
             }
+          }
+          if (isSupabaseConfigured() && !cloudRes.ok && !targetApp.localOnly) {
+            showToast(cloudSyncFailMessage(cloudRes, '重新送出失敗'));
+            return;
           }
           state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? { ...a, status: 'pending', localOnly: !cloudRes.ok, editToken: targetApp.editToken || a.editToken || '' } : a);
           if (!state.collaborations.some(c => c.id === id)) {
@@ -7173,11 +7582,18 @@
           const id = el.dataset.id;
           const targetApp = getMyCollabApplications().find(a => a.id === id);
           if (!targetApp || !confirm(`確定要刪除「${targetApp.title}」的跨店合作套餐申請紀錄嗎？`)) return;
-          const cloudRes = await manageClientCollabAppInCloud(id, targetApp.editToken, 'delete', null);
-          if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
-            showToast(cloudSyncFailMessage(cloudRes, ''));
-            await syncFromSupabase(false);
-            return;
+          let cloudRes = { ok: true };
+          if (!targetApp.localOnly) {
+            cloudRes = await manageClientCollabAppInCloud(id, targetApp.editToken, 'delete', null);
+            if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
+              showToast(cloudSyncFailMessage(cloudRes, ''));
+              await syncFromSupabase(false);
+              return;
+            }
+            if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
+              showToast(cloudSyncFailMessage(cloudRes, '刪除失敗'));
+              return;
+            }
           }
           state.myCollabApplications = getMyCollabApplications().filter(a => a.id !== id);
           const localCol = state.collaborations.find(c => c.id === id);
@@ -7195,6 +7611,10 @@
           if (!targetCmt || !confirm('確定要收回這則留言嗎？')) return;
           const fromModalStudio = el.dataset.from === 'modal' ? currentStudioId : '';
           const cloudRes = await manageClientCommentInCloud(id, targetCmt.editToken, 'withdraw', targetCmt);
+          if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
+            showToast(cloudSyncFailMessage(cloudRes, '收回失敗'));
+            return;
+          }
           state.myComments = getMyComments().map(c => c.id === id ? { ...c, status: 'withdrawn' } : c);
           if (!Array.isArray(state.localHiddenCommentIds)) state.localHiddenCommentIds = [];
           if (!state.localHiddenCommentIds.includes(id)) state.localHiddenCommentIds.push(id);
@@ -7221,13 +7641,19 @@
           };
           let cloudRes = await manageClientCommentInCloud(id, targetCmt.editToken, 'resubmit', restored);
           if (!cloudRes.ok && isSupabaseConfigured() && !targetCmt.editToken) {
-            const newTok = generateEditToken();
+            const newTok = getUserManageCode();
             const { error: insErr } = await getSupabaseClient().from('comments').insert(toSupabaseComment(restored));
             if (!insErr) {
-              await registerClientRecordInCloud('comments', restored.id, newTok);
-              targetCmt.editToken = newTok;
-              cloudRes = { ok: true };
+              const regOk = await registerClientRecordInCloud('comments', restored.id, newTok);
+              if (regOk) {
+                targetCmt.editToken = newTok;
+                cloudRes = { ok: true };
+              }
             }
+          }
+          if (isSupabaseConfigured() && !cloudRes.ok) {
+            showToast(cloudSyncFailMessage(cloudRes, '重新發布失敗'));
+            return;
           }
           state.myComments = getMyComments().map(c => c.id === id ? { ...c, status: 'active', editToken: targetCmt.editToken || c.editToken || '' } : c);
           state.localHiddenCommentIds = (state.localHiddenCommentIds || []).filter(x => x !== id);
@@ -7245,6 +7671,10 @@
           if (!targetCmt || !confirm('確定要刪除這則留言紀錄嗎？')) return;
           const fromModalStudio = el.dataset.from === 'modal' ? currentStudioId : '';
           const cloudRes = await manageClientCommentInCloud(id, targetCmt.editToken, 'delete', targetCmt);
+          if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
+            showToast(cloudSyncFailMessage(cloudRes, '刪除失敗'));
+            return;
+          }
           state.myComments = getMyComments().filter(c => c.id !== id);
           if (!Array.isArray(state.localHiddenCommentIds)) state.localHiddenCommentIds = [];
           if (!state.localHiddenCommentIds.includes(id)) state.localHiddenCommentIds.push(id);
@@ -7263,7 +7693,14 @@
           const id = el.dataset.id;
           const targetReq = getMyRequests().find(r => r.id === id);
           if (!targetReq) return;
-          const cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'fulfill', { ...targetReq, status: 'fulfilled' });
+          let cloudRes = { ok: true };
+          if (!targetReq.localOnly) {
+            cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'fulfill', { ...targetReq, status: 'fulfilled' });
+            if (isSupabaseConfigured() && !cloudRes.ok) {
+              showToast(cloudSyncFailMessage(cloudRes, '更新狀態失敗'));
+              return;
+            }
+          }
           state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'fulfilled' } : r);
           state.requests = (state.requests || []).map(r => r.id === id ? { ...r, status: 'fulfilled' } : r);
           saveState();
@@ -7273,7 +7710,14 @@
           const id = el.dataset.id;
           const targetReq = getMyRequests().find(r => r.id === id);
           if (!targetReq) return;
-          const cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'reopen', { ...targetReq, status: 'open' });
+          let cloudRes = { ok: true };
+          if (!targetReq.localOnly) {
+            cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'reopen', { ...targetReq, status: 'open' });
+            if (isSupabaseConfigured() && !cloudRes.ok) {
+              showToast(cloudSyncFailMessage(cloudRes, '重新徵求失敗'));
+              return;
+            }
+          }
           state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'open' } : r);
           state.requests = (state.requests || []).map(r => r.id === id ? { ...r, status: 'open' } : r);
           saveState();
@@ -7283,7 +7727,14 @@
           const id = el.dataset.id;
           const targetReq = getMyRequests().find(r => r.id === id);
           if (!targetReq || !confirm(`確定要收回需求「${targetReq.title}」嗎？`)) return;
-          const cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'withdraw', targetReq);
+          let cloudRes = { ok: true };
+          if (!targetReq.localOnly) {
+            cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'withdraw', targetReq);
+            if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
+              showToast(cloudSyncFailMessage(cloudRes, '收回失敗'));
+              return;
+            }
+          }
           state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'withdrawn' } : r);
           if (!Array.isArray(state.localHiddenRequestIds)) state.localHiddenRequestIds = [];
           if (!state.localHiddenRequestIds.includes(id)) state.localHiddenRequestIds.push(id);
@@ -7311,14 +7762,20 @@
             updatedAt: targetReq.updatedAt || ''
           };
           let cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'resubmit', restored);
-          if (!cloudRes.ok && isSupabaseConfigured()) {
-            const tokToUse = targetReq.editToken || generateEditToken();
+          if (!cloudRes.ok && isSupabaseConfigured() && (targetReq.localOnly || cloudRes.reason === 'not_found' || !targetReq.editToken)) {
+            const tokToUse = targetReq.editToken || getUserManageCode();
             const { error: insErr } = await getSupabaseClient().from('requests').upsert(toSupabaseRequest(restored));
             if (!insErr) {
-              await registerClientRecordInCloud('requests', restored.id, tokToUse);
-              targetReq.editToken = tokToUse;
-              cloudRes = { ok: true };
+              const regOk = await registerClientRecordInCloud('requests', restored.id, tokToUse);
+              if (regOk) {
+                targetReq.editToken = tokToUse;
+                cloudRes = { ok: true };
+              }
             }
+          }
+          if (isSupabaseConfigured() && !cloudRes.ok && !targetReq.localOnly) {
+            showToast(cloudSyncFailMessage(cloudRes, '重新發布失敗'));
+            return;
           }
           state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'open', localOnly: !cloudRes.ok, editToken: targetReq.editToken || r.editToken || '' } : r);
           state.localHiddenRequestIds = (state.localHiddenRequestIds || []).filter(x => x !== id);
@@ -7335,7 +7792,14 @@
           const id = el.dataset.id;
           const targetReq = getMyRequests().find(r => r.id === id);
           if (!targetReq || !confirm(`確定要刪除需求「${targetReq.title}」嗎？`)) return;
-          const cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'delete', targetReq);
+          let cloudRes = { ok: true };
+          if (!targetReq.localOnly) {
+            cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'delete', targetReq);
+            if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
+              showToast(cloudSyncFailMessage(cloudRes, '刪除失敗'));
+              return;
+            }
+          }
           state.myRequests = getMyRequests().filter(r => r.id !== id);
           if (!Array.isArray(state.localHiddenRequestIds)) state.localHiddenRequestIds = [];
           if (!state.localHiddenRequestIds.includes(id)) state.localHiddenRequestIds.push(id);
@@ -8117,6 +8581,51 @@
           } finally {
             setFormSubmitting(form, false);
           }
+        } else if (form.id === 'claim-personal-form') {
+          if (form.dataset.submitting === '1') return;
+          const rlCheck = checkRateLimit('claim_personal', 5000, false);
+          if (!rlCheck.allowed) { showToast(`驗證過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
+          const fd = new FormData(form);
+          const personalCode = cleanText(fd.get('personalCode'), 80);
+          if (!personalCode || personalCode.length < 6) {
+            showToast('請輸入有效的個人紀錄通行碼（至少 6 字元）'); return;
+          }
+          if (!isSupabaseConfigured()) {
+            state.userManageCode = personalCode;
+            saveState();
+            form.reset();
+            renderAll();
+            showToast(`本機已切換個人紀錄通行碼為「${personalCode}」`);
+            return;
+          }
+          setFormSubmitting(form, true, '同步中...');
+          try {
+            const res = await claimPersonalRecordsInCloud(personalCode);
+            checkRateLimit('claim_personal', 5000, true);
+            if (!res.ok) {
+              if (res.reason === 'rpc_missing') {
+                showToast('雲端尚未建立跨裝置個人紀錄函式，請先在 Supabase 執行第 1 段最新 SQL');
+              } else {
+                showToast('通行碼同步失敗，請確認格式正確後重試');
+              }
+              return;
+            }
+            const totalFound = res.inquiries.length + res.collaborations.length + res.comments.length + res.requests.length;
+            if (totalFound === 0) {
+              if (!confirm(`雲端目前查無與通行碼「${personalCode}」綁定的紀錄。\n確定要將此裝置改用這組通行碼嗎？`)) {
+                return;
+              }
+            }
+            const counts = mergeClaimedPersonalRecords(res, personalCode, true);
+            lastPersonalSyncAt = Date.now();
+            form.reset();
+            renderAll();
+            showToast(totalFound > 0
+              ? `✓ 已同步轉移！共載入 ${counts.inqCount} 筆詢問、${counts.colCount} 筆合作、${counts.cmtCount} 則留言、${counts.reqCount} 筆需求`
+              : `已切換本機個人紀錄通行碼為「${personalCode}」`);
+          } finally {
+            setFormSubmitting(form, false);
+          }
         } else if (form.id === 'claim-studio-form') {
           if (form.dataset.submitting === '1') return;
           const rlCheck = checkRateLimit('claim_studio', 5000, false);
@@ -8286,6 +8795,7 @@
             showToast(`已核准「${updated.name}」上架至 ${formatDateTimeDisplay(updated.listingExpiresAt)}！`);
           }
         } else if (form.id === 'edit-sent-inquiry-form') {
+          if (form.dataset.submitting === '1') return;
           const id = form.dataset.id;
           const orig = state.inquiries.find(x => x.id === id);
           if (!orig) return;
@@ -8313,12 +8823,21 @@
             status: nextStatus,
             updatedAt: new Date().toLocaleDateString('zh-TW')
           };
-          const cloudRes = await manageClientInquiryInCloud(id, orig.editToken, 'edit', updated);
-          state.inquiries = state.inquiries.map(i => i.id === id ? updated : i);
-          saveState();
-          closeModal(false);
-          renderFront();
-          showToast(cloudRes.ok ? '已更新預約詢問紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已更新'));
+          setFormSubmitting(form, true, '儲存同步中...');
+          try {
+            const cloudRes = await manageClientInquiryInCloud(id, orig.editToken, 'edit', updated);
+            if (isSupabaseConfigured() && !cloudRes.ok) {
+              showToast(cloudSyncFailMessage(cloudRes, '儲存修改失敗'));
+              return;
+            }
+            state.inquiries = state.inquiries.map(i => i.id === id ? updated : i);
+            saveState();
+            closeModal(false);
+            renderFront();
+            showToast(isSupabaseConfigured() ? '已更新預約詢問紀錄（已同步至雲端）' : '已更新預約詢問紀錄');
+          } finally {
+            setFormSubmitting(form, false);
+          }
         } else if (form.id === 'edit-sent-app-form' && editingSentAppDraft) {
           if (form.dataset.submitting === '1') return;
           const id = form.dataset.id;
@@ -8465,6 +8984,7 @@
             setFormSubmitting(form, false);
           }
         } else if (form.id === 'edit-sent-collab-app-form' && editingSentCollabAppDraft) {
+          if (form.dataset.submitting === '1') return;
           const id = form.dataset.id;
           const orig = getMyCollabApplications().find(x => x.id === id);
           if (!orig) return;
@@ -8528,50 +9048,62 @@
             updatedAt: new Date().toLocaleDateString('zh-TW')
           };
 
-          let cloudRes = { ok: true };
-          if (updatedApp.status !== 'withdrawn') {
-            const localCol = state.collaborations.find(c => c.id === id) || {};
-            const descWithContact = contactNote
-              ? (updatedApp.description ? `${updatedApp.description}\n[審核聯繫：${contactNote}]` : `[審核聯繫：${contactNote}]`)
-              : (updatedApp.description || '由獨立工作室聯名提案之合作企劃。');
-            const updatedCollab = {
-              ...localCol,
-              id: updatedApp.id,
-              title: updatedApp.title,
-              tag: updatedApp.tag,
-              city: updatedApp.city,
-              location: updatedApp.location,
-              studioIds: updatedApp.studioIds,
-              origPrice: updatedApp.origPrice,
-              comboPrice: updatedApp.comboPrice,
-              certified: false,
-              status: 'pending',
-              coverImage: updatedApp.coverImage,
-              tagline: updatedApp.tagline,
-              description: descWithContact,
-              bookingInfo: updatedApp.bookingInfo,
-              includes: updatedApp.includes
-            };
-            cloudRes = await manageClientCollabAppInCloud(id, orig.editToken, 'edit', updatedCollab);
-            if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
-              showToast(cloudSyncFailMessage(cloudRes, ''));
-              closeModal(false);
-              await syncFromSupabase(false);
-              return;
+          setFormSubmitting(form, true, '儲存同步中...');
+          try {
+            let cloudRes = { ok: true };
+            if (updatedApp.status !== 'withdrawn') {
+              const localCol = state.collaborations.find(c => c.id === id) || {};
+              const descWithContact = contactNote
+                ? (updatedApp.description ? `${updatedApp.description}\n[審核聯繫：${contactNote}]` : `[審核聯繫：${contactNote}]`)
+                : (updatedApp.description || '由獨立工作室聯名提案之合作企劃。');
+              const updatedCollab = {
+                ...localCol,
+                id: updatedApp.id,
+                title: updatedApp.title,
+                tag: updatedApp.tag,
+                city: updatedApp.city,
+                location: updatedApp.location,
+                studioIds: updatedApp.studioIds,
+                origPrice: updatedApp.origPrice,
+                comboPrice: updatedApp.comboPrice,
+                certified: false,
+                status: 'pending',
+                coverImage: updatedApp.coverImage,
+                tagline: updatedApp.tagline,
+                description: descWithContact,
+                bookingInfo: updatedApp.bookingInfo,
+                includes: updatedApp.includes
+              };
+              if (!orig.localOnly) {
+                cloudRes = await manageClientCollabAppInCloud(id, orig.editToken, 'edit', updatedCollab);
+                if (!cloudRes.ok && cloudRes.reason === 'already_approved') {
+                  showToast(cloudSyncFailMessage(cloudRes, ''));
+                  closeModal(false);
+                  await syncFromSupabase(false);
+                  return;
+                }
+                if (isSupabaseConfigured() && !cloudRes.ok) {
+                  showToast(cloudSyncFailMessage(cloudRes, '儲存修改失敗'));
+                  return;
+                }
+              }
+              state.collaborations = state.collaborations.map(c => c.id === id ? updatedCollab : c);
             }
-            state.collaborations = state.collaborations.map(c => c.id === id ? updatedCollab : c);
-          }
 
-          state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? updatedApp : a);
-          saveState();
-          closeModal(false);
-          renderFront();
-          if (updatedApp.status === 'withdrawn') {
-            showToast('已更新套餐申請內容（目前為已收回狀態，點擊「重新送出」即可送審）');
-          } else {
-            showToast(cloudRes.ok ? '已更新跨店合作套餐申請（已同步至雲端與後台）' : cloudSyncFailMessage(cloudRes, '本機已更新'));
+            state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? updatedApp : a);
+            saveState();
+            closeModal(false);
+            renderFront();
+            if (updatedApp.status === 'withdrawn') {
+              showToast('已更新套餐申請內容（目前為已收回狀態，點擊「重新送出」即可送審）');
+            } else {
+              showToast(cloudRes.ok ? '已更新跨店合作套餐申請（已同步至雲端與後台）' : cloudSyncFailMessage(cloudRes, '本機已更新'));
+            }
+          } finally {
+            setFormSubmitting(form, false);
           }
         } else if (form.id === 'edit-sent-comment-form') {
+          if (form.dataset.submitting === '1') return;
           const id = form.dataset.id;
           const reopenStudioId = form.dataset.reopenStudioId || '';
           const orig = getMyComments().find(x => x.id === id);
@@ -8586,26 +9118,36 @@
             text: text,
             updatedAt: new Date().toLocaleDateString('zh-TW')
           };
-          let cloudRes = { ok: true };
-          if (updatedCmt.status === 'active') {
-            cloudRes = await manageClientCommentInCloud(id, orig.editToken, 'edit', updatedCmt);
-          }
-          state.myComments = getMyComments().map(c => c.id === id ? updatedCmt : c);
-          state.comments = (state.comments || []).map(c => c.id === id ? { ...c, author: author, text: text } : c);
-          saveState();
-          if (reopenStudioId) {
-            openStudioModal(reopenStudioId, false, true);
-          } else {
-            closeModal(false);
-          }
-          if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
-          else renderFront();
-          if (updatedCmt.status === 'withdrawn') {
-            showToast('已更新留言內容（目前為已收回狀態，點擊「重新發布」即可公開顯示）');
-          } else {
-            showToast(cloudRes.ok ? '已更新留言內容（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已更新'));
+          setFormSubmitting(form, true, '儲存同步中...');
+          try {
+            let cloudRes = { ok: true };
+            if (updatedCmt.status === 'active') {
+              cloudRes = await manageClientCommentInCloud(id, orig.editToken, 'edit', updatedCmt);
+              if (isSupabaseConfigured() && !cloudRes.ok) {
+                showToast(cloudSyncFailMessage(cloudRes, '儲存修改失敗'));
+                return;
+              }
+            }
+            state.myComments = getMyComments().map(c => c.id === id ? updatedCmt : c);
+            state.comments = (state.comments || []).map(c => c.id === id ? { ...c, author: author, text: text } : c);
+            saveState();
+            if (reopenStudioId) {
+              openStudioModal(reopenStudioId, false, true);
+            } else {
+              closeModal(false);
+            }
+            if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
+            else renderFront();
+            if (updatedCmt.status === 'withdrawn') {
+              showToast('已更新留言內容（目前為已收回狀態，點擊「重新發布」即可公開顯示）');
+            } else {
+              showToast(cloudRes.ok ? '已更新留言內容（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已更新'));
+            }
+          } finally {
+            setFormSubmitting(form, false);
           }
         } else if (form.id === 'edit-sent-request-form') {
+          if (form.dataset.submitting === '1') return;
           const id = form.dataset.id;
           const orig = getMyRequests().find(x => x.id === id);
           if (!orig) return;
@@ -8644,34 +9186,45 @@
             updatedAt: new Date().toLocaleDateString('zh-TW')
           };
 
-          let cloudRes = { ok: true };
-          if (updatedReq.status !== 'withdrawn') {
-            cloudRes = await manageClientRequestInCloud(id, orig.editToken, 'edit', updatedReq);
-            state.requests = (state.requests || []).map(r => r.id === id ? {
-              id: updatedReq.id,
-              title: updatedReq.title,
-              category: updatedReq.category,
-              city: updatedReq.city,
-              location: updatedReq.location,
-              budget: updatedReq.budget,
-              neededDate: updatedReq.neededDate,
-              description: updatedReq.description,
-              customerName: updatedReq.customerName,
-              contact: updatedReq.contact,
-              status: updatedReq.status,
-              createdAt: updatedReq.createdAt,
-              updatedAt: updatedReq.updatedAt
-            } : r);
-          }
+          setFormSubmitting(form, true, '儲存同步中...');
+          try {
+            let cloudRes = { ok: true };
+            if (updatedReq.status !== 'withdrawn') {
+              if (!orig.localOnly) {
+                cloudRes = await manageClientRequestInCloud(id, orig.editToken, 'edit', updatedReq);
+                if (isSupabaseConfigured() && !cloudRes.ok) {
+                  showToast(cloudSyncFailMessage(cloudRes, '儲存修改失敗'));
+                  return;
+                }
+              }
+              state.requests = (state.requests || []).map(r => r.id === id ? {
+                id: updatedReq.id,
+                title: updatedReq.title,
+                category: updatedReq.category,
+                city: updatedReq.city,
+                location: updatedReq.location,
+                budget: updatedReq.budget,
+                neededDate: updatedReq.neededDate,
+                description: updatedReq.description,
+                customerName: updatedReq.customerName,
+                contact: updatedReq.contact,
+                status: updatedReq.status,
+                createdAt: updatedReq.createdAt,
+                updatedAt: updatedReq.updatedAt
+              } : r);
+            }
 
-          state.myRequests = getMyRequests().map(r => r.id === id ? updatedReq : r);
-          saveState();
-          closeModal(false);
-          renderFront();
-          if (updatedReq.status === 'withdrawn') {
-            showToast('已更新需求內容（目前為已收回狀態，點擊「重新發布」即可公開顯示）');
-          } else {
-            showToast(cloudRes.ok ? '已更新需求內容（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已更新'));
+            state.myRequests = getMyRequests().map(r => r.id === id ? updatedReq : r);
+            saveState();
+            closeModal(false);
+            renderFront();
+            if (updatedReq.status === 'withdrawn') {
+              showToast('已更新需求內容（目前為已收回狀態，點擊「重新發布」即可公開顯示）');
+            } else {
+              showToast(cloudRes.ok ? '已更新需求內容（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已更新'));
+            }
+          } finally {
+            setFormSubmitting(form, false);
           }
         } else if (form.id === 'change-pw-form') {
           if (!isLocalTestEnv() || isSupabaseConfigured()) return;
@@ -8866,7 +9419,7 @@
           if (!description) { showToast('請填寫需求詳細說明（不可為純空白）'); return; }
 
           const city = normalizeCity(rawCity, location);
-          const editToken = generateEditToken();
+          const editToken = getUserManageCode();
           const newReq = {
             id: 'req-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             title: title,
@@ -8885,6 +9438,7 @@
           setFormSubmitting(form, true, '發布需求中...');
           try {
             let savedLocalOnly = false;
+            let regOk = true;
             if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('requests').insert(toSupabaseRequest(newReq));
               if (error) {
@@ -8896,7 +9450,7 @@
                   return;
                 }
               } else {
-                await registerClientRecordInCloud('requests', newReq.id, editToken);
+                regOk = await registerClientRecordInCloud('requests', newReq.id, editToken);
               }
             }
             checkRateLimit('request', 15000, true);
@@ -8915,7 +9469,7 @@
             renderAll();
             showToast(savedLocalOnly
               ? `已發布需求「${newReq.title}」（本機暫存；請於 Supabase 建立 requests 表與權限以同步所有裝置）`
-              : `已成功發布需求「${newReq.title}」！`);
+              : (!regOk ? `已發布需求「${newReq.title}」，但個人通行碼雲端登記失敗，請確認第 1 段 SQL 已執行` : `已成功發布需求「${newReq.title}」！`));
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
@@ -9126,7 +9680,7 @@
           const descWithContact = contactNote
             ? (description ? `${description}\n[審核聯繫：${contactNote}]` : `[審核聯繫：${contactNote}]`)
             : (description || '由獨立工作室聯名提案之合作企劃。');
-          const editToken = generateEditToken();
+          const editToken = getUserManageCode();
           const coverImg = safeUrl(applyCollabDraftCoverImage, '') || makeCoverSvg('#F3E6D8', '#E6EDE3', '#224937', title, '跨店合作聯名企劃');
 
           const newCollab = {
@@ -9150,6 +9704,7 @@
           setFormSubmitting(form, true, '送出申請中...');
           try {
             let savedLocalOnly = false;
+            let regOk = true;
             if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('collaborations').insert(toSupabaseCollab(newCollab));
               if (error) {
@@ -9161,7 +9716,7 @@
                   return;
                 }
               } else {
-                await registerClientRecordInCloud('collaborations', newCollab.id, editToken);
+                regOk = await registerClientRecordInCloud('collaborations', newCollab.id, editToken);
               }
             }
             checkRateLimit('apply_collab', 20000, true);
@@ -9184,7 +9739,7 @@
             renderAll();
             showToast(savedLocalOnly
               ? `已送出「${newCollab.title}」（本機暫存；請於 Supabase 補齊 collaborations status 欄位與匿名提案權限以同步後台）`
-              : `已送出「${newCollab.title}」跨店合作套餐申請，待審核核准後即可上架！`);
+              : (!regOk ? `已送出「${newCollab.title}」，但個人通行碼雲端登記失敗，請確認第 1 段 SQL 已執行` : `已送出「${newCollab.title}」跨店合作套餐申請，待審核核准後即可上架！`));
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
@@ -9204,7 +9759,7 @@
           const st = getApprovedStudios().find(x => x.id === studioId);
           if (!st) return;
 
-          const editToken = generateEditToken();
+          const editToken = getUserManageCode();
           const newCmt = {
             id: 'cmt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             studioId: studioId,
@@ -9216,13 +9771,14 @@
 
           setFormSubmitting(form, true, '送出中...');
           try {
+            let regOk = true;
             if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('comments').insert(toSupabaseComment(newCmt));
               if (error) {
                 showToast('雲端送出失敗：' + error.message);
                 return;
               }
-              await registerClientRecordInCloud('comments', newCmt.id, editToken);
+              regOk = await registerClientRecordInCloud('comments', newCmt.id, editToken);
             }
             checkRateLimit('comment', 10000, true);
             if (!Array.isArray(state.comments)) state.comments = [];
@@ -9240,7 +9796,7 @@
             if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(studioId, true);
             else openStudioModal(studioId, false, true);
             if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults(); else if (frontTab === 'saved') renderFront();
-            showToast('已發布留言！');
+            showToast(regOk ? '已發布留言！' : '已發布留言，但個人通行碼雲端登記失敗，請確認第 1 段 SQL 已執行');
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
@@ -9270,7 +9826,7 @@
           const st = getApprovedStudios().find(x => x.id === form.dataset.studioId);
           if (!st) return;
 
-          const editToken = generateEditToken();
+          const editToken = getUserManageCode();
           const newInq = {
             id: 'inq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             editToken: editToken,
@@ -9287,13 +9843,14 @@
 
           setFormSubmitting(form, true, '送出中...');
           try {
+            let regOk = true;
             if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('inquiries').insert(toSupabaseInquiry(newInq));
               if (error) {
                 showToast('雲端送出失敗：' + error.message);
                 return;
               }
-              await registerClientRecordInCloud('inquiries', newInq.id, editToken);
+              regOk = await registerClientRecordInCloud('inquiries', newInq.id, editToken);
             }
             checkRateLimit('inquiry', 15000, true);
             state.inquiries.unshift(newInq);
@@ -9301,11 +9858,11 @@
             const rateLabel = form.dataset.rateLabel || '';
             form.reset();
             const confirmMsg = rateLabel
-              ? `✓ 已送出預約詢問！待工作室確認檔期並完成預約後，結帳即可享有平台 ${esc(rateLabel)} 優惠（可於「${esc(state.site.navHistory || '紀錄')}」查看）。`
-              : `✓ 已送出預約詢問！待工作室確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '紀錄')}」查看）。`;
+              ? `✓ 已送出預約詢問！待工作室確認檔期並完成預約後，結帳即可享有平台 ${esc(rateLabel)} 優惠（可於「${esc(state.site.navHistory || '紀錄')}」查看與編輯）。`
+              : `✓ 已送出預約詢問！待工作室確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '紀錄')}」查看與編輯）。`;
             const inqBox = document.getElementById('inquiry-box');
             if (inqBox) inqBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">${confirmMsg}</div>`;
-            showToast('預約詢問已送出');
+            showToast(regOk ? '預約詢問已送出' : '預約詢問已送出，但個人通行碼雲端登記失敗，請確認第 1 段 SQL 已執行');
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
@@ -9333,7 +9890,7 @@
           }
           if (!note) { showToast('請填寫想詢問的問題（必填，不可為純空白）'); return; }
 
-          const editToken = generateEditToken();
+          const editToken = getUserManageCode();
           const newInq = {
             id: 'inq-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
             editToken: editToken,
@@ -9350,21 +9907,22 @@
 
           setFormSubmitting(form, true, '送出中...');
           try {
+            let regOk = true;
             if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('inquiries').insert(toSupabaseInquiry(newInq));
               if (error) {
                 showToast('雲端送出失敗：' + error.message);
                 return;
               }
-              await registerClientRecordInCloud('inquiries', newInq.id, editToken);
+              regOk = await registerClientRecordInCloud('inquiries', newInq.id, editToken);
             }
             checkRateLimit('inquiry', 15000, true);
             state.inquiries.unshift(newInq);
             saveState();
             form.reset();
             const collabBox = document.getElementById('collab-inquiry-box');
-            if (collabBox) collabBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '紀錄')}」查看）。</div>`;
-            showToast('聯名套餐詢問已送出');
+            if (collabBox) collabBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '紀錄')}」查看與編輯）。</div>`;
+            showToast(regOk ? '聯名套餐詢問已送出' : '聯名詢問已送出，但個人通行碼雲端登記失敗，請確認第 1 段 SQL 已執行');
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
