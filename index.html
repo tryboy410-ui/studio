@@ -962,9 +962,6 @@
     .hidden { display: none !important; }
   </style>
 </head>
-<body>
-
-  <!-- 頂部導覽列（僅顯示上傳之 Logo 圖片，不重複顯示文字標題） -->
   <header class="topbar">
     <div class="topbar-inner">
       <button class="brand" data-action="go-tab" data-tab="home" aria-label="室嶼 SHIYU 首頁">
@@ -1974,6 +1971,20 @@
         );
       }
 
+      function isSupabaseSchemaOrRlsError(err) {
+        if (!err) return false;
+        const code = String(err.code || '');
+        const msg = String(err.message || '').toLowerCase();
+        return (
+          code === '42P01' || code === '42501' || code === '42703' ||
+          code === 'PGRST204' || code === 'PGRST205' ||
+          msg.includes('does not exist') ||
+          msg.includes('schema cache') ||
+          msg.includes('row-level security') ||
+          msg.includes('permission denied')
+        );
+      }
+
       function clearLegacySupabaseLocalAuth() {
         try {
           for (let i = localStorage.length - 1; i >= 0; i--) {
@@ -2737,6 +2748,9 @@
           if (Array.isArray(state.collaborations) && state.collaborations.length > 0) {
             const { error } = await client.from('collaborations').upsert(state.collaborations.map(toSupabaseCollab));
             if (error) throw error;
+            if (Array.isArray(state.myCollabApplications)) {
+              state.myCollabApplications = state.myCollabApplications.map(a => ({ ...a, localOnly: false }));
+            }
           }
           if (Array.isArray(state.comments) && state.comments.length > 0) {
             const { error } = await client.from('comments').upsert(state.comments.map(toSupabaseComment));
@@ -2744,12 +2758,17 @@
           }
           if (Array.isArray(state.requests) && state.requests.length > 0) {
             const { error: reqUpErr } = await client.from('requests').upsert(state.requests.map(toSupabaseRequest));
-            if (reqUpErr) console.warn('同步 requests 提示：', reqUpErr);
+            if (reqUpErr) {
+              console.warn('同步 requests 提示：', reqUpErr);
+            } else if (Array.isArray(state.myRequests)) {
+              state.myRequests = state.myRequests.map(r => ({ ...r, localOnly: false }));
+            }
           }
           if (Array.isArray(state.inquiries) && state.inquiries.length > 0) {
             const { error } = await client.from('inquiries').upsert(state.inquiries.map(toSupabaseInquiry));
             if (error) throw error;
           }
+          saveState();
           const siteOk = await syncSiteSettingsToSupabase();
           if (!siteOk) throw new Error('site_settings 寫入失敗，請檢查管理員權限');
           const { error: statErr } = await client.from('site_stats').update({
@@ -2863,13 +2882,24 @@
               .filter(Boolean)
               .filter(c => !deletedCollabSet.has(c.id));
             if (sbCollabs.length > 0 || !authed || hasCloudSite || state.collaborations.length === 0) {
-              state.collaborations = mappedCol;
+              const cloudColIds = new Set(mappedCol.map(c => c.id));
+              const localPendingCollabs = getMyCollabApplications()
+                .filter(a => a && a.localOnly && a.status === 'pending' && !cloudColIds.has(a.id) && !deletedCollabSet.has(a.id))
+                .map(a => ({
+                  id: a.id, title: a.title, tag: a.tag, city: a.city, location: a.location,
+                  studioIds: Array.isArray(a.studioIds) ? a.studioIds : [],
+                  origPrice: Number(a.origPrice || 0), comboPrice: Number(a.comboPrice || 0),
+                  certified: false, status: 'pending', coverImage: safeUrl(a.coverImage, ''),
+                  tagline: a.tagline || '', description: a.description || '',
+                  bookingInfo: a.bookingInfo || '', includes: Array.isArray(a.includes) ? a.includes : []
+                }));
+              state.collaborations = [...localPendingCollabs, ...mappedCol];
             }
             if (Array.isArray(state.myCollabApplications)) {
               state.myCollabApplications = state.myCollabApplications.map((app) => {
                 const matched = state.collaborations.find(x => x.id === app.id);
                 if (matched && app.status !== 'withdrawn') {
-                  return { ...app, status: matched.status };
+                  return { ...app, status: matched.status, localOnly: app.localOnly && matched.status === 'pending' };
                 }
                 return app;
               });
@@ -2890,15 +2920,25 @@
           if (reqErr) {
             console.warn('讀取 requests 略過或失敗（若尚未建表可先使用本機紀錄）：', reqErr.message);
           } else if (Array.isArray(sbRequests)) {
-            state.requests = sbRequests
+            const mappedReqs = sbRequests
               .map(normalizeSupabaseRequest)
               .filter(Boolean)
               .filter(r => !deletedRequestSet.has(r.id) && !localHiddenReqSet.has(r.id));
+            const cloudReqIds = new Set(mappedReqs.map(r => r.id));
+            const localOnlyReqs = getMyRequests()
+              .filter(r => r && r.localOnly && r.status !== 'withdrawn' && !cloudReqIds.has(r.id) && !deletedRequestSet.has(r.id) && !localHiddenReqSet.has(r.id))
+              .map(r => ({
+                id: r.id, title: r.title, category: r.category, city: r.city, location: r.location,
+                budget: r.budget, neededDate: r.neededDate, description: r.description,
+                customerName: r.customerName, contact: r.contact, status: r.status,
+                createdAt: r.createdAt, updatedAt: r.updatedAt
+              }));
+            state.requests = [...localOnlyReqs, ...mappedReqs];
             if (Array.isArray(state.myRequests)) {
               state.myRequests = state.myRequests.map((mr) => {
-                const matched = state.requests.find(x => x.id === mr.id);
+                const matched = mappedReqs.find(x => x.id === mr.id);
                 if (matched && mr.status !== 'withdrawn') {
-                  return { ...mr, status: matched.status };
+                  return { ...mr, status: matched.status, localOnly: false };
                 }
                 return mr;
               });
@@ -2960,14 +3000,18 @@
           const isEditingAdmin = (viewMode === 'admin' && (editingStudioId || editingCollabId));
           const activeEl = document.activeElement;
           const isTypingInForm = Boolean(
-            activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) &&
-            (activeEl.closest('#apply-form') || activeEl.closest('#claim-studio-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#admin-token-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-inquiry-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('.filter-bar'))
+            activeEl && (
+              (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) &&
+                (activeEl.closest('#apply-form') || activeEl.closest('#claim-studio-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#admin-token-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-inquiry-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('.filter-bar'))) ||
+              activeEl.closest('#apply-form, #apply-collab-form, #request-form')
+            )
           );
 
           if (!isEditingAdmin && (!isTypingInForm || showDoneToast)) {
             renderAll();
           } else {
             renderFooter();
+            if (viewMode === 'front' && frontTab === 'requests') renderRequestBoardResults();
           }
           if (hasInvalidatedToken && !showDoneToast) {
             showToast(`⚠️ 偵測到管理員已重設通行碼，請於「${state.site.navHistory || '紀錄'}」重新輸入新通行碼登入`);
@@ -3253,6 +3297,7 @@
           return {
             id: cleanText(a.id || ('collab-app-' + idx), 80),
             editToken: cleanText(a.editToken || '', 80),
+            localOnly: Boolean(a.localOnly),
             title: cleanText(a.title || '跨店聯名組合', 80) || '跨店聯名組合',
             tag: cleanText(a.tag || '雙店聯名', 30) || '雙店聯名',
             city: city,
@@ -3313,7 +3358,10 @@
             createdAt: cleanText(r.createdAt || '', 30),
             updatedAt: cleanText(r.updatedAt || '', 30)
           };
-          if (includeToken) item.editToken = cleanText(r.editToken || '', 80);
+          if (includeToken) {
+            item.editToken = cleanText(r.editToken || '', 80);
+            item.localOnly = Boolean(r.localOnly);
+          }
           return item;
         }).filter(r => r.title && r.description && r.customerName && r.contact);
       }
@@ -3597,7 +3645,7 @@
         el.textContent = String(msg || '');
         el.classList.remove('hidden');
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => { el.classList.add('hidden'); }, 3000);
+        toastTimer = setTimeout(() => { el.classList.add('hidden'); }, 3500);
       }
 
       function applyFontSettings() {
@@ -4006,7 +4054,8 @@
           </div>
         `;
       }
-            function renderFront() {
+
+      function renderFront() {
         const main = document.getElementById('main-content');
         if (!main) return;
         const st = state.site;
@@ -4706,8 +4755,7 @@
           `;
         }
       }
-
-      function renderAdminStudioForm() {
+        function renderAdminStudioForm() {
         const d = normalizeStudioListingFields(draftStudio);
         draftStudio = d;
         const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
@@ -5502,7 +5550,8 @@
           renderFront();
         }
       }
-            function updateExpireCountdowns() {
+
+      function updateExpireCountdowns() {
         const els = document.querySelectorAll('[data-expire-countdown]');
         if (els && els.length > 0) {
           let needAdminRefresh = false;
@@ -6598,8 +6647,7 @@
         else if (frontTab === 'saved') renderFront();
         return true;
       }
-
-      window.addEventListener('hashchange', async () => {
+            window.addEventListener('hashchange', async () => {
         if (window.location.hash === lastHandledHash) return;
         lastHandledHash = window.location.hash;
         if (window.location.hash === '#admin') await verifyAdminAuthSession();
@@ -7105,16 +7153,16 @@
             includes: Array.isArray(targetApp.includes) ? targetApp.includes : []
           };
           let cloudRes = await manageClientCollabAppInCloud(id, targetApp.editToken, 'resubmit', rebuiltCollab);
-          if (!cloudRes.ok && isSupabaseConfigured() && !targetApp.editToken) {
-            const newTok = generateEditToken();
-            const { error: insErr } = await getSupabaseClient().from('collaborations').insert(toSupabaseCollab(rebuiltCollab));
+          if (!cloudRes.ok && isSupabaseConfigured()) {
+            const tokToUse = targetApp.editToken || generateEditToken();
+            const { error: insErr } = await getSupabaseClient().from('collaborations').upsert(toSupabaseCollab(rebuiltCollab));
             if (!insErr) {
-              await registerClientRecordInCloud('collaborations', rebuiltCollab.id, newTok);
-              targetApp.editToken = newTok;
+              await registerClientRecordInCloud('collaborations', rebuiltCollab.id, tokToUse);
+              targetApp.editToken = tokToUse;
               cloudRes = { ok: true };
             }
           }
-          state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? { ...a, status: 'pending', editToken: targetApp.editToken || a.editToken || '' } : a);
+          state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? { ...a, status: 'pending', localOnly: !cloudRes.ok, editToken: targetApp.editToken || a.editToken || '' } : a);
           if (!state.collaborations.some(c => c.id === id)) {
             state.collaborations.unshift(rebuiltCollab);
           }
@@ -7263,16 +7311,16 @@
             updatedAt: targetReq.updatedAt || ''
           };
           let cloudRes = await manageClientRequestInCloud(id, targetReq.editToken, 'resubmit', restored);
-          if (!cloudRes.ok && isSupabaseConfigured() && !targetReq.editToken) {
-            const newTok = generateEditToken();
+          if (!cloudRes.ok && isSupabaseConfigured()) {
+            const tokToUse = targetReq.editToken || generateEditToken();
             const { error: insErr } = await getSupabaseClient().from('requests').upsert(toSupabaseRequest(restored));
             if (!insErr) {
-              await registerClientRecordInCloud('requests', restored.id, newTok);
-              targetReq.editToken = newTok;
+              await registerClientRecordInCloud('requests', restored.id, tokToUse);
+              targetReq.editToken = tokToUse;
               cloudRes = { ok: true };
             }
           }
-          state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'open', editToken: targetReq.editToken || r.editToken || '' } : r);
+          state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'open', localOnly: !cloudRes.ok, editToken: targetReq.editToken || r.editToken || '' } : r);
           state.localHiddenRequestIds = (state.localHiddenRequestIds || []).filter(x => x !== id);
           if (!(state.requests || []).some(r => r.id === id)) {
             if (!Array.isArray(state.requests)) state.requests = [];
@@ -7469,7 +7517,7 @@
           }
           state.collaborations = state.collaborations.map(c => c.id === approvedItem.id ? approvedItem : c);
           if (Array.isArray(state.myCollabApplications)) {
-            state.myCollabApplications = state.myCollabApplications.map(a => a.id === approvedItem.id && a.status !== 'withdrawn' ? { ...a, status: 'approved' } : a);
+            state.myCollabApplications = state.myCollabApplications.map(a => a.id === approvedItem.id && a.status !== 'withdrawn' ? { ...a, status: 'approved', localOnly: false } : a);
           }
           saveState(); renderAdmin(); showToast(`已核准「${approvedItem.title}」公開上架！`);
         } else if (act === 'admin-new-collab') {
@@ -7669,7 +7717,7 @@
           else { lineLink.href = '#'; lineLink.classList.add('hidden'); lineEmpty.classList.remove('hidden'); }
         }
         if (igLink && igEmpty) {
-          if (iUrl) { igLink.href = iUrl; igLink.classList.remove('hidden'); lineEmpty && igEmpty.classList.add('hidden'); }
+          if (iUrl) { igLink.href = iUrl; igLink.classList.remove('hidden'); igEmpty.classList.add('hidden'); }
           else { igLink.href = '#'; igLink.classList.add('hidden'); igEmpty.classList.remove('hidden'); }
         }
       }
@@ -8305,6 +8353,15 @@
           if (!rawPriceStr || !Number.isFinite(rawPrice) || rawPrice < 0 || rawPrice > 1000000) {
             showToast('最低起價須為 0 至 1,000,000 之間的數字'); return;
           }
+          const sentSrvRows = form.querySelectorAll('#sent-app-services-list .service-edit-row');
+          if (sentSrvRows.length > 0) {
+            editingSentAppDraft.services = Array.from(sentSrvRows).map((row) => {
+              const nInp = row.querySelector('[data-sent-srv-field="name"]');
+              const pInp = row.querySelector('[data-sent-srv-field="price"]');
+              const dInp = row.querySelector('[data-sent-srv-field="duration"]');
+              return { name: nInp ? nInp.value : '', price: pInp ? pInp.value : '', duration: dInp ? dInp.value : '' };
+            });
+          }
           const rawServices = Array.isArray(editingSentAppDraft.services) ? editingSentAppDraft.services : [];
           if (rawServices.length === 0) { showToast('請至少填寫一項服務項目與價格'); return; }
           const cleanedServices = [];
@@ -8431,6 +8488,14 @@
           if (!bookingInfo) { showToast('請填寫預訂規則與出貨須知'); return; }
           if (!Number.isFinite(origPrice) || origPrice < 0 || !Number.isFinite(comboPrice) || comboPrice < 0) {
             showToast('原價與聯名優惠價須為大於或等於 0 的數字'); return;
+          }
+          const sentIncRows = form.querySelectorAll('#sent-collab-app-includes-list .collab-inc-edit-row');
+          if (sentIncRows.length > 0) {
+            editingSentCollabAppDraft.includes = Array.from(sentIncRows).map((row) => {
+              const sInp = row.querySelector('[data-sent-collab-inc-field="studioName"]');
+              const iInp = row.querySelector('[data-sent-collab-inc-field="item"]');
+              return { studioName: sInp ? sInp.value : '', item: iInp ? iInp.value : '' };
+            });
           }
           const rawIncludes = Array.isArray(editingSentCollabAppDraft.includes) ? editingSentCollabAppDraft.includes : [];
           if (rawIncludes.length === 0) { showToast('請至少填寫一項套餐包含明細'); return; }
@@ -8703,7 +8768,7 @@
           const idx = state.collaborations.findIndex(x => x.id === savedCollab.id);
           if (idx >= 0) state.collaborations[idx] = savedCollab; else state.collaborations.unshift(savedCollab);
           if (Array.isArray(state.myCollabApplications)) {
-            state.myCollabApplications = state.myCollabApplications.map(a => a.id === savedCollab.id && a.status !== 'withdrawn' ? { ...a, status: savedCollab.status } : a);
+            state.myCollabApplications = state.myCollabApplications.map(a => a.id === savedCollab.id && a.status !== 'withdrawn' ? { ...a, status: savedCollab.status, localOnly: false } : a);
           }
           saveState(); editingCollabId = null; draftCollab = null; renderAdmin(); showToast('已儲存並同步跨店合作套餐！');
         } else if (form.id === 'site-edit-form') {
@@ -8819,13 +8884,20 @@
 
           setFormSubmitting(form, true, '發布需求中...');
           try {
+            let savedLocalOnly = false;
             if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('requests').insert(toSupabaseRequest(newReq));
               if (error) {
-                showToast('雲端發布失敗：' + error.message);
-                return;
+                if (isSupabaseSchemaOrRlsError(error)) {
+                  savedLocalOnly = true;
+                  console.warn('requests 尚未開通雲端寫入，已暫存於本機：', error.message);
+                } else {
+                  showToast('雲端發布失敗：' + error.message);
+                  return;
+                }
+              } else {
+                await registerClientRecordInCloud('requests', newReq.id, editToken);
               }
-              await registerClientRecordInCloud('requests', newReq.id, editToken);
             }
             checkRateLimit('request', 15000, true);
             if (!Array.isArray(state.requests)) state.requests = [];
@@ -8834,13 +8906,16 @@
             state.myRequests.unshift({
               ...newReq,
               editToken: editToken,
+              localOnly: savedLocalOnly,
               updatedAt: ''
             });
             saveState();
             form.reset();
             requestSubmittedTitle = newReq.title;
             renderAll();
-            showToast(`已成功發布需求「${newReq.title}」！`);
+            showToast(savedLocalOnly
+              ? `已發布需求「${newReq.title}」（本機暫存；請於 Supabase 建立 requests 表與權限以同步所有裝置）`
+              : `已成功發布需求「${newReq.title}」！`);
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
@@ -8888,6 +8963,15 @@
             showToast('最低起價須為 0 至 1,000,000 之間的數字'); return;
           }
 
+          const srvRows = form.querySelectorAll('#apply-services-list .service-edit-row');
+          if (srvRows.length > 0) {
+            applyDraftServices = Array.from(srvRows).map((row) => {
+              const nInp = row.querySelector('[data-apply-srv-field="name"]');
+              const pInp = row.querySelector('[data-apply-srv-field="price"]');
+              const dInp = row.querySelector('[data-apply-srv-field="duration"]');
+              return { name: nInp ? nInp.value : '', price: pInp ? pInp.value : '', duration: dInp ? dInp.value : '' };
+            });
+          }
           const rawServices = Array.isArray(applyDraftServices) ? applyDraftServices : [];
           if (rawServices.length === 0) {
             showToast('請至少新增並填寫一項服務項目與價格'); return;
@@ -9015,6 +9099,14 @@
           }
           if (!bookingInfo) { showToast('請填寫預訂規則與出貨須知'); return; }
 
+          const incRows = form.querySelectorAll('#apply-collab-includes-list .collab-inc-edit-row');
+          if (incRows.length > 0) {
+            applyCollabDraftIncludes = Array.from(incRows).map((row) => {
+              const sInp = row.querySelector('[data-apply-collab-inc-field="studioName"]');
+              const iInp = row.querySelector('[data-apply-collab-inc-field="item"]');
+              return { studioName: sInp ? sInp.value : '', item: iInp ? iInp.value : '' };
+            });
+          }
           const rawIncludes = Array.isArray(applyCollabDraftIncludes) ? applyCollabDraftIncludes : [];
           if (rawIncludes.length === 0) { showToast('請至少填寫一項套餐包含明細'); return; }
           const cleanedIncludes = [];
@@ -9057,13 +9149,20 @@
 
           setFormSubmitting(form, true, '送出申請中...');
           try {
+            let savedLocalOnly = false;
             if (isSupabaseConfigured()) {
               const { error } = await getSupabaseClient().from('collaborations').insert(toSupabaseCollab(newCollab));
               if (error) {
-                showToast('雲端送出失敗：' + error.message);
-                return;
+                if (isSupabaseSchemaOrRlsError(error)) {
+                  savedLocalOnly = true;
+                  console.warn('collaborations 尚未開通匿名提案寫入，已暫存於本機：', error.message);
+                } else {
+                  showToast('雲端送出失敗：' + error.message);
+                  return;
+                }
+              } else {
+                await registerClientRecordInCloud('collaborations', newCollab.id, editToken);
               }
-              await registerClientRecordInCloud('collaborations', newCollab.id, editToken);
             }
             checkRateLimit('apply_collab', 20000, true);
             state.collaborations.unshift(newCollab);
@@ -9073,6 +9172,7 @@
               description: description,
               contactNote: contactNote,
               editToken: editToken,
+              localOnly: savedLocalOnly,
               createdAt: new Date().toLocaleDateString('zh-TW'),
               updatedAt: ''
             });
@@ -9082,7 +9182,9 @@
             applyCollabDraftIncludes = [{ studioName: '', item: '' }, { studioName: '', item: '' }];
             applyCollabSubmittedTitle = newCollab.title;
             renderAll();
-            showToast(`已送出「${newCollab.title}」跨店合作套餐申請，待審核核准後即可上架！`);
+            showToast(savedLocalOnly
+              ? `已送出「${newCollab.title}」（本機暫存；請於 Supabase 補齊 collaborations status 欄位與匿名提案權限以同步後台）`
+              : `已送出「${newCollab.title}」跨店合作套餐申請，待審核核准後即可上架！`);
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
           } finally {
