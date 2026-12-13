@@ -1049,6 +1049,7 @@
       const LEGACY_KEYS = ['sishixuan_unified_v6', 'sishixuan_unified_v5', 'sishixuan_unified_v4', 'sishixuan_unified_v3'];
       const SESSION_VIEW_KEY = 'shiyu_page_viewed_v1';
       const SESSION_SB_VIEW_KEY = 'shiyu_sb_viewed_v1';
+      const SESSION_VAULT_KEY = 'shiyu_session_vault_v1';
       const SESSION_LOCAL_AUTH_KEY = 'shiyu_local_admin_authed_v1';
       const LOCAL_ADMIN_HASH_KEY = 'shiyu_local_admin_hash_v1';
       const LOGIN_LOCK_KEY = 'shiyu_admin_lock_v1';
@@ -1742,64 +1743,651 @@
         myRequests: [],
         localHiddenCommentIds: [],
         localHiddenRequestIds: [],
+        isPasscodeProtected: false,
         syncPasscode: '',
         syncPasscodeHash: '',
         vaultUpdatedAtMs: 0,
         savedUpdatedAtMs: 0,
         vaultTombstones: { apps: {}, collabs: {}, requests: {}, comments: {} }
       };
-      let state = loadState();
-      recordPageView();
 
-      let isAdminAuthed = getLocalSessionAuth();
-      let viewMode = 'front';
-      let frontTab = 'home';
-      let exploreMode = 'studio';
-      let applyMode = 'studio';
-      let homeHelpRole = 'customer';
-      let adminTab = 'studios';
-      let adminStudioFilter = 'all';
-      let currentStudioId = null;
-      let currentCollabId = null;
-      let editingStudioId = null;
-      let draftStudio = null;
-      let editingCollabId = null;
-      let draftCollab = null;
-      let editingSentAppDraft = null;
-      let editingSentCollabAppDraft = null;
-      let filters = { q: '', city: '全部', district: '全部', category: '全部', budget: '全部', orderStatus: '全部' };
-      let collabFilters = { q: '', city: '全部', tag: '全部' };
-      let requestFilters = { q: '', city: '全部', category: '全部', status: 'open' };
-      let lastHandledHash = '';
-      let pendingAdminPrompt = false;
-      let backdropMouseDownOnSelf = false;
-      let applySubmittedStudioName = '';
-      let applyDraftCoverImage = '';
-      let applyDraftServices = [{ name: '', price: '', duration: '' }];
-      let isProcessingApplyImage = false;
-      let applyCollabSubmittedTitle = '';
-      let applyCollabDraftCoverImage = '';
-      let applyCollabDraftIncludes = [{ studioName: '', item: '' }, { studioName: '', item: '' }];
-      let isProcessingApplyCollabImage = false;
-      let requestSubmittedTitle = '';
-      let showSyncPasscode = false;
-      let passcodeSwitchOpen = false;
-      let passcodeStatusError = '';
-      let passcodeTableMissingWarned = false;
-      const MAX_APPLY_IMG_BYTES = 2 * 1024 * 1024;
-      let adminLockTimer = null;
-      let toastTimer = null;
-      let supabaseClientCache = null;
-      let siteSettingsSyncTimer = null;
-      let realtimeChannel = null;
-      let realtimeSyncTimer = null;
-      let realtimeRetryTimer = null;
-      let lockedScrollY = 0;
-      let lastCloudSyncAt = 0;
-      let isCloudSyncing = false;
-      let pendingCloudSync = false;
+      function createEmptyPersonalState() {
+        return {
+          savedIds: [],
+          compareIds: [],
+          myApplications: [],
+          myCollabApplications: [],
+          myComments: [],
+          myRequests: [],
+          localHiddenCommentIds: [],
+          localHiddenRequestIds: [],
+          syncPasscode: '',
+          syncPasscodeHash: '',
+          vaultUpdatedAtMs: 0,
+          savedUpdatedAtMs: 0,
+          vaultTombstones: { apps: {}, collabs: {}, requests: {}, comments: {} }
+        };
+      }
 
-      function renderOrderTypesCheckboxesHTML(inputName, selectedTypes, idPrefix) {
+      function readSessionVault() {
+        try {
+          const raw = sessionStorage.getItem(SESSION_VAULT_KEY);
+          if (!raw) return null;
+          const p = JSON.parse(raw, safeJsonReviver);
+          if (!p || typeof p !== 'object') return null;
+          return {
+            savedIds: Array.isArray(p.savedIds) ? p.savedIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
+            compareIds: Array.isArray(p.compareIds) ? p.compareIds.map(x => cleanText(x, 80)).filter(Boolean).slice(0, MAX_COMPARE) : [],
+            myApplications: sanitizeSentApplications(p.myApplications),
+            myCollabApplications: sanitizeSentCollabApplications(p.myCollabApplications),
+            myComments: sanitizeSentComments(p.myComments),
+            myRequests: sanitizeRequestsList(p.myRequests, true),
+            localHiddenCommentIds: rawArrClean(p.localHiddenCommentIds),
+            localHiddenRequestIds: rawArrClean(p.localHiddenRequestIds),
+            syncPasscode: cleanText(p.syncPasscode || '', 40),
+            syncPasscodeHash: cleanText(p.syncPasscodeHash || '', 120),
+            vaultUpdatedAtMs: Math.max(0, Number(p.vaultUpdatedAtMs) || 0),
+            savedUpdatedAtMs: Math.max(0, Number(p.savedUpdatedAtMs) || 0),
+            vaultTombstones: sanitizeVaultTombstones(p.vaultTombstones)
+          };
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function writeSessionVaultFromState() {
+        try {
+          if (state && state.isPasscodeProtected && state.syncPasscodeHash) {
+            const sessionPayload = {
+              savedIds: Array.isArray(state.savedIds) ? state.savedIds : [],
+              compareIds: Array.isArray(state.compareIds) ? state.compareIds.slice(0, MAX_COMPARE) : [],
+              myApplications: Array.isArray(state.myApplications) ? state.myApplications : [],
+              myCollabApplications: Array.isArray(state.myCollabApplications) ? state.myCollabApplications : [],
+              myComments: Array.isArray(state.myComments) ? state.myComments : [],
+              myRequests: Array.isArray(state.myRequests) ? state.myRequests : [],
+              localHiddenCommentIds: Array.isArray(state.localHiddenCommentIds) ? state.localHiddenCommentIds : [],
+              localHiddenRequestIds: Array.isArray(state.localHiddenRequestIds) ? state.localHiddenRequestIds : [],
+              syncPasscode: state.syncPasscode || '',
+              syncPasscodeHash: state.syncPasscodeHash || '',
+              vaultUpdatedAtMs: Math.max(0, Number(state.vaultUpdatedAtMs) || 0),
+              savedUpdatedAtMs: Math.max(0, Number(state.savedUpdatedAtMs) || 0),
+              vaultTombstones: ensureVaultTombstones()
+            };
+            sessionStorage.setItem(SESSION_VAULT_KEY, JSON.stringify(sessionPayload));
+          } else {
+            sessionStorage.removeItem(SESSION_VAULT_KEY);
+          }
+        } catch (e) {}
+      }
+
+      function safeJsonReviver(key, value) {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') return undefined;
+        return value;
+      }
+
+      function rawArrClean(arr) {
+        return Array.isArray(arr) ? arr.map(x => cleanText(x, 80)).filter(Boolean) : [];
+      }
+
+      function sanitizeSentApplications(rawApps) {
+        if (!Array.isArray(rawApps)) return [];
+        return rawApps.filter(a => a && typeof a === 'object').map((a, idx) => {
+          const city = normalizeCity(a.city, a.location);
+          const district = cleanText(a.district || extractDistrictFromLocation(city, a.location), 40);
+          return normalizeStudioOrderFields({
+            id: cleanText(a.id || ('studio-app-' + idx), 80),
+            name: cleanText(a.name || '未命名工作室', 40) || '未命名工作室',
+            category: cleanText(a.category || CATEGORIES[0], 40) || CATEGORIES[0],
+            city: city,
+            district: district,
+            location: cleanText(a.location || buildStudioLocation(city, district), 40),
+            address: cleanText(a.address || '', 150),
+            bookingInfo: cleanText(a.bookingInfo || '', 150),
+            minPrice: Math.min(1000000, Math.max(0, Number(a.minPrice) || 0)),
+            tagline: cleanText(a.tagline || '', 180),
+            story: cleanText(a.story || '', 1000),
+            coverImage: safeUrl(a.coverImage, ''),
+            line: cleanText(a.line || '', 100),
+            lineUrl: safeHrefUrl(a.lineUrl),
+            ig: cleanText(a.ig || '', 100),
+            igUrl: safeHrefUrl(a.igUrl),
+            orderStatus: a.orderStatus,
+            orderTypes: a.orderTypes,
+            orderNote: a.orderNote,
+            services: Array.isArray(a.services)
+              ? a.services.filter(sv => sv && typeof sv === 'object').map(sv => ({
+                  name: cleanText(sv.name, 80),
+                  price: cleanText(sv.price, 40),
+                  duration: cleanText(sv.duration, 120)
+                })).filter(sv => sv.name)
+              : [],
+            status: ['pending', 'approved', 'withdrawn'].includes(a.status) ? a.status : 'pending',
+            createdAt: cleanText(a.createdAt || '', 30),
+            updatedAt: cleanText(a.updatedAt || '', 30),
+            updatedAtMs: Math.max(0, Number(a.updatedAtMs) || 0)
+          });
+        });
+      }
+
+      function sanitizeSentCollabApplications(rawApps) {
+        if (!Array.isArray(rawApps)) return [];
+        return rawApps.filter(a => a && typeof a === 'object').map((a, idx) => {
+          const loc = cleanText(a.location || '', 50);
+          const city = normalizeCity(a.city, loc);
+          return {
+            id: cleanText(a.id || ('collab-app-' + idx), 80),
+            localOnly: Boolean(a.localOnly),
+            title: cleanText(a.title || '跨店聯名組合', 80) || '跨店聯名組合',
+            tag: cleanText(a.tag || '雙店聯名', 30) || '雙店聯名',
+            city: city,
+            location: loc || cityLabel(city),
+            studioIds: Array.isArray(a.studioIds) ? a.studioIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
+            origPrice: Math.min(10000000, Math.max(0, Number(a.origPrice) || 0)),
+            comboPrice: Math.min(10000000, Math.max(0, Number(a.comboPrice) || 0)),
+            coverImage: safeUrl(a.coverImage, ''),
+            tagline: cleanText(a.tagline || '', 180),
+            description: cleanText(a.description || '', 1000),
+            bookingInfo: cleanText(a.bookingInfo || '', 150),
+            contactNote: cleanText(a.contactNote || '', 100),
+            includes: Array.isArray(a.includes)
+              ? a.includes.filter(inc => inc && typeof inc === 'object').map(inc => ({
+                  studioName: cleanText(inc.studioName, 40),
+                  item: cleanText(inc.item, 150)
+                })).filter(inc => inc.studioName || inc.item)
+              : [],
+            status: ['pending', 'approved', 'withdrawn'].includes(a.status) ? a.status : 'pending',
+            createdAt: cleanText(a.createdAt || '', 30),
+            updatedAt: cleanText(a.updatedAt || '', 30),
+            updatedAtMs: Math.max(0, Number(a.updatedAtMs) || 0)
+          };
+        });
+      }
+
+      function sanitizeSentComments(rawCmts) {
+        if (!Array.isArray(rawCmts)) return [];
+        return rawCmts.filter(c => c && typeof c === 'object').map((c, idx) => ({
+          id: cleanText(c.id || ('mycmt-' + idx), 80),
+          studioId: cleanText(c.studioId || '', 80),
+          studioName: cleanText(c.studioName || '', 60),
+          author: cleanText(c.author || '', 30),
+          text: cleanText(c.text || '', 300),
+          createdAt: cleanText(c.createdAt || '', 30),
+          updatedAt: cleanText(c.updatedAt || '', 30),
+          updatedAtMs: Math.max(0, Number(c.updatedAtMs) || 0),
+          status: 'active'
+        })).filter(c => c.author && c.text);
+      }
+
+      function sanitizeRequestsList(rawReqs, includeLocalFlag) {
+        if (!Array.isArray(rawReqs)) return [];
+        return rawReqs.filter(r => r && typeof r === 'object').map((r, idx) => {
+          const loc = cleanText(r.location || '', 50);
+          const city = normalizeCity(r.city || '全台皆可', loc);
+          const item = {
+            id: cleanText(r.id || ('req-' + idx), 80),
+            title: cleanText(r.title || '', 60),
+            category: cleanText(r.category || REQUEST_CATEGORIES[0], 40),
+            city: city,
+            location: loc,
+            budget: cleanText(r.budget || '', 40),
+            neededDate: cleanText(r.neededDate || '', 30),
+            description: cleanText(r.description || '', 500),
+            customerName: cleanText(r.customerName || '', 30),
+            contact: cleanText(r.contact || '', 80),
+            status: ['open', 'fulfilled', 'withdrawn'].includes(r.status) ? r.status : 'open',
+            createdAt: cleanText(r.createdAt || '', 30),
+            updatedAt: cleanText(r.updatedAt || '', 30)
+          };
+          if (includeLocalFlag) {
+            item.localOnly = Boolean(r.localOnly);
+            item.updatedAtMs = Math.max(0, Number(r.updatedAtMs) || 0);
+          }
+          return item;
+        }).filter(r => r.title && r.description && r.customerName && r.contact);
+      }
+
+      function mergeTombstoneBuckets(localBucket, cloudBucket) {
+        const merged = {};
+        const lb = (localBucket && typeof localBucket === 'object') ? localBucket : {};
+        const cb = (cloudBucket && typeof cloudBucket === 'object') ? cloudBucket : {};
+        Object.keys(lb).forEach((id) => {
+          const ts = Number(lb[id]) || 0;
+          if (ts > 0) merged[id] = ts;
+        });
+        Object.keys(cb).forEach((id) => {
+          const ts = Number(cb[id]) || 0;
+          if (ts > (merged[id] || 0)) merged[id] = ts;
+        });
+        return merged;
+      }
+
+      function sanitizeVaultTombstones(rawTb) {
+        const tb = (rawTb && typeof rawTb === 'object' && !Array.isArray(rawTb)) ? rawTb : {};
+        return {
+          apps: mergeTombstoneBuckets({}, tb.apps),
+          collabs: mergeTombstoneBuckets({}, tb.collabs),
+          requests: mergeTombstoneBuckets({}, tb.requests),
+          comments: mergeTombstoneBuckets({}, tb.comments)
+        };
+      }
+
+      function sanitizeImportedData(raw) {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+        if (!raw.site || typeof raw.site !== 'object' || !Array.isArray(raw.studios)) return null;
+
+        const cleanSite = {};
+        Object.keys(DEFAULT_DATA.site).forEach((k) => {
+          const defVal = DEFAULT_DATA.site[k];
+          const srcVal = raw.site[k];
+          if (k === 'studioListings' || k === 'deletedStudioIds' || k === 'deletedCollabIds' || k === 'deletedCommentIds' || k === 'deletedRequestIds') return;
+          if (k === 'heroImg1' || k === 'heroImg2' || k === 'heroImg3') {
+            cleanSite[k] = safeUrl(srcVal !== undefined ? srcVal : defVal, defVal);
+          } else if (k === 'defaultDiscountRate') {
+            cleanSite[k] = srcVal !== undefined ? Math.min(1, Math.max(0.1, Number(srcVal) || 0.9)) : defVal;
+          } else if (Array.isArray(defVal)) {
+            cleanSite[k] = Array.isArray(srcVal)
+              ? defVal.map((fb, idx) => ({
+                  title: cleanText(srcVal[idx] && srcVal[idx].title !== undefined ? srcVal[idx].title : fb.title, 120),
+                  desc: cleanText(srcVal[idx] && srcVal[idx].desc !== undefined ? srcVal[idx].desc : fb.desc, 300)
+                }))
+              : defVal.map(x => ({ ...x }));
+          } else {
+            cleanSite[k] = cleanText(srcVal !== undefined ? srcVal : defVal, 300);
+          }
+        });
+        if (cleanSite.profileBadge === '創始工作室招募計畫') cleanSite.profileBadge = '';
+
+        cleanSite.studioListings = {};
+        if (raw.site.studioListings && typeof raw.site.studioListings === 'object') {
+          Object.keys(raw.site.studioListings).forEach((sid) => {
+            const rec = raw.site.studioListings[sid];
+            if (rec && typeof rec === 'object') {
+              const norm = normalizeStudioListingFields(rec);
+              cleanSite.studioListings[cleanText(sid, 80)] = {
+                listingPlan: norm.listingPlan,
+                paymentStatus: norm.paymentStatus,
+                listingExpiresAt: norm.listingExpiresAt,
+                listingNote: norm.listingNote,
+                updatedAt: cleanText(rec.updatedAt || '', 30)
+              };
+            }
+          });
+        }
+
+        cleanSite.deletedStudioIds = Array.isArray(raw.site.deletedStudioIds)
+          ? raw.site.deletedStudioIds.map(x => cleanText(x, 80)).filter(Boolean)
+          : [];
+        cleanSite.deletedCollabIds = Array.isArray(raw.site.deletedCollabIds)
+          ? raw.site.deletedCollabIds.map(x => cleanText(x, 80)).filter(Boolean)
+          : [];
+        cleanSite.deletedCommentIds = Array.isArray(raw.site.deletedCommentIds)
+          ? raw.site.deletedCommentIds.map(x => cleanText(x, 80)).filter(Boolean)
+          : [];
+        cleanSite.deletedRequestIds = Array.isArray(raw.site.deletedRequestIds)
+          ? raw.site.deletedRequestIds.map(x => cleanText(x, 80)).filter(Boolean)
+          : [];
+        const deletedSet = new Set(cleanSite.deletedStudioIds);
+        const deletedCollabSet = new Set(cleanSite.deletedCollabIds);
+        const deletedCommentSet = new Set(cleanSite.deletedCommentIds);
+        const deletedRequestSet = new Set(cleanSite.deletedRequestIds);
+
+        const cleanStudios = raw.studios.filter(s => s && typeof s === 'object' && s.status !== 'deleted').map((s, idx) => {
+          const loc = cleanText(s.location || '', 40);
+          const dr = s.discountRate;
+          const discVal = (dr === 'default' || dr === undefined || dr === null || dr === '')
+            ? 'default' : Math.min(1, Math.max(0.1, Number(dr) || 0.9));
+          return normalizeStudioListingFields({
+            id: cleanText(s.id || ('studio-imp-' + idx), 80),
+            name: cleanText(s.name || '未命名工作室', 40) || '未命名工作室',
+            category: cleanText(s.category || CATEGORIES[0], 40) || CATEGORIES[0],
+            city: normalizeCity(s.city, loc),
+            location: loc || normalizeCity(s.city, ''),
+            address: cleanText(s.address || '', 150),
+            style: cleanText(s.style || '', 30),
+            minPrice: Math.min(1000000, Math.max(0, Number(s.minPrice) || 0)),
+            baseSavedCount: Math.max(0, Number(s.baseSavedCount) || 0),
+            certified: Boolean(s.certified),
+            status: s.status === 'pending' ? 'pending' : 'approved',
+            discountRate: discVal,
+            tagline: cleanText(s.tagline || '', 180),
+            story: cleanText(s.story || '', 1000),
+            coverImage: safeUrl(s.coverImage, ''),
+            bookingInfo: cleanText(s.bookingInfo || '', 150),
+            ig: cleanText(s.ig || '', 100),
+            igUrl: safeHrefUrl(s.igUrl),
+            line: cleanText(s.line || '', 100),
+            lineUrl: safeHrefUrl(s.lineUrl),
+            listingPlan: cleanText(s.listingPlan || 'unset', 30),
+            paymentStatus: cleanText(s.paymentStatus || 'unpaid', 30),
+            listingExpiresAt: cleanText(s.listingExpiresAt || '', 30),
+            listingNote: cleanText(s.listingNote || '', 150),
+            orderStatus: s.orderStatus,
+            orderTypes: s.orderTypes,
+            orderNote: s.orderNote,
+            services: Array.isArray(s.services)
+              ? s.services.filter(sv => sv && typeof sv === 'object').map(sv => ({
+                  name: cleanText(sv.name, 80),
+                  price: cleanText(sv.price, 40),
+                  duration: cleanText(sv.duration, 120)
+                })).filter(sv => sv.name)
+              : []
+          });
+        }).filter(s => !deletedSet.has(s.id));
+
+        const mergedStudios = applyListingMetaToStudios(cleanStudios, cleanSite.studioListings);
+        const studioIdSet = new Set(mergedStudios.map(s => s.id));
+        const cleanCollabs = Array.isArray(raw.collaborations)
+          ? raw.collaborations.filter(c => c && typeof c === 'object' && c.status !== 'deleted').map((c, idx) => {
+              const loc = cleanText(c.location || '', 50);
+              return {
+                id: cleanText(c.id || ('collab-imp-' + idx), 80),
+                title: cleanText(c.title || '跨店聯名組合', 80),
+                tag: cleanText(c.tag || '雙店聯名', 30),
+                city: normalizeCity(c.city, loc),
+                location: loc || normalizeCity(c.city, ''),
+                studioIds: Array.isArray(c.studioIds)
+                  ? c.studioIds.map(id => cleanText(id, 80)).filter(id => studioIdSet.has(id)) : [],
+                origPrice: Math.min(10000000, Math.max(0, Number(c.origPrice) || 0)),
+                comboPrice: Math.min(10000000, Math.max(0, Number(c.comboPrice) || 0)),
+                certified: Boolean(c.certified),
+                status: c.status === 'pending' ? 'pending' : 'approved',
+                coverImage: safeUrl(c.coverImage, ''),
+                tagline: cleanText(c.tagline || '', 180),
+                description: cleanText(c.description || '', 1000),
+                bookingInfo: cleanText(c.bookingInfo || '', 150),
+                includes: Array.isArray(c.includes)
+                  ? c.includes.filter(inc => inc && typeof inc === 'object').map(inc => ({
+                      studioName: cleanText(inc.studioName, 40),
+                      item: cleanText(inc.item, 150)
+                    })).filter(inc => inc.studioName || inc.item)
+                  : []
+              };
+            }).filter(c => !deletedCollabSet.has(c.id))
+          : [];
+
+        const cleanFontSizes = { ...DEFAULT_FONT_SIZES };
+        if (raw.fontSizes && typeof raw.fontSizes === 'object') {
+          Object.keys(DEFAULT_FONT_SIZES).forEach((k) => {
+            const cfg = FONT_CONFIG_MAP[k];
+            const val = Number(raw.fontSizes[k]);
+            if (cfg && Number.isFinite(val)) {
+              cleanFontSizes[k] = Math.min(cfg.max, Math.max(cfg.min, Math.round(val)));
+            }
+          });
+        }
+
+        const rawScale = Number(raw.fontScale);
+        const cleanFontScale = [0.9, 1, 1.15, 1.3].includes(rawScale) ? rawScale : 1;
+        const cleanSavedIds = Array.isArray(raw.savedIds) ? raw.savedIds.map(id => cleanText(id, 80)).filter(id => studioIdSet.has(id)) : [];
+        const cleanCompareIds = Array.isArray(raw.compareIds) ? raw.compareIds.map(id => cleanText(id, 80)).filter(id => studioIdSet.has(id)).slice(0, MAX_COMPARE) : [];
+        const cleanInquiries = Array.isArray(raw.inquiries)
+          ? raw.inquiries.filter(inq => inq && typeof inq === 'object').map((inq, idx) => ({
+              id: cleanText(inq.id || ('inq-imp-' + idx), 80),
+              studioName: cleanText(inq.studioName || '', 80),
+              service: cleanText(inq.service || '', 120),
+              customerName: cleanText(inq.customerName || '', 30),
+              contact: cleanText(inq.contact || '', 40),
+              datePref: cleanText(inq.datePref || '未指定日期', 30),
+              note: cleanText(inq.note || '', 300),
+              createdAt: cleanText(inq.createdAt || '', 30),
+              updatedAt: cleanText(inq.updatedAt || '', 30),
+              status: ['待回覆', '已聯繫確認', '已完成', '已收回'].includes(inq.status) ? inq.status : '待回覆'
+            }))
+          : [];
+        const cleanComments = Array.isArray(raw.comments)
+          ? raw.comments.filter(cmt => cmt && typeof cmt === 'object').map((cmt, idx) => ({
+              id: cleanText(cmt.id || ('cmt-imp-' + idx), 80),
+              studioId: cleanText(cmt.studioId || '', 80),
+              studioName: cleanText(cmt.studioName || '', 60),
+              author: cleanText(cmt.author || '', 30),
+              text: cleanText(cmt.text || '', 300),
+              createdAt: cleanText(cmt.createdAt || '', 30)
+            })).filter(cmt => cmt.author && cmt.text && !deletedCommentSet.has(cmt.id))
+          : [];
+        const cleanRequests = sanitizeRequestsList(raw.requests, false).filter(r => r.status !== 'withdrawn' && !deletedRequestSet.has(r.id));
+
+        return {
+          fontScale: cleanFontScale,
+          fontSizes: cleanFontSizes,
+          stats: buildStatsState(raw.stats),
+          site: cleanSite,
+          studios: mergedStudios,
+          collaborations: cleanCollabs,
+          savedIds: cleanSavedIds,
+          compareIds: cleanCompareIds,
+          inquiries: cleanInquiries,
+          comments: cleanComments,
+          requests: cleanRequests,
+          myApplications: sanitizeSentApplications(raw.myApplications),
+          myCollabApplications: sanitizeSentCollabApplications(raw.myCollabApplications),
+          myComments: sanitizeSentComments(raw.myComments),
+          myRequests: sanitizeRequestsList(raw.myRequests, true),
+          localHiddenCommentIds: rawArrClean(raw.localHiddenCommentIds),
+          localHiddenRequestIds: rawArrClean(raw.localHiddenRequestIds),
+          isPasscodeProtected: Boolean(raw.isPasscodeProtected),
+          syncPasscode: cleanText(raw.syncPasscode || '', 40),
+          syncPasscodeHash: cleanText(raw.syncPasscodeHash || '', 120),
+          vaultUpdatedAtMs: Math.max(0, Number(raw.vaultUpdatedAtMs) || 0),
+          savedUpdatedAtMs: Math.max(0, Number(raw.savedUpdatedAtMs) || 0),
+          vaultTombstones: sanitizeVaultTombstones(raw.vaultTombstones)
+        };
+      }
+
+      function upgradeBrandText(str) {
+        return String(str || '').replace(/私室選/g, '室嶼 SHIYU');
+      }
+
+      function buildSiteState(ps, migrateBrand) {
+        ps = ps || {};
+        const rawListings = (ps.studioListings && typeof ps.studioListings === 'object' && !Array.isArray(ps.studioListings)) ? ps.studioListings : {};
+        const cleanListings = {};
+        Object.keys(rawListings).forEach((sid) => {
+          const rec = rawListings[sid];
+          if (rec && typeof rec === 'object') {
+            const norm = normalizeStudioListingFields(rec);
+            cleanListings[cleanText(sid, 80)] = {
+              listingPlan: norm.listingPlan,
+              paymentStatus: norm.paymentStatus,
+              listingExpiresAt: norm.listingExpiresAt,
+              listingNote: norm.listingNote,
+              updatedAt: cleanText(rec.updatedAt || '', 30)
+            };
+          }
+        });
+
+        const merged = {
+          ...DEFAULT_DATA.site,
+          ...ps,
+          heroImg1: safeUrl(ps.heroImg1 !== undefined ? ps.heroImg1 : DEFAULT_DATA.site.heroImg1, DEFAULT_DATA.site.heroImg1),
+          heroImg2: safeUrl(ps.heroImg2 !== undefined ? ps.heroImg2 : DEFAULT_DATA.site.heroImg2, DEFAULT_DATA.site.heroImg2),
+          heroImg3: safeUrl(ps.heroImg3 !== undefined ? ps.heroImg3 : DEFAULT_DATA.site.heroImg3, DEFAULT_DATA.site.heroImg3),
+          defaultDiscountRate: ps.defaultDiscountRate !== undefined ? Number(ps.defaultDiscountRate) : DEFAULT_DATA.site.defaultDiscountRate,
+          promoBannerText: ps.promoBannerText !== undefined ? ps.promoBannerText : DEFAULT_DATA.site.promoBannerText,
+          principles: Array.isArray(ps.principles) && ps.principles.length > 0 ? ps.principles : DEFAULT_DATA.site.principles,
+          helpCustomerItems: Array.isArray(ps.helpCustomerItems) ? ps.helpCustomerItems : DEFAULT_DATA.site.helpCustomerItems,
+          helpStudioItems: Array.isArray(ps.helpStudioItems) ? ps.helpStudioItems : DEFAULT_DATA.site.helpStudioItems,
+          studioListings: cleanListings,
+          deletedStudioIds: Array.isArray(ps.deletedStudioIds) ? ps.deletedStudioIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
+          deletedCollabIds: Array.isArray(ps.deletedCollabIds) ? ps.deletedCollabIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
+          deletedCommentIds: Array.isArray(ps.deletedCommentIds) ? ps.deletedCommentIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
+          deletedRequestIds: Array.isArray(ps.deletedRequestIds) ? ps.deletedRequestIds.map(x => cleanText(x, 80)).filter(Boolean) : []
+        };
+        if (merged.profileBadge === '創始工作室招募計畫') {
+          merged.profileBadge = '';
+        }
+        if (
+          merged.profileSub === '送出後會先進入待審核清單，經人工審核核准後即可公開顯示並授予優質認證。' ||
+          merged.profileSub === '送出後會立即新增至工作室清單，經審核後即可授予優質認證。'
+        ) {
+          merged.profileSub = '';
+        }
+        if (migrateBrand) {
+          if (!ps.brandName || ps.brandName === '私室選') merged.brandName = DEFAULT_DATA.site.brandName;
+          if (ps.promoBannerText) merged.promoBannerText = upgradeBrandText(ps.promoBannerText);
+          if (ps.profileTitle) merged.profileTitle = upgradeBrandText(ps.profileTitle);
+          if (ps.whyDesc2) merged.whyDesc2 = upgradeBrandText(ps.whyDesc2);
+        }
+        return merged;
+      }
+
+      function buildStatsState(pStats) {
+        const s = (pStats && typeof pStats === 'object') ? pStats : {};
+        return {
+          totalViews: Math.max(0, Number(s.totalViews) || 0),
+          todayViews: Math.max(0, Number(s.todayViews) || 0),
+          todayDate: String(s.todayDate || ''),
+          showPublic: s.showPublic !== false
+        };
+      }
+
+      function normalizeListCities(list) {
+        return (list || [])
+          .filter(item => item && item.status !== 'deleted')
+          .map((item) => normalizeStudioListingFields({
+            ...item,
+            city: normalizeCity(item.city, item.location),
+            status: item.status === 'pending' ? 'pending' : 'approved',
+            coverImage: safeUrl(item.coverImage, ''),
+            igUrl: item.igUrl !== undefined ? safeHrefUrl(item.igUrl) : item.igUrl,
+            lineUrl: item.lineUrl !== undefined ? safeHrefUrl(item.lineUrl) : item.lineUrl
+          }));
+      }
+
+      function loadState() {
+        const fallback = JSON.parse(JSON.stringify(DEFAULT_DATA));
+        let rawText = null;
+        let isLegacy = false;
+        try {
+          rawText = localStorage.getItem(STORAGE_KEY);
+          if (!rawText) {
+            for (let i = 0; i < LEGACY_KEYS.length; i++) {
+              const leg = localStorage.getItem(LEGACY_KEYS[i]);
+              if (leg) { rawText = leg; isLegacy = true; break; }
+            }
+          }
+        } catch (e) { return fallback; }
+        if (!rawText) return fallback;
+
+        try {
+          const parsed = JSON.parse(rawText, safeJsonReviver);
+          if (!parsed || typeof parsed !== 'object') return fallback;
+          const rawScale = Number(parsed.fontScale);
+          const fontSizes = { ...DEFAULT_FONT_SIZES };
+          if (parsed.fontSizes && typeof parsed.fontSizes === 'object') {
+            Object.keys(DEFAULT_FONT_SIZES).forEach((k) => {
+              const cfg = FONT_CONFIG_MAP[k];
+              const v = Number(parsed.fontSizes[k]);
+              if (cfg && Number.isFinite(v)) fontSizes[k] = Math.min(cfg.max, Math.max(cfg.min, Math.round(v)));
+            });
+          }
+          const builtSite = buildSiteState(parsed.site, isLegacy);
+          const deletedSet = new Set(Array.isArray(builtSite.deletedStudioIds) ? builtSite.deletedStudioIds : []);
+          const deletedCollabSet = new Set(Array.isArray(builtSite.deletedCollabIds) ? builtSite.deletedCollabIds : []);
+          const deletedCommentSet = new Set(Array.isArray(builtSite.deletedCommentIds) ? builtSite.deletedCommentIds : []);
+          const deletedRequestSet = new Set(Array.isArray(builtSite.deletedRequestIds) ? builtSite.deletedRequestIds : []);
+          const loadedStudios = Array.isArray(parsed.studios)
+            ? applyListingMetaToStudios(normalizeListCities(parsed.studios).filter(s => !deletedSet.has(s.id)), builtSite.studioListings)
+            : fallback.studios;
+          const loadedCollabs = Array.isArray(parsed.collaborations)
+            ? normalizeListCities(parsed.collaborations).filter(c => !deletedCollabSet.has(c.id))
+            : fallback.collaborations;
+          const loadedComments = Array.isArray(parsed.comments)
+            ? parsed.comments.filter(c => c && !deletedCommentSet.has(c.id))
+            : fallback.comments;
+          const loadedRequests = sanitizeRequestsList(parsed.requests, false).filter(r => r.status !== 'withdrawn' && !deletedRequestSet.has(r.id));
+
+          const isProtected = Boolean(parsed.isPasscodeProtected);
+          let personal = null;
+          if (isProtected) {
+            personal = readSessionVault() || createEmptyPersonalState();
+          } else {
+            personal = {
+              savedIds: Array.isArray(parsed.savedIds) ? parsed.savedIds : fallback.savedIds,
+              compareIds: Array.isArray(parsed.compareIds) ? parsed.compareIds.slice(0, MAX_COMPARE) : [],
+              myApplications: sanitizeSentApplications(parsed.myApplications),
+              myCollabApplications: sanitizeSentCollabApplications(parsed.myCollabApplications),
+              myComments: sanitizeSentComments(parsed.myComments),
+              myRequests: sanitizeRequestsList(parsed.myRequests, true),
+              localHiddenCommentIds: rawArrClean(parsed.localHiddenCommentIds),
+              localHiddenRequestIds: rawArrClean(parsed.localHiddenRequestIds),
+              syncPasscode: '',
+              syncPasscodeHash: '',
+              vaultUpdatedAtMs: Math.max(0, Number(parsed.vaultUpdatedAtMs) || 0),
+              savedUpdatedAtMs: Math.max(0, Number(parsed.savedUpdatedAtMs) || 0),
+              vaultTombstones: sanitizeVaultTombstones(parsed.vaultTombstones)
+            };
+          }
+
+          return {
+            fontScale: [0.9, 1, 1.15, 1.3].includes(rawScale) ? rawScale : 1,
+            fontSizes: fontSizes,
+            stats: buildStatsState(parsed.stats),
+            site: builtSite,
+            studios: loadedStudios,
+            collaborations: loadedCollabs,
+            inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
+            comments: loadedComments,
+            requests: loadedRequests,
+            isPasscodeProtected: isProtected,
+            ...personal
+          };
+        } catch (e) { return fallback; }
+      }
+
+      function saveState() {
+        try {
+          writeSessionVaultFromState();
+          if (state && state.isPasscodeProtected) {
+            const localCopy = {
+              ...state,
+              ...createEmptyPersonalState(),
+              isPasscodeProtected: true
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(localCopy));
+          } else {
+            const localCopy = {
+              ...state,
+              isPasscodeProtected: false,
+              syncPasscode: '',
+              syncPasscodeHash: ''
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(localCopy));
+          }
+        } catch (e) {}
+      }
+
+      function recordPageView() {
+        let alreadyCounted = false;
+        try { alreadyCounted = sessionStorage.getItem(SESSION_VIEW_KEY) === '1'; } catch (e) {}
+        if (alreadyCounted) return;
+
+        const today = getTodayDateStr();
+        if (!state.stats || typeof state.stats !== 'object') {
+          state.stats = { totalViews: 0, todayViews: 0, todayDate: today, showPublic: true };
+        }
+        if (state.stats.todayDate !== today) {
+          state.stats.todayDate = today;
+          state.stats.todayViews = 0;
+        }
+        state.stats.totalViews = Math.max(0, Number(state.stats.totalViews) || 0) + 1;
+        state.stats.todayViews = Math.max(0, Number(state.stats.todayViews) || 0) + 1;
+        try { sessionStorage.setItem(SESSION_VIEW_KEY, '1'); } catch (e) {}
+        saveState();
+      }
+
+      if (state.isPasscodeProtected) {
+        saveState();
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = String(msg || '');
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { el.classList.add('hidden'); }, 3500);
+      }
+            function renderOrderTypesCheckboxesHTML(inputName, selectedTypes, idPrefix) {
         const selSet = new Set(Array.isArray(selectedTypes) ? selectedTypes : []);
         return `
           <div class="studio-check-grid" id="${esc(idPrefix || (inputName + '-grid'))}">
@@ -2080,21 +2668,6 @@
         if (tb[bucket]) tb[bucket][id] = Date.now();
       }
 
-      function mergeTombstoneBuckets(localBucket, cloudBucket) {
-        const merged = {};
-        const lb = (localBucket && typeof localBucket === 'object') ? localBucket : {};
-        const cb = (cloudBucket && typeof cloudBucket === 'object') ? cloudBucket : {};
-        Object.keys(lb).forEach((id) => {
-          const ts = Number(lb[id]) || 0;
-          if (ts > 0) merged[id] = ts;
-        });
-        Object.keys(cb).forEach((id) => {
-          const ts = Number(cb[id]) || 0;
-          if (ts > (merged[id] || 0)) merged[id] = ts;
-        });
-        return merged;
-      }
-
       function mergeRecordArrays(localArr, cloudArr, mergedBucketTomb) {
         const map = new Map();
         const ingest = (arr, isCloud) => {
@@ -2294,7 +2867,7 @@
       }
 
       async function syncPasscodeVaultToCloud(silent) {
-        if (!isSupabaseConfigured() || !state.syncPasscodeHash) return false;
+        if (!isSupabaseConfigured() || !state.isPasscodeProtected || !state.syncPasscodeHash) return false;
         const client = getSupabaseClient();
         if (!client) return false;
         try {
@@ -2303,17 +2876,13 @@
           saveState();
           const { error } = await client.from('passcode_vaults').upsert({
             passcode_hash: state.syncPasscodeHash,
-            vault_data: payload,
+            payload: payload,
             updated_at: new Date().toISOString()
           });
           if (error) {
             console.warn('同步通行碼紀錄失敗：', error.message);
             if (!silent) {
-              if (isSupabaseSchemaOrRlsError(error)) {
-                showToast('尚未建立 passcode_vaults 雲端同步資料表，目前僅儲存於本機');
-              } else {
-                showToast('通行碼雲端同步失敗：' + error.message);
-              }
+              showToast('通行碼雲端同步失敗：' + error.message);
             }
             return false;
           }
@@ -2325,24 +2894,21 @@
       }
 
       async function pullAndMergePasscodeVault() {
-        if (!isSupabaseConfigured() || !state.syncPasscodeHash) return { ok: false };
+        if (!isSupabaseConfigured() || !state.isPasscodeProtected || !state.syncPasscodeHash) return { ok: false };
         const client = getSupabaseClient();
         if (!client) return { ok: false };
         try {
           const { data, error } = await client
             .from('passcode_vaults')
-            .select('passcode_hash, vault_data, updated_at')
+            .select('passcode_hash, payload, updated_at')
             .eq('passcode_hash', state.syncPasscodeHash)
             .maybeSingle();
           if (error) {
-            if (isSupabaseSchemaOrRlsError(error) && !passcodeTableMissingWarned) {
-              passcodeTableMissingWarned = true;
-              console.warn('passcode_vaults 尚未建表或無讀取權限：', error.message);
-            }
+            console.warn('讀取通行碼紀錄失敗：', error.message);
             return { ok: false, error: error };
           }
-          if (data && data.vault_data) {
-            const res = mergeCloudVaultIntoState(data.vault_data, false);
+          if (data && data.payload) {
+            const res = mergeCloudVaultIntoState(data.payload, false);
             if (res.needPushBack) {
               await syncPasscodeVaultToCloud(true);
             }
@@ -2801,7 +3367,7 @@
             .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, scheduleRealtimeCloudSync)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings' }, scheduleRealtimeCloudSync)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'passcode_vaults' }, (payload) => {
-              if (state.syncPasscodeHash && payload && ((payload.new && payload.new.passcode_hash === state.syncPasscodeHash) || (payload.old && payload.old.passcode_hash === state.syncPasscodeHash))) {
+              if (state.isPasscodeProtected && state.syncPasscodeHash && payload && ((payload.new && payload.new.passcode_hash === state.syncPasscodeHash) || (payload.old && payload.old.passcode_hash === state.syncPasscodeHash))) {
                 scheduleRealtimeCloudSync();
               }
             })
@@ -2914,7 +3480,8 @@
           return false;
         }
       }
-            async function syncFromSupabase(showDoneToast) {
+
+      async function syncFromSupabase(showDoneToast) {
         const client = getSupabaseClient();
         if (!client) return;
         if (isCloudSyncing) {
@@ -3020,7 +3587,7 @@
             state.requests = mappedReqs;
           }
 
-          if (state.syncPasscodeHash) {
+          if (state.isPasscodeProtected && state.syncPasscodeHash) {
             await pullAndMergePasscodeVault();
           }
           reconcilePersonalRecordsWithPublicLists();
@@ -3262,532 +3829,6 @@
         const valid = ids.map(id => approved.find(s => s.id === id)).filter(Boolean).slice(0, MAX_COMPARE);
         if (valid.length !== ids.length) state.compareIds = valid.map(s => s.id);
         return valid;
-      }
-
-      function upgradeBrandText(str) {
-        return String(str || '').replace(/私室選/g, '室嶼 SHIYU');
-      }
-
-      function buildSiteState(ps, migrateBrand) {
-        ps = ps || {};
-        const rawListings = (ps.studioListings && typeof ps.studioListings === 'object' && !Array.isArray(ps.studioListings)) ? ps.studioListings : {};
-        const cleanListings = {};
-        Object.keys(rawListings).forEach((sid) => {
-          const rec = rawListings[sid];
-          if (rec && typeof rec === 'object') {
-            const norm = normalizeStudioListingFields(rec);
-            cleanListings[cleanText(sid, 80)] = {
-              listingPlan: norm.listingPlan,
-              paymentStatus: norm.paymentStatus,
-              listingExpiresAt: norm.listingExpiresAt,
-              listingNote: norm.listingNote,
-              updatedAt: cleanText(rec.updatedAt || '', 30)
-            };
-          }
-        });
-
-        const merged = {
-          ...DEFAULT_DATA.site,
-          ...ps,
-          heroImg1: safeUrl(ps.heroImg1 !== undefined ? ps.heroImg1 : DEFAULT_DATA.site.heroImg1, DEFAULT_DATA.site.heroImg1),
-          heroImg2: safeUrl(ps.heroImg2 !== undefined ? ps.heroImg2 : DEFAULT_DATA.site.heroImg2, DEFAULT_DATA.site.heroImg2),
-          heroImg3: safeUrl(ps.heroImg3 !== undefined ? ps.heroImg3 : DEFAULT_DATA.site.heroImg3, DEFAULT_DATA.site.heroImg3),
-          defaultDiscountRate: ps.defaultDiscountRate !== undefined ? Number(ps.defaultDiscountRate) : DEFAULT_DATA.site.defaultDiscountRate,
-          promoBannerText: ps.promoBannerText !== undefined ? ps.promoBannerText : DEFAULT_DATA.site.promoBannerText,
-          principles: Array.isArray(ps.principles) && ps.principles.length > 0 ? ps.principles : DEFAULT_DATA.site.principles,
-          helpCustomerItems: Array.isArray(ps.helpCustomerItems) ? ps.helpCustomerItems : DEFAULT_DATA.site.helpCustomerItems,
-          helpStudioItems: Array.isArray(ps.helpStudioItems) ? ps.helpStudioItems : DEFAULT_DATA.site.helpStudioItems,
-          studioListings: cleanListings,
-          deletedStudioIds: Array.isArray(ps.deletedStudioIds) ? ps.deletedStudioIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
-          deletedCollabIds: Array.isArray(ps.deletedCollabIds) ? ps.deletedCollabIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
-          deletedCommentIds: Array.isArray(ps.deletedCommentIds) ? ps.deletedCommentIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
-          deletedRequestIds: Array.isArray(ps.deletedRequestIds) ? ps.deletedRequestIds.map(x => cleanText(x, 80)).filter(Boolean) : []
-        };
-        if (merged.profileBadge === '創始工作室招募計畫') {
-          merged.profileBadge = '';
-        }
-        if (
-          merged.profileSub === '送出後會先進入待審核清單，經人工審核核准後即可公開顯示並授予優質認證。' ||
-          merged.profileSub === '送出後會立即新增至工作室清單，經審核後即可授予優質認證。'
-        ) {
-          merged.profileSub = '';
-        }
-        if (migrateBrand) {
-          if (!ps.brandName || ps.brandName === '私室選') merged.brandName = DEFAULT_DATA.site.brandName;
-          if (ps.promoBannerText) merged.promoBannerText = upgradeBrandText(ps.promoBannerText);
-          if (ps.profileTitle) merged.profileTitle = upgradeBrandText(ps.profileTitle);
-          if (ps.whyDesc2) merged.whyDesc2 = upgradeBrandText(ps.whyDesc2);
-        }
-        return merged;
-      }
-
-      function buildStatsState(pStats) {
-        const s = (pStats && typeof pStats === 'object') ? pStats : {};
-        return {
-          totalViews: Math.max(0, Number(s.totalViews) || 0),
-          todayViews: Math.max(0, Number(s.todayViews) || 0),
-          todayDate: String(s.todayDate || ''),
-          showPublic: s.showPublic !== false
-        };
-      }
-
-      function recordPageView() {
-        let alreadyCounted = false;
-        try { alreadyCounted = sessionStorage.getItem(SESSION_VIEW_KEY) === '1'; } catch (e) {}
-        if (alreadyCounted) return;
-
-        const today = getTodayDateStr();
-        if (!state.stats || typeof state.stats !== 'object') {
-          state.stats = { totalViews: 0, todayViews: 0, todayDate: today, showPublic: true };
-        }
-        if (state.stats.todayDate !== today) {
-          state.stats.todayDate = today;
-          state.stats.todayViews = 0;
-        }
-        state.stats.totalViews = Math.max(0, Number(state.stats.totalViews) || 0) + 1;
-        state.stats.todayViews = Math.max(0, Number(state.stats.todayViews) || 0) + 1;
-        try { sessionStorage.setItem(SESSION_VIEW_KEY, '1'); } catch (e) {}
-        saveState();
-      }
-
-      function normalizeListCities(list) {
-        return (list || [])
-          .filter(item => item && item.status !== 'deleted')
-          .map((item) => normalizeStudioListingFields({
-            ...item,
-            city: normalizeCity(item.city, item.location),
-            status: item.status === 'pending' ? 'pending' : 'approved',
-            coverImage: safeUrl(item.coverImage, ''),
-            igUrl: item.igUrl !== undefined ? safeHrefUrl(item.igUrl) : item.igUrl,
-            lineUrl: item.lineUrl !== undefined ? safeHrefUrl(item.lineUrl) : item.lineUrl
-          }));
-      }
-
-      function safeJsonReviver(key, value) {
-        if (key === '__proto__' || key === 'constructor' || key === 'prototype') return undefined;
-        return value;
-      }
-
-      function sanitizeSentApplications(rawApps) {
-        if (!Array.isArray(rawApps)) return [];
-        return rawApps.filter(a => a && typeof a === 'object').map((a, idx) => {
-          const city = normalizeCity(a.city, a.location);
-          const district = cleanText(a.district || extractDistrictFromLocation(city, a.location), 40);
-          return normalizeStudioOrderFields({
-            id: cleanText(a.id || ('studio-app-' + idx), 80),
-            name: cleanText(a.name || '未命名工作室', 40) || '未命名工作室',
-            category: cleanText(a.category || CATEGORIES[0], 40) || CATEGORIES[0],
-            city: city,
-            district: district,
-            location: cleanText(a.location || buildStudioLocation(city, district), 40),
-            address: cleanText(a.address || '', 150),
-            bookingInfo: cleanText(a.bookingInfo || '', 150),
-            minPrice: Math.min(1000000, Math.max(0, Number(a.minPrice) || 0)),
-            tagline: cleanText(a.tagline || '', 180),
-            story: cleanText(a.story || '', 1000),
-            coverImage: safeUrl(a.coverImage, ''),
-            line: cleanText(a.line || '', 100),
-            lineUrl: safeHrefUrl(a.lineUrl),
-            ig: cleanText(a.ig || '', 100),
-            igUrl: safeHrefUrl(a.igUrl),
-            orderStatus: a.orderStatus,
-            orderTypes: a.orderTypes,
-            orderNote: a.orderNote,
-            services: Array.isArray(a.services)
-              ? a.services.filter(sv => sv && typeof sv === 'object').map(sv => ({
-                  name: cleanText(sv.name, 80),
-                  price: cleanText(sv.price, 40),
-                  duration: cleanText(sv.duration, 120)
-                })).filter(sv => sv.name)
-              : [],
-            status: ['pending', 'approved', 'withdrawn'].includes(a.status) ? a.status : 'pending',
-            createdAt: cleanText(a.createdAt || '', 30),
-            updatedAt: cleanText(a.updatedAt || '', 30),
-            updatedAtMs: Math.max(0, Number(a.updatedAtMs) || 0)
-          });
-        });
-      }
-
-      function sanitizeSentCollabApplications(rawApps) {
-        if (!Array.isArray(rawApps)) return [];
-        return rawApps.filter(a => a && typeof a === 'object').map((a, idx) => {
-          const loc = cleanText(a.location || '', 50);
-          const city = normalizeCity(a.city, loc);
-          return {
-            id: cleanText(a.id || ('collab-app-' + idx), 80),
-            localOnly: Boolean(a.localOnly),
-            title: cleanText(a.title || '跨店聯名組合', 80) || '跨店聯名組合',
-            tag: cleanText(a.tag || '雙店聯名', 30) || '雙店聯名',
-            city: city,
-            location: loc || cityLabel(city),
-            studioIds: Array.isArray(a.studioIds) ? a.studioIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
-            origPrice: Math.min(10000000, Math.max(0, Number(a.origPrice) || 0)),
-            comboPrice: Math.min(10000000, Math.max(0, Number(a.comboPrice) || 0)),
-            coverImage: safeUrl(a.coverImage, ''),
-            tagline: cleanText(a.tagline || '', 180),
-            description: cleanText(a.description || '', 1000),
-            bookingInfo: cleanText(a.bookingInfo || '', 150),
-            contactNote: cleanText(a.contactNote || '', 100),
-            includes: Array.isArray(a.includes)
-              ? a.includes.filter(inc => inc && typeof inc === 'object').map(inc => ({
-                  studioName: cleanText(inc.studioName, 40),
-                  item: cleanText(inc.item, 150)
-                })).filter(inc => inc.studioName || inc.item)
-              : [],
-            status: ['pending', 'approved', 'withdrawn'].includes(a.status) ? a.status : 'pending',
-            createdAt: cleanText(a.createdAt || '', 30),
-            updatedAt: cleanText(a.updatedAt || '', 30),
-            updatedAtMs: Math.max(0, Number(a.updatedAtMs) || 0)
-          };
-        });
-      }
-
-      function sanitizeSentComments(rawCmts) {
-        if (!Array.isArray(rawCmts)) return [];
-        return rawCmts.filter(c => c && typeof c === 'object').map((c, idx) => ({
-          id: cleanText(c.id || ('mycmt-' + idx), 80),
-          studioId: cleanText(c.studioId || '', 80),
-          studioName: cleanText(c.studioName || '', 60),
-          author: cleanText(c.author || '', 30),
-          text: cleanText(c.text || '', 300),
-          createdAt: cleanText(c.createdAt || '', 30),
-          updatedAt: cleanText(c.updatedAt || '', 30),
-          updatedAtMs: Math.max(0, Number(c.updatedAtMs) || 0),
-          status: 'active'
-        })).filter(c => c.author && c.text);
-      }
-
-      function sanitizeRequestsList(rawReqs, includeLocalFlag) {
-        if (!Array.isArray(rawReqs)) return [];
-        return rawReqs.filter(r => r && typeof r === 'object').map((r, idx) => {
-          const loc = cleanText(r.location || '', 50);
-          const city = normalizeCity(r.city || '全台皆可', loc);
-          const item = {
-            id: cleanText(r.id || ('req-' + idx), 80),
-            title: cleanText(r.title || '', 60),
-            category: cleanText(r.category || REQUEST_CATEGORIES[0], 40),
-            city: city,
-            location: loc,
-            budget: cleanText(r.budget || '', 40),
-            neededDate: cleanText(r.neededDate || '', 30),
-            description: cleanText(r.description || '', 500),
-            customerName: cleanText(r.customerName || '', 30),
-            contact: cleanText(r.contact || '', 80),
-            status: ['open', 'fulfilled', 'withdrawn'].includes(r.status) ? r.status : 'open',
-            createdAt: cleanText(r.createdAt || '', 30),
-            updatedAt: cleanText(r.updatedAt || '', 30)
-          };
-          if (includeLocalFlag) {
-            item.localOnly = Boolean(r.localOnly);
-            item.updatedAtMs = Math.max(0, Number(r.updatedAtMs) || 0);
-          }
-          return item;
-        }).filter(r => r.title && r.description && r.customerName && r.contact);
-      }
-
-      function sanitizeVaultTombstones(rawTb) {
-        const tb = (rawTb && typeof rawTb === 'object' && !Array.isArray(rawTb)) ? rawTb : {};
-        return {
-          apps: mergeTombstoneBuckets({}, tb.apps),
-          collabs: mergeTombstoneBuckets({}, tb.collabs),
-          requests: mergeTombstoneBuckets({}, tb.requests),
-          comments: mergeTombstoneBuckets({}, tb.comments)
-        };
-      }
-
-      function sanitizeImportedData(raw) {
-        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-        if (!raw.site || typeof raw.site !== 'object' || !Array.isArray(raw.studios)) return null;
-
-        const cleanSite = {};
-        Object.keys(DEFAULT_DATA.site).forEach((k) => {
-          const defVal = DEFAULT_DATA.site[k];
-          const srcVal = raw.site[k];
-          if (k === 'studioListings' || k === 'deletedStudioIds' || k === 'deletedCollabIds' || k === 'deletedCommentIds' || k === 'deletedRequestIds') return;
-          if (k === 'heroImg1' || k === 'heroImg2' || k === 'heroImg3') {
-            cleanSite[k] = safeUrl(srcVal !== undefined ? srcVal : defVal, defVal);
-          } else if (k === 'defaultDiscountRate') {
-            cleanSite[k] = srcVal !== undefined ? Math.min(1, Math.max(0.1, Number(srcVal) || 0.9)) : defVal;
-          } else if (Array.isArray(defVal)) {
-            cleanSite[k] = Array.isArray(srcVal)
-              ? defVal.map((fb, idx) => ({
-                  title: cleanText(srcVal[idx] && srcVal[idx].title !== undefined ? srcVal[idx].title : fb.title, 120),
-                  desc: cleanText(srcVal[idx] && srcVal[idx].desc !== undefined ? srcVal[idx].desc : fb.desc, 300)
-                }))
-              : defVal.map(x => ({ ...x }));
-          } else {
-            cleanSite[k] = cleanText(srcVal !== undefined ? srcVal : defVal, 300);
-          }
-        });
-        if (cleanSite.profileBadge === '創始工作室招募計畫') cleanSite.profileBadge = '';
-
-        cleanSite.studioListings = {};
-        if (raw.site.studioListings && typeof raw.site.studioListings === 'object') {
-          Object.keys(raw.site.studioListings).forEach((sid) => {
-            const rec = raw.site.studioListings[sid];
-            if (rec && typeof rec === 'object') {
-              const norm = normalizeStudioListingFields(rec);
-              cleanSite.studioListings[cleanText(sid, 80)] = {
-                listingPlan: norm.listingPlan,
-                paymentStatus: norm.paymentStatus,
-                listingExpiresAt: norm.listingExpiresAt,
-                listingNote: norm.listingNote,
-                updatedAt: cleanText(rec.updatedAt || '', 30)
-              };
-            }
-          });
-        }
-
-        cleanSite.deletedStudioIds = Array.isArray(raw.site.deletedStudioIds)
-          ? raw.site.deletedStudioIds.map(x => cleanText(x, 80)).filter(Boolean)
-          : [];
-        cleanSite.deletedCollabIds = Array.isArray(raw.site.deletedCollabIds)
-          ? raw.site.deletedCollabIds.map(x => cleanText(x, 80)).filter(Boolean)
-          : [];
-        cleanSite.deletedCommentIds = Array.isArray(raw.site.deletedCommentIds)
-          ? raw.site.deletedCommentIds.map(x => cleanText(x, 80)).filter(Boolean)
-          : [];
-        cleanSite.deletedRequestIds = Array.isArray(raw.site.deletedRequestIds)
-          ? raw.site.deletedRequestIds.map(x => cleanText(x, 80)).filter(Boolean)
-          : [];
-        const deletedSet = new Set(cleanSite.deletedStudioIds);
-        const deletedCollabSet = new Set(cleanSite.deletedCollabIds);
-        const deletedCommentSet = new Set(cleanSite.deletedCommentIds);
-        const deletedRequestSet = new Set(cleanSite.deletedRequestIds);
-
-        const cleanStudios = raw.studios.filter(s => s && typeof s === 'object' && s.status !== 'deleted').map((s, idx) => {
-          const loc = cleanText(s.location || '', 40);
-          const dr = s.discountRate;
-          const discVal = (dr === 'default' || dr === undefined || dr === null || dr === '')
-            ? 'default' : Math.min(1, Math.max(0.1, Number(dr) || 0.9));
-          return normalizeStudioListingFields({
-            id: cleanText(s.id || ('studio-imp-' + idx), 80),
-            name: cleanText(s.name || '未命名工作室', 40) || '未命名工作室',
-            category: cleanText(s.category || CATEGORIES[0], 40) || CATEGORIES[0],
-            city: normalizeCity(s.city, loc),
-            location: loc || normalizeCity(s.city, ''),
-            address: cleanText(s.address || '', 150),
-            style: cleanText(s.style || '', 30),
-            minPrice: Math.min(1000000, Math.max(0, Number(s.minPrice) || 0)),
-            baseSavedCount: Math.max(0, Number(s.baseSavedCount) || 0),
-            certified: Boolean(s.certified),
-            status: s.status === 'pending' ? 'pending' : 'approved',
-            discountRate: discVal,
-            tagline: cleanText(s.tagline || '', 180),
-            story: cleanText(s.story || '', 1000),
-            coverImage: safeUrl(s.coverImage, ''),
-            bookingInfo: cleanText(s.bookingInfo || '', 150),
-            ig: cleanText(s.ig || '', 100),
-            igUrl: safeHrefUrl(s.igUrl),
-            line: cleanText(s.line || '', 100),
-            lineUrl: safeHrefUrl(s.lineUrl),
-            listingPlan: cleanText(s.listingPlan || 'unset', 30),
-            paymentStatus: cleanText(s.paymentStatus || 'unpaid', 30),
-            listingExpiresAt: cleanText(s.listingExpiresAt || '', 30),
-            listingNote: cleanText(s.listingNote || '', 150),
-            orderStatus: s.orderStatus,
-            orderTypes: s.orderTypes,
-            orderNote: s.orderNote,
-            services: Array.isArray(s.services)
-              ? s.services.filter(sv => sv && typeof sv === 'object').map(sv => ({
-                  name: cleanText(sv.name, 80),
-                  price: cleanText(sv.price, 40),
-                  duration: cleanText(sv.duration, 120)
-                })).filter(sv => sv.name)
-              : []
-          });
-        }).filter(s => !deletedSet.has(s.id));
-
-        const mergedStudios = applyListingMetaToStudios(cleanStudios, cleanSite.studioListings);
-        const studioIdSet = new Set(mergedStudios.map(s => s.id));
-        const cleanCollabs = Array.isArray(raw.collaborations)
-          ? raw.collaborations.filter(c => c && typeof c === 'object' && c.status !== 'deleted').map((c, idx) => {
-              const loc = cleanText(c.location || '', 50);
-              return {
-                id: cleanText(c.id || ('collab-imp-' + idx), 80),
-                title: cleanText(c.title || '跨店聯名組合', 80),
-                tag: cleanText(c.tag || '雙店聯名', 30),
-                city: normalizeCity(c.city, loc),
-                location: loc || normalizeCity(c.city, ''),
-                studioIds: Array.isArray(c.studioIds)
-                  ? c.studioIds.map(id => cleanText(id, 80)).filter(id => studioIdSet.has(id)) : [],
-                origPrice: Math.min(10000000, Math.max(0, Number(c.origPrice) || 0)),
-                comboPrice: Math.min(10000000, Math.max(0, Number(c.comboPrice) || 0)),
-                certified: Boolean(c.certified),
-                status: c.status === 'pending' ? 'pending' : 'approved',
-                coverImage: safeUrl(c.coverImage, ''),
-                tagline: cleanText(c.tagline || '', 180),
-                description: cleanText(c.description || '', 1000),
-                bookingInfo: cleanText(c.bookingInfo || '', 150),
-                includes: Array.isArray(c.includes)
-                  ? c.includes.filter(inc => inc && typeof inc === 'object').map(inc => ({
-                      studioName: cleanText(inc.studioName, 40),
-                      item: cleanText(inc.item, 150)
-                    })).filter(inc => inc.studioName || inc.item)
-                  : []
-              };
-            }).filter(c => !deletedCollabSet.has(c.id))
-          : [];
-
-        const cleanFontSizes = { ...DEFAULT_FONT_SIZES };
-        if (raw.fontSizes && typeof raw.fontSizes === 'object') {
-          Object.keys(DEFAULT_FONT_SIZES).forEach((k) => {
-            const cfg = FONT_CONFIG_MAP[k];
-            const val = Number(raw.fontSizes[k]);
-            if (cfg && Number.isFinite(val)) {
-              cleanFontSizes[k] = Math.min(cfg.max, Math.max(cfg.min, Math.round(val)));
-            }
-          });
-        }
-
-        const rawScale = Number(raw.fontScale);
-        const cleanFontScale = [0.9, 1, 1.15, 1.3].includes(rawScale) ? rawScale : 1;
-        const cleanSavedIds = Array.isArray(raw.savedIds) ? raw.savedIds.map(id => cleanText(id, 80)).filter(id => studioIdSet.has(id)) : [];
-        const cleanCompareIds = Array.isArray(raw.compareIds) ? raw.compareIds.map(id => cleanText(id, 80)).filter(id => studioIdSet.has(id)).slice(0, MAX_COMPARE) : [];
-        const cleanInquiries = Array.isArray(raw.inquiries)
-          ? raw.inquiries.filter(inq => inq && typeof inq === 'object').map((inq, idx) => ({
-              id: cleanText(inq.id || ('inq-imp-' + idx), 80),
-              studioName: cleanText(inq.studioName || '', 80),
-              service: cleanText(inq.service || '', 120),
-              customerName: cleanText(inq.customerName || '', 30),
-              contact: cleanText(inq.contact || '', 40),
-              datePref: cleanText(inq.datePref || '未指定日期', 30),
-              note: cleanText(inq.note || '', 300),
-              createdAt: cleanText(inq.createdAt || '', 30),
-              updatedAt: cleanText(inq.updatedAt || '', 30),
-              status: ['待回覆', '已聯繫確認', '已完成', '已收回'].includes(inq.status) ? inq.status : '待回覆'
-            }))
-          : [];
-        const cleanComments = Array.isArray(raw.comments)
-          ? raw.comments.filter(cmt => cmt && typeof cmt === 'object').map((cmt, idx) => ({
-              id: cleanText(cmt.id || ('cmt-imp-' + idx), 80),
-              studioId: cleanText(cmt.studioId || '', 80),
-              studioName: cleanText(cmt.studioName || '', 60),
-              author: cleanText(cmt.author || '', 30),
-              text: cleanText(cmt.text || '', 300),
-              createdAt: cleanText(cmt.createdAt || '', 30)
-            })).filter(cmt => cmt.author && cmt.text && !deletedCommentSet.has(cmt.id))
-          : [];
-        const cleanRequests = sanitizeRequestsList(raw.requests, false).filter(r => r.status !== 'withdrawn' && !deletedRequestSet.has(r.id));
-
-        return {
-          fontScale: cleanFontScale,
-          fontSizes: cleanFontSizes,
-          stats: buildStatsState(raw.stats),
-          site: cleanSite,
-          studios: mergedStudios,
-          collaborations: cleanCollabs,
-          savedIds: cleanSavedIds,
-          compareIds: cleanCompareIds,
-          inquiries: cleanInquiries,
-          comments: cleanComments,
-          requests: cleanRequests,
-          myApplications: sanitizeSentApplications(raw.myApplications),
-          myCollabApplications: sanitizeSentCollabApplications(raw.myCollabApplications),
-          myComments: sanitizeSentComments(raw.myComments),
-          myRequests: sanitizeRequestsList(raw.myRequests, true),
-          localHiddenCommentIds: Array.isArray(raw.localHiddenCommentIds)
-            ? raw.localHiddenCommentIds.map(x => cleanText(x, 80)).filter(Boolean)
-            : [],
-          localHiddenRequestIds: Array.isArray(raw.localHiddenRequestIds)
-            ? raw.localHiddenRequestIds.map(x => cleanText(x, 80)).filter(Boolean)
-            : [],
-          syncPasscode: cleanText(raw.syncPasscode || '', 40),
-          syncPasscodeHash: cleanText(raw.syncPasscodeHash || '', 120),
-          vaultUpdatedAtMs: Math.max(0, Number(raw.vaultUpdatedAtMs) || 0),
-          savedUpdatedAtMs: Math.max(0, Number(raw.savedUpdatedAtMs) || 0),
-          vaultTombstones: sanitizeVaultTombstones(raw.vaultTombstones)
-        };
-      }
-
-      function loadState() {
-        const fallback = JSON.parse(JSON.stringify(DEFAULT_DATA));
-        let rawText = null;
-        let isLegacy = false;
-        try {
-          rawText = localStorage.getItem(STORAGE_KEY);
-          if (!rawText) {
-            for (let i = 0; i < LEGACY_KEYS.length; i++) {
-              const leg = localStorage.getItem(LEGACY_KEYS[i]);
-              if (leg) { rawText = leg; isLegacy = true; break; }
-            }
-          }
-        } catch (e) { return fallback; }
-        if (!rawText) return fallback;
-
-        try {
-          const parsed = JSON.parse(rawText, safeJsonReviver);
-          if (!parsed || typeof parsed !== 'object') return fallback;
-          const rawScale = Number(parsed.fontScale);
-          const fontSizes = { ...DEFAULT_FONT_SIZES };
-          if (parsed.fontSizes && typeof parsed.fontSizes === 'object') {
-            Object.keys(DEFAULT_FONT_SIZES).forEach((k) => {
-              const cfg = FONT_CONFIG_MAP[k];
-              const v = Number(parsed.fontSizes[k]);
-              if (cfg && Number.isFinite(v)) fontSizes[k] = Math.min(cfg.max, Math.max(cfg.min, Math.round(v)));
-            });
-          }
-          const builtSite = buildSiteState(parsed.site, isLegacy);
-          const deletedSet = new Set(Array.isArray(builtSite.deletedStudioIds) ? builtSite.deletedStudioIds : []);
-          const deletedCollabSet = new Set(Array.isArray(builtSite.deletedCollabIds) ? builtSite.deletedCollabIds : []);
-          const deletedCommentSet = new Set(Array.isArray(builtSite.deletedCommentIds) ? builtSite.deletedCommentIds : []);
-          const deletedRequestSet = new Set(Array.isArray(builtSite.deletedRequestIds) ? builtSite.deletedRequestIds : []);
-          const loadedStudios = Array.isArray(parsed.studios)
-            ? applyListingMetaToStudios(normalizeListCities(parsed.studios).filter(s => !deletedSet.has(s.id)), builtSite.studioListings)
-            : fallback.studios;
-          const loadedCollabs = Array.isArray(parsed.collaborations)
-            ? normalizeListCities(parsed.collaborations).filter(c => !deletedCollabSet.has(c.id))
-            : fallback.collaborations;
-          const loadedComments = Array.isArray(parsed.comments)
-            ? parsed.comments.filter(c => c && !deletedCommentSet.has(c.id))
-            : fallback.comments;
-          const loadedRequests = sanitizeRequestsList(parsed.requests, false).filter(r => r.status !== 'withdrawn' && !deletedRequestSet.has(r.id));
-          return {
-            fontScale: [0.9, 1, 1.15, 1.3].includes(rawScale) ? rawScale : 1,
-            fontSizes: fontSizes,
-            stats: buildStatsState(parsed.stats),
-            site: builtSite,
-            studios: loadedStudios,
-            collaborations: loadedCollabs,
-            savedIds: Array.isArray(parsed.savedIds) ? parsed.savedIds : fallback.savedIds,
-            compareIds: Array.isArray(parsed.compareIds) ? parsed.compareIds.slice(0, MAX_COMPARE) : [],
-            inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
-            comments: loadedComments,
-            requests: loadedRequests,
-            myApplications: sanitizeSentApplications(parsed.myApplications),
-            myCollabApplications: sanitizeSentCollabApplications(parsed.myCollabApplications),
-            myComments: sanitizeSentComments(parsed.myComments),
-            myRequests: sanitizeRequestsList(parsed.myRequests, true),
-            localHiddenCommentIds: Array.isArray(parsed.localHiddenCommentIds)
-              ? rawArrClean(parsed.localHiddenCommentIds)
-              : [],
-            localHiddenRequestIds: Array.isArray(parsed.localHiddenRequestIds)
-              ? rawArrClean(parsed.localHiddenRequestIds)
-              : [],
-            syncPasscode: cleanText(parsed.syncPasscode || '', 40),
-            syncPasscodeHash: cleanText(parsed.syncPasscodeHash || '', 120),
-            vaultUpdatedAtMs: Math.max(0, Number(parsed.vaultUpdatedAtMs) || 0),
-            savedUpdatedAtMs: Math.max(0, Number(parsed.savedUpdatedAtMs) || 0),
-            vaultTombstones: sanitizeVaultTombstones(parsed.vaultTombstones)
-          };
-        } catch (e) { return fallback; }
-      }
-
-      function rawArrClean(arr) {
-        return Array.isArray(arr) ? arr.map(x => cleanText(x, 80)).filter(Boolean) : [];
-      }
-
-      function saveState() {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
-      }
-
-      function showToast(msg) {
-        const el = document.getElementById('toast');
-        if (!el) return;
-        el.textContent = String(msg || '');
-        el.classList.remove('hidden');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => { el.classList.add('hidden'); }, 3500);
       }
 
       function applyFontSettings() {
@@ -4198,76 +4239,85 @@
       }
 
       function renderPasscodeSyncCardHTML() {
-        const hasCode = Boolean(state.syncPasscode && state.syncPasscodeHash);
+        const hasCode = Boolean(state.isPasscodeProtected && state.syncPasscode && state.syncPasscodeHash);
         const maskedCode = hasCode
           ? (showSyncPasscode ? state.syncPasscode : '•'.repeat(Math.min(16, Math.max(8, state.syncPasscode.length))))
           : '';
+        const softHintHTML = `<p class="sub-text" style="color:var(--muted); padding:0 4px;">💡 未設定通行碼時，紀錄僅保留於目前裝置瀏覽器；若設定通行碼並同步至雲端，關閉頁面後本機紀錄將自動清除，需重新輸入通行碼才可載入雲端紀錄。</p>`;
+
         if (hasCode) {
           return `
-            <div class="card stack" style="gap:12px; border-color:rgba(34,73,55,0.28); background:#F5F9F4;">
-              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                <h2 class="section-heading">🔑 跨裝置通行碼同步</h2>
-                <span class="pill pill-sage">🟢 已啟用雙向同步</span>
-              </div>
-              <p class="sub-text" style="color:var(--muted);">更換手機、電腦或跨作業系統時，只要在「${esc(state.site.navHistory || '紀錄')}」輸入同一組通行碼，進駐管理、跨店合作、需求、留言與收藏就會自動轉移並保持同步。</p>
-              <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:var(--ivory); border:1px solid var(--hairline); border-radius:14px; padding:12px 14px;">
-                <div>
-                  <span class="sub-text" style="color:var(--muted);">目前綁定通行碼：</span>
-                  <strong id="passcode-display-value" class="body-text" style="color:var(--forest); letter-spacing:0.06em;">${esc(maskedCode)}</strong>
+            <div class="stack" style="gap:8px;">
+              <div class="card stack" style="gap:12px; border-color:rgba(34,73,55,0.28); background:#F5F9F4;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                  <h2 class="section-heading">🔑 跨裝置通行碼同步</h2>
+                  <span class="pill pill-sage">🟢 已啟用雙向同步</span>
                 </div>
-                <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                  <button type="button" class="btn btn-ivory btn-sm" id="passcode-toggle-show-btn" data-action="passcode-toggle-show">${showSyncPasscode ? '🙈 隱藏' : '👁️ 顯示'}</button>
-                  <button type="button" class="btn btn-sage btn-sm" data-action="passcode-copy">📋 複製通行碼</button>
-                  <button type="button" class="btn btn-forest btn-sm" data-action="passcode-sync-now">↻ 立即同步</button>
-                  <button type="button" class="btn btn-ivory btn-sm" data-action="passcode-toggle-switch">🔄 切換通行碼</button>
-                  <button type="button" class="btn btn-danger btn-sm" data-action="passcode-unbind">🔓 解除綁定</button>
-                </div>
-              </div>
-              ${passcodeSwitchOpen ? `
-                <form id="passcode-load-form" class="comment-form-box stack" style="gap:10px; background:var(--ivory);">
-                  <div class="sub-text" style="font-weight:700; color:var(--forest);">輸入其他通行碼以切換同步帳號（原通行碼資料仍安全保留於雲端）：</div>
-                  <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                    <input class="input" id="passcode-load-input" name="passcode" required minlength="6" maxlength="40" placeholder="請輸入要切換的通行碼（區分大小寫）" style="flex:1; min-width:200px;" />
-                    <button type="submit" class="btn btn-forest btn-sm">載入並切換</button>
-                    <button type="button" class="btn btn-ivory btn-sm" data-action="passcode-toggle-switch">取消</button>
+                <p class="sub-text" style="color:var(--muted);">更換手機、電腦或跨作業系統時，只要在「${esc(state.site.navHistory || '紀錄')}」輸入同一組通行碼，進駐管理、跨店合作、需求、留言與收藏就會自動轉移並保持同步。</p>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:var(--ivory); border:1px solid var(--hairline); border-radius:14px; padding:12px 14px;">
+                  <div>
+                    <span class="sub-text" style="color:var(--muted);">目前綁定通行碼：</span>
+                    <strong id="passcode-display-value" class="body-text" style="color:var(--forest); letter-spacing:0.06em;">${esc(maskedCode)}</strong>
                   </div>
-                </form>
-              ` : ''}
-              ${passcodeStatusError ? `<div class="error-text">${esc(passcodeStatusError)}</div>` : ''}
+                  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-ivory btn-sm" id="passcode-toggle-show-btn" data-action="passcode-toggle-show">${showSyncPasscode ? '🙈 隱藏' : '👁️ 顯示'}</button>
+                    <button type="button" class="btn btn-sage btn-sm" data-action="passcode-copy">📋 複製通行碼</button>
+                    <button type="button" class="btn btn-forest btn-sm" data-action="passcode-sync-now">↻ 立即同步</button>
+                    <button type="button" class="btn btn-ivory btn-sm" data-action="passcode-toggle-switch">🔄 切換通行碼</button>
+                    <button type="button" class="btn btn-peach btn-sm" data-action="passcode-lock-logout">🔒 鎖定並離開（登出）</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-action="passcode-unprotect">🔓 解除通行碼保護</button>
+                  </div>
+                </div>
+                ${passcodeSwitchOpen ? `
+                  <form id="passcode-load-form" class="comment-form-box stack" style="gap:10px; background:var(--ivory);">
+                    <div class="sub-text" style="font-weight:700; color:var(--forest);">輸入其他通行碼以切換同步帳號（原通行碼資料仍安全保留於雲端）：</div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                      <input class="input" id="passcode-load-input" name="passcode" required minlength="6" maxlength="40" placeholder="請輸入要切換的通行碼（區分大小寫）" style="flex:1; min-width:200px;" />
+                      <button type="submit" class="btn btn-forest btn-sm">載入並切換</button>
+                      <button type="button" class="btn btn-ivory btn-sm" data-action="passcode-toggle-switch">取消</button>
+                    </div>
+                  </form>
+                ` : ''}
+                ${passcodeStatusError ? `<div class="error-text">${esc(passcodeStatusError)}</div>` : ''}
+              </div>
+              ${softHintHTML}
             </div>
           `;
         }
 
         return `
-          <div class="card stack" style="gap:12px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <h2 class="section-heading">🔑 跨裝置通行碼同步</h2>
-              <span class="pill pill-peach">📱 尚未綁定（目前僅存於本機）</span>
-            </div>
-            <p class="sub-text" style="color:var(--muted);">目前送出的「工作室進駐、跨店合作、我的需求」僅記錄在目前這台設備。設定一組專屬通行碼後，換手機、電腦或跨系統時只要輸入同一組通行碼，所有紀錄就會轉移過來並隨時保持雙向同步。</p>
-            <div class="grid-2">
-              <form id="passcode-create-form" class="comment-form-box stack" style="gap:10px; background:var(--linen);">
-                <div>
-                  <strong class="body-text" style="color:var(--forest);">✨ 第一次使用？設定新通行碼</strong>
-                  <p class="sub-text" style="color:var(--muted); margin-top:2px;">將此裝置目前的紀錄上傳備份至雲端，之後可在其他裝置輸入讀取。</p>
-                </div>
-                <div style="display:flex; gap:6px; align-items:center;">
-                  <input class="input" id="passcode-create-input" name="passcode" required minlength="6" maxlength="40" placeholder="自訂至少 6 碼英數（區分大小寫）" style="flex:1;" />
-                  <button type="button" class="btn btn-ivory btn-sm" data-action="passcode-generate" style="flex-shrink:0;">🎲 隨機產生</button>
-                </div>
-                <button type="submit" class="btn btn-forest btn-sm" style="width:100%;">設定通行碼並同步至雲端</button>
-              </form>
+          <div class="stack" style="gap:8px;">
+            <div class="card stack" style="gap:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <h2 class="section-heading">🔑 跨裝置通行碼同步</h2>
+                <span class="pill pill-peach">📱 尚未綁定通行碼</span>
+              </div>
+              <p class="sub-text" style="color:var(--muted);">設定一組專屬通行碼並同步至雲端後，換手機、電腦或跨系統時只要輸入同一組通行碼，即可載入並雙向同步「工作室進駐、跨店合作、我的需求、留言與收藏」。</p>
+              <div class="grid-2">
+                <form id="passcode-create-form" class="comment-form-box stack" style="gap:10px; background:var(--linen);">
+                  <div>
+                    <strong class="body-text" style="color:var(--forest);">✨ 第一次使用？設定新通行碼</strong>
+                    <p class="sub-text" style="color:var(--muted); margin-top:2px;">將此裝置目前的紀錄上傳備份至雲端，之後可在其他裝置輸入讀取。</p>
+                  </div>
+                  <div style="display:flex; gap:6px; align-items:center;">
+                    <input class="input" id="passcode-create-input" name="passcode" required minlength="6" maxlength="40" placeholder="自訂至少 6 碼英數（區分大小寫）" style="flex:1;" />
+                    <button type="button" class="btn btn-ivory btn-sm" data-action="passcode-generate" style="flex-shrink:0;">🎲 隨機產生</button>
+                  </div>
+                  <button type="submit" class="btn btn-forest btn-sm" style="width:100%;">設定通行碼並同步至雲端</button>
+                </form>
 
-              <form id="passcode-load-form" class="comment-form-box stack" style="gap:10px; background:var(--linen);">
-                <div>
-                  <strong class="body-text" style="color:var(--forest);">📥 換系統／裝置？輸入已有通行碼</strong>
-                  <p class="sub-text" style="color:var(--muted); margin-top:2px;">輸入先前在其他裝置設定的通行碼，立即轉移並同步所有紀錄。</p>
-                </div>
-                <input class="input" id="passcode-load-input" name="passcode" required minlength="6" maxlength="40" placeholder="請輸入您的通行碼（區分大小寫）" />
-                <button type="submit" class="btn btn-sage btn-sm" style="width:100%;">輸入通行碼並載入同步</button>
-              </form>
+                <form id="passcode-load-form" class="comment-form-box stack" style="gap:10px; background:var(--linen);">
+                  <div>
+                    <strong class="body-text" style="color:var(--forest);">📥 換系統／裝置？輸入已有通行碼</strong>
+                    <p class="sub-text" style="color:var(--muted); margin-top:2px;">輸入先前在其他裝置設定的通行碼，立即轉移並同步所有紀錄。</p>
+                  </div>
+                  <input class="input" id="passcode-load-input" name="passcode" required minlength="6" maxlength="40" placeholder="請輸入您的通行碼（區分大小寫）" />
+                  <button type="submit" class="btn btn-sage btn-sm" style="width:100%;">輸入通行碼並載入同步</button>
+                </form>
+              </div>
+              ${passcodeStatusError ? `<div class="error-text">${esc(passcodeStatusError)}</div>` : ''}
             </div>
-            ${passcodeStatusError ? `<div class="error-text">${esc(passcodeStatusError)}</div>` : ''}
+            ${softHintHTML}
           </div>
         `;
       }
@@ -4872,8 +4922,7 @@
           `;
         }
       }
-
-      function renderAdminStudioForm() {
+            function renderAdminStudioForm() {
         const d = normalizeStudioListingFields(draftStudio);
         draftStudio = d;
         const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
@@ -5783,7 +5832,8 @@
         if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = submitBtn.dataset.defaultLabel || '登入管理後台'; }
         return false;
       }
-            function openAdminLoginModal() {
+
+      function openAdminLoginModal() {
         clearAdminLockTimer();
         currentStudioId = null;
         currentCollabId = null;
@@ -6766,23 +6816,29 @@
           passcodeSwitchOpen = !passcodeSwitchOpen;
           passcodeStatusError = '';
           renderFront();
-        } else if (act === 'passcode-unbind') {
-          if (!confirm('解除綁定後，此裝置將清空個人歷史紀錄清單（雲端資料仍安全保留，隨時可再用通行碼載入）。確定要解除綁定嗎？')) return;
-          state.syncPasscode = '';
-          state.syncPasscodeHash = '';
-          state.vaultUpdatedAtMs = 0;
-          state.savedUpdatedAtMs = 0;
-          state.vaultTombstones = { apps: {}, collabs: {}, requests: {}, comments: {} };
-          state.myApplications = [];
-          state.myCollabApplications = [];
-          state.myRequests = [];
-          state.myComments = [];
+        } else if (act === 'passcode-lock-logout') {
+          const emptyPersonal = createEmptyPersonalState();
+          Object.assign(state, emptyPersonal);
+          state.isPasscodeProtected = true;
+          state.requests = (state.requests || []).filter(r => !r.localOnly);
           passcodeSwitchOpen = false;
           showSyncPasscode = false;
           passcodeStatusError = '';
           saveState();
           renderAll();
-          showToast('已解除此裝置的通行碼綁定');
+          if (isSupabaseConfigured()) syncFromSupabase(false);
+          showToast('已鎖定並清除本機工作階段紀錄，下次需輸入通行碼才可載入');
+        } else if (act === 'passcode-unprotect') {
+          if (!confirm('確定要解除通行碼保護嗎？\n解除後將恢復為免登入模式，目前畫面上的紀錄會保留並儲存於此裝置瀏覽器中（雲端原通行碼備份仍會保留）。')) return;
+          state.isPasscodeProtected = false;
+          state.syncPasscode = '';
+          state.syncPasscodeHash = '';
+          passcodeSwitchOpen = false;
+          showSyncPasscode = false;
+          passcodeStatusError = '';
+          saveState();
+          renderAll();
+          showToast('已解除通行碼保護，目前紀錄已改為儲存於本機瀏覽器');
         } else if (act === 'switch-explore-mode') {
           exploreMode = el.dataset.mode === 'collab' ? 'collab' : 'studio';
           syncHash(exploreMode === 'collab' ? '#collab' : '#explore');
@@ -7224,7 +7280,7 @@
           openEditSentCommentModal(el.dataset.id, currentStudioId || '');
         } else if (act === 'delete-sent-comment') {
           const id = el.dataset.id;
-          const targetCmt = getMyComments().find(c => c.id === id) || (state.comments || []).find(c => c.id === id);
+          const targetCmt = getMyComments().find(c => c.id === id) || (state.comments || []).find(x => x.id === id);
           if (!targetCmt || !confirm('確定要刪除這則留言嗎？')) return;
           const fromModalStudio = currentStudioId || '';
           const cloudRes = await manageClientCommentInCloud(id, 'delete', targetCmt);
@@ -7718,7 +7774,7 @@
         } else if (act === 'reset-all-data') {
           if (confirm('確定要清除所有自訂資料，恢復為系統預設嗎？')) {
             state = JSON.parse(JSON.stringify(DEFAULT_DATA));
-            try { sessionStorage.removeItem(SESSION_VIEW_KEY); } catch (ex) {}
+            try { sessionStorage.removeItem(SESSION_VIEW_KEY); sessionStorage.removeItem(SESSION_VAULT_KEY); } catch (ex) {}
             recordPageView();
             if (isSupabaseConfigured() && isAdminAuthed) await pushAllStateToSupabase(false);
             renderAll(); showToast('已恢復預設資料');
@@ -8062,6 +8118,7 @@
           }
           passcodeStatusError = '';
           setFormSubmitting(form, true, '設定並同步中...');
+          const prevProtected = Boolean(state.isPasscodeProtected);
           try {
             const client = getSupabaseClient();
             const hash = await hashSyncPasscode(code);
@@ -8071,11 +8128,7 @@
               .eq('passcode_hash', hash)
               .maybeSingle();
             if (checkErr) {
-              if (isSupabaseSchemaOrRlsError(checkErr)) {
-                passcodeStatusError = '雲端尚未建立 passcode_vaults 資料表或未開啟寫入權限，請先執行建表 SQL。';
-              } else {
-                passcodeStatusError = '連線檢查失敗：' + checkErr.message;
-              }
+              passcodeStatusError = '連線檢查失敗：' + checkErr.message;
               renderFront();
               return;
             }
@@ -8090,11 +8143,13 @@
             state.myRequests = getMyRequests().map(x => ({ ...x, updatedAtMs: x.updatedAtMs || nowMs }));
             state.myComments = getMyComments().map(x => ({ ...x, updatedAtMs: x.updatedAtMs || nowMs }));
             state.savedUpdatedAtMs = state.savedUpdatedAtMs || nowMs;
+            state.isPasscodeProtected = true;
             state.syncPasscode = code;
             state.syncPasscodeHash = hash;
             saveState();
             const ok = await syncPasscodeVaultToCloud(false);
             if (!ok) {
+              state.isPasscodeProtected = prevProtected;
               state.syncPasscode = '';
               state.syncPasscodeHash = '';
               saveState();
@@ -8105,6 +8160,10 @@
             renderAll();
             showToast('已設定跨裝置通行碼並同步至雲端！換設備輸入此通行碼即可轉移紀錄。');
           } catch (err) {
+            state.isPasscodeProtected = prevProtected;
+            state.syncPasscode = '';
+            state.syncPasscodeHash = '';
+            saveState();
             passcodeStatusError = '設定通行碼失敗，請檢查網路連線後再試。';
             renderFront();
           } finally {
@@ -8137,19 +8196,15 @@
             const hash = await hashSyncPasscode(code);
             const { data, error } = await client
               .from('passcode_vaults')
-              .select('passcode_hash, vault_data, updated_at')
+              .select('passcode_hash, payload, updated_at')
               .eq('passcode_hash', hash)
               .maybeSingle();
             if (error) {
-              if (isSupabaseSchemaOrRlsError(error)) {
-                passcodeStatusError = '雲端尚未建立 passcode_vaults 資料表或未開啟讀取權限，請先執行建表 SQL。';
-              } else {
-                passcodeStatusError = '讀取失敗：' + error.message;
-              }
+              passcodeStatusError = '讀取失敗：' + error.message;
               renderFront();
               return;
             }
-            if (!data || !data.vault_data) {
+            if (!data || !data.payload) {
               passcodeStatusError = '找不到此通行碼的雲端紀錄，請確認是否輸入正確（注意英文字母大小寫）。';
               renderFront();
               return;
@@ -8158,12 +8213,13 @@
             if (isSwitching && !confirm('目前裝置已綁定其他通行碼，切換後將改為顯示新通行碼的紀錄（原通行碼紀錄仍安全保留於雲端），確定切換嗎？')) {
               return;
             }
+            state.isPasscodeProtected = true;
             state.syncPasscode = code;
             state.syncPasscodeHash = hash;
             passcodeSwitchOpen = false;
             showSyncPasscode = false;
             passcodeStatusError = '';
-            const res = mergeCloudVaultIntoState(data.vault_data, isSwitching);
+            const res = mergeCloudVaultIntoState(data.payload, isSwitching);
             if (!isSwitching && res.needPushBack) {
               await syncPasscodeVaultToCloud(true);
             }
