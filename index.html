@@ -2963,8 +2963,15 @@
             }
             return { ok: true, found: true };
           }
-          await syncPasscodeVaultToCloud(true);
-          return { ok: true, found: false };
+          Object.assign(state, createEmptyPersonalState());
+          state.isPasscodeProtected = false;
+          state.requests = (state.requests || []).filter(r => !r.localOnly);
+          passcodeSwitchOpen = false;
+          showSyncPasscode = false;
+          passcodeStatusError = '';
+          saveState();
+          showToast('此通行碼已在其他裝置解除保護，本機已自動登出');
+          return { ok: true, found: false, revoked: true };
         } catch (err) {
           return { ok: false };
         }
@@ -8211,18 +8218,21 @@
             state.myRequests = getMyRequests().map(x => ({ ...x, updatedAtMs: x.updatedAtMs || nowMs }));
             state.myComments = getMyComments().map(x => ({ ...x, updatedAtMs: x.updatedAtMs || nowMs }));
             state.savedUpdatedAtMs = state.savedUpdatedAtMs || nowMs;
+            const payload = buildVaultPayload();
+            const { error: upErr } = await client.from('passcode_vaults').upsert({
+              passcode_hash: hash,
+              payload: payload,
+              updated_at: new Date().toISOString()
+            });
+            if (upErr) {
+              showToast('通行碼雲端同步失敗：' + upErr.message);
+              return;
+            }
+            state.vaultUpdatedAtMs = payload.updatedAtMs;
             state.isPasscodeProtected = true;
             state.syncPasscode = code;
             state.syncPasscodeHash = hash;
             saveState();
-            const ok = await syncPasscodeVaultToCloud(false);
-            if (!ok) {
-              state.isPasscodeProtected = prevProtected;
-              state.syncPasscode = '';
-              state.syncPasscodeHash = '';
-              saveState();
-              return;
-            }
             showSyncPasscode = true;
             passcodeSwitchOpen = false;
             renderAll();
