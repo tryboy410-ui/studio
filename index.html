@@ -1741,7 +1741,12 @@
         myComments: [],
         myRequests: [],
         localHiddenCommentIds: [],
-        localHiddenRequestIds: []
+        localHiddenRequestIds: [],
+        syncPasscode: '',
+        syncPasscodeHash: '',
+        vaultUpdatedAtMs: 0,
+        savedUpdatedAtMs: 0,
+        vaultTombstones: { apps: {}, collabs: {}, requests: {}, comments: {} }
       };
       let state = loadState();
       recordPageView();
@@ -1777,6 +1782,10 @@
       let applyCollabDraftIncludes = [{ studioName: '', item: '' }, { studioName: '', item: '' }];
       let isProcessingApplyCollabImage = false;
       let requestSubmittedTitle = '';
+      let showSyncPasscode = false;
+      let passcodeSwitchOpen = false;
+      let passcodeStatusError = '';
+      let passcodeTableMissingWarned = false;
       const MAX_APPLY_IMG_BYTES = 2 * 1024 * 1024;
       let adminLockTimer = null;
       let toastTimer = null;
@@ -1789,7 +1798,8 @@
       let lastCloudSyncAt = 0;
       let isCloudSyncing = false;
       let pendingCloudSync = false;
-            function renderOrderTypesCheckboxesHTML(inputName, selectedTypes, idPrefix) {
+
+      function renderOrderTypesCheckboxesHTML(inputName, selectedTypes, idPrefix) {
         const selSet = new Set(Array.isArray(selectedTypes) ? selectedTypes : []);
         return `
           <div class="studio-check-grid" id="${esc(idPrefix || (inputName + '-grid'))}">
@@ -2016,6 +2026,333 @@
           h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b);
         }
         return 'fnv:' + (h1 >>> 0).toString(16) + ':' + (h2 >>> 0).toString(16);
+      }
+
+      async function hashSyncPasscode(code) {
+        const input = 'shiyu-vault-v1::' + String(code || '').trim();
+        try {
+          if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+            const buf = new TextEncoder().encode(input);
+            const digest = await window.crypto.subtle.digest('SHA-256', buf);
+            return 'sha256:' + Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+          }
+        } catch (e) {}
+        let h1 = 0x811c9dc5, h2 = 0x01000193;
+        for (let i = 0; i < input.length; i++) {
+          const ch = input.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 0x01000193);
+          h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b);
+        }
+        return 'fnv:' + (h1 >>> 0).toString(16) + ':' + (h2 >>> 0).toString(16);
+      }
+
+      function generateRandomPasscode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let part1 = '', part2 = '';
+        const arr = new Uint8Array(8);
+        if (window.crypto && window.crypto.getRandomValues) {
+          window.crypto.getRandomValues(arr);
+        } else {
+          for (let i = 0; i < 8; i++) arr[i] = Math.floor(Math.random() * 256);
+        }
+        for (let i = 0; i < 4; i++) {
+          part1 += chars[arr[i] % chars.length];
+          part2 += chars[arr[i + 4] % chars.length];
+        }
+        return `SHIYU-${part1}-${part2}`;
+      }
+
+      function ensureVaultTombstones() {
+        if (!state.vaultTombstones || typeof state.vaultTombstones !== 'object' || Array.isArray(state.vaultTombstones)) {
+          state.vaultTombstones = { apps: {}, collabs: {}, requests: {}, comments: {} };
+        }
+        ['apps', 'collabs', 'requests', 'comments'].forEach((k) => {
+          if (!state.vaultTombstones[k] || typeof state.vaultTombstones[k] !== 'object' || Array.isArray(state.vaultTombstones[k])) {
+            state.vaultTombstones[k] = {};
+          }
+        });
+        return state.vaultTombstones;
+      }
+
+      function recordVaultTombstone(bucket, id) {
+        if (!id) return;
+        const tb = ensureVaultTombstones();
+        if (tb[bucket]) tb[bucket][id] = Date.now();
+      }
+
+      function mergeTombstoneBuckets(localBucket, cloudBucket) {
+        const merged = {};
+        const lb = (localBucket && typeof localBucket === 'object') ? localBucket : {};
+        const cb = (cloudBucket && typeof cloudBucket === 'object') ? cloudBucket : {};
+        Object.keys(lb).forEach((id) => {
+          const ts = Number(lb[id]) || 0;
+          if (ts > 0) merged[id] = ts;
+        });
+        Object.keys(cb).forEach((id) => {
+          const ts = Number(cb[id]) || 0;
+          if (ts > (merged[id] || 0)) merged[id] = ts;
+        });
+        return merged;
+      }
+
+      function mergeRecordArrays(localArr, cloudArr, mergedBucketTomb) {
+        const map = new Map();
+        const ingest = (arr, isCloud) => {
+          (Array.isArray(arr) ? arr : []).forEach((item) => {
+            if (!item || !item.id) return;
+            const ts = Math.max(0, Number(item.updatedAtMs) || 0);
+            const existing = map.get(item.id);
+            if (!existing) {
+              map.set(item.id, { ...item, updatedAtMs: ts });
+            } else {
+              const exTs = Math.max(0, Number(existing.updatedAtMs) || 0);
+              if (ts > exTs || (ts === exTs && isCloud)) {
+                map.set(item.id, { ...item, updatedAtMs: ts });
+              }
+            }
+          });
+        };
+        ingest(localArr, false);
+        ingest(cloudArr, true);
+        const out = [];
+        map.forEach((item, id) => {
+          const delTs = Number(mergedBucketTomb && mergedBucketTomb[id]) || 0;
+          if (delTs > 0 && delTs >= (Number(item.updatedAtMs) || 0)) {
+            return;
+          }
+          out.push(item);
+        });
+        out.sort((a, b) => (Number(b.updatedAtMs) || 0) - (Number(a.updatedAtMs) || 0));
+        return out;
+      }
+
+      function buildVaultPayload() {
+        const tb = ensureVaultTombstones();
+        return {
+          myApplications: getMyApplications(),
+          myCollabApplications: getMyCollabApplications(),
+          myRequests: getMyRequests(),
+          myComments: getMyComments(),
+          savedIds: Array.isArray(state.savedIds) ? state.savedIds : [],
+          savedUpdatedAtMs: Math.max(0, Number(state.savedUpdatedAtMs) || 0),
+          tombstones: tb,
+          updatedAtMs: Date.now()
+        };
+      }
+
+      function reconcilePersonalRecordsWithPublicLists() {
+        if (Array.isArray(state.myApplications)) {
+          state.myApplications = state.myApplications.map((app) => {
+            const matched = (state.studios || []).find(x => x.id === app.id);
+            if (matched && app.status !== 'withdrawn') {
+              return {
+                ...app,
+                name: matched.name,
+                category: matched.category,
+                city: matched.city,
+                location: matched.location,
+                address: matched.address,
+                bookingInfo: matched.bookingInfo,
+                minPrice: matched.minPrice,
+                tagline: matched.tagline,
+                story: matched.story,
+                coverImage: matched.coverImage,
+                line: matched.line,
+                lineUrl: matched.lineUrl,
+                ig: matched.ig,
+                igUrl: matched.igUrl,
+                services: Array.isArray(matched.services) ? matched.services : app.services,
+                orderStatus: matched.orderStatus,
+                orderTypes: Array.isArray(matched.orderTypes) ? matched.orderTypes : app.orderTypes,
+                orderNote: matched.orderNote,
+                status: matched.status
+              };
+            }
+            return app;
+          });
+        }
+        if (Array.isArray(state.myCollabApplications)) {
+          state.myCollabApplications = state.myCollabApplications.map((app) => {
+            const matched = (state.collaborations || []).find(x => x.id === app.id);
+            if (matched && app.status !== 'withdrawn') {
+              return { ...app, status: matched.status, localOnly: app.localOnly && matched.status === 'pending' };
+            }
+            return app;
+          });
+        }
+        if (Array.isArray(state.myRequests)) {
+          state.myRequests = state.myRequests.map((mr) => {
+            const matched = (state.requests || []).find(x => x.id === mr.id);
+            if (matched && mr.status !== 'withdrawn') {
+              return { ...mr, status: matched.status, localOnly: false };
+            }
+            return mr;
+          });
+        }
+        if (Array.isArray(state.myComments) && Array.isArray(state.comments)) {
+          const cloudCmtMap = new Map(state.comments.map(c => [c.id, c]));
+          state.myComments = state.myComments.map((mc) => {
+            const latest = cloudCmtMap.get(mc.id);
+            return latest ? { ...mc, author: latest.author, text: latest.text, status: 'active' } : mc;
+          });
+        }
+      }
+
+      function mergeCloudVaultIntoState(cloudVault, replaceMode) {
+        if (!cloudVault || typeof cloudVault !== 'object') return { needPushBack: false };
+        const cloudApps = sanitizeSentApplications(cloudVault.myApplications);
+        const cloudCollabs = sanitizeSentCollabApplications(cloudVault.myCollabApplications);
+        const cloudReqs = sanitizeRequestsList(cloudVault.myRequests, true);
+        const cloudCmts = sanitizeSentComments(cloudVault.myComments);
+        const cloudSavedIds = Array.isArray(cloudVault.savedIds) ? cloudVault.savedIds.map(x => cleanText(x, 80)).filter(Boolean) : [];
+        const cloudSavedTs = Math.max(0, Number(cloudVault.savedUpdatedAtMs) || 0);
+        const cloudTb = (cloudVault.tombstones && typeof cloudVault.tombstones === 'object') ? cloudVault.tombstones : {};
+
+        if (replaceMode) {
+          state.vaultTombstones = {
+            apps: mergeTombstoneBuckets({}, cloudTb.apps),
+            collabs: mergeTombstoneBuckets({}, cloudTb.collabs),
+            requests: mergeTombstoneBuckets({}, cloudTb.requests),
+            comments: mergeTombstoneBuckets({}, cloudTb.comments)
+          };
+          state.myApplications = cloudApps;
+          state.myCollabApplications = cloudCollabs;
+          state.myRequests = cloudReqs;
+          state.myComments = cloudCmts;
+          state.savedIds = cloudSavedIds;
+          state.savedUpdatedAtMs = cloudSavedTs;
+          state.vaultUpdatedAtMs = Math.max(0, Number(cloudVault.updatedAtMs) || Date.now());
+          reconcilePersonalRecordsWithPublicLists();
+          saveState();
+          return { needPushBack: false };
+        }
+
+        const localTb = ensureVaultTombstones();
+        const mergedTb = {
+          apps: mergeTombstoneBuckets(localTb.apps, cloudTb.apps),
+          collabs: mergeTombstoneBuckets(localTb.collabs, cloudTb.collabs),
+          requests: mergeTombstoneBuckets(localTb.requests, cloudTb.requests),
+          comments: mergeTombstoneBuckets(localTb.comments, cloudTb.comments)
+        };
+
+        const localApps = getMyApplications();
+        const localCollabs = getMyCollabApplications();
+        const localReqs = getMyRequests();
+        const localCmts = getMyComments();
+
+        const mergedApps = mergeRecordArrays(localApps, cloudApps, mergedTb.apps);
+        const mergedCollabs = mergeRecordArrays(localCollabs, cloudCollabs, mergedTb.collabs);
+        const mergedReqs = mergeRecordArrays(localReqs, cloudReqs, mergedTb.requests);
+        const mergedCmts = mergeRecordArrays(localCmts, cloudCmts, mergedTb.comments);
+
+        let needPushBack = false;
+        const checkDiffersFromCloud = (merged, cloud, mTb, cTb) => {
+          if (merged.length !== cloud.length) return true;
+          const cMap = new Map(cloud.map(x => [x.id, Number(x.updatedAtMs) || 0]));
+          for (let i = 0; i < merged.length; i++) {
+            const it = merged[i];
+            if (!cMap.has(it.id) || (Number(it.updatedAtMs) || 0) > cMap.get(it.id)) return true;
+          }
+          const cBucket = (cTb && typeof cTb === 'object') ? cTb : {};
+          const keys = Object.keys(mTb || {});
+          for (let i = 0; i < keys.length; i++) {
+            if ((Number(mTb[keys[i]]) || 0) > (Number(cBucket[keys[i]]) || 0)) return true;
+          }
+          return false;
+        };
+
+        if (
+          checkDiffersFromCloud(mergedApps, cloudApps, mergedTb.apps, cloudTb.apps) ||
+          checkDiffersFromCloud(mergedCollabs, cloudCollabs, mergedTb.collabs, cloudTb.collabs) ||
+          checkDiffersFromCloud(mergedReqs, cloudReqs, mergedTb.requests, cloudTb.requests) ||
+          checkDiffersFromCloud(mergedCmts, cloudCmts, mergedTb.comments, cloudTb.comments)
+        ) {
+          needPushBack = true;
+        }
+
+        const localSavedTs = Math.max(0, Number(state.savedUpdatedAtMs) || 0);
+        if (cloudSavedTs > localSavedTs) {
+          state.savedIds = cloudSavedIds;
+          state.savedUpdatedAtMs = cloudSavedTs;
+        } else if (localSavedTs > cloudSavedTs) {
+          needPushBack = true;
+        } else if (!localSavedTs && !cloudSavedTs) {
+          const union = Array.from(new Set([...(Array.isArray(state.savedIds) ? state.savedIds : []), ...cloudSavedIds]));
+          if (union.length !== cloudSavedIds.length) needPushBack = true;
+          state.savedIds = union;
+        }
+
+        state.vaultTombstones = mergedTb;
+        state.myApplications = mergedApps;
+        state.myCollabApplications = mergedCollabs;
+        state.myRequests = mergedReqs;
+        state.myComments = mergedCmts;
+        state.vaultUpdatedAtMs = Math.max(Number(state.vaultUpdatedAtMs) || 0, Number(cloudVault.updatedAtMs) || 0);
+        reconcilePersonalRecordsWithPublicLists();
+        saveState();
+        return { needPushBack };
+      }
+
+      async function syncPasscodeVaultToCloud(silent) {
+        if (!isSupabaseConfigured() || !state.syncPasscodeHash) return false;
+        const client = getSupabaseClient();
+        if (!client) return false;
+        try {
+          const payload = buildVaultPayload();
+          state.vaultUpdatedAtMs = payload.updatedAtMs;
+          saveState();
+          const { error } = await client.from('passcode_vaults').upsert({
+            passcode_hash: state.syncPasscodeHash,
+            vault_data: payload,
+            updated_at: new Date().toISOString()
+          });
+          if (error) {
+            console.warn('同步通行碼紀錄失敗：', error.message);
+            if (!silent) {
+              if (isSupabaseSchemaOrRlsError(error)) {
+                showToast('尚未建立 passcode_vaults 雲端同步資料表，目前僅儲存於本機');
+              } else {
+                showToast('通行碼雲端同步失敗：' + error.message);
+              }
+            }
+            return false;
+          }
+          return true;
+        } catch (err) {
+          console.warn('同步通行碼紀錄例外：', err);
+          return false;
+        }
+      }
+
+      async function pullAndMergePasscodeVault() {
+        if (!isSupabaseConfigured() || !state.syncPasscodeHash) return { ok: false };
+        const client = getSupabaseClient();
+        if (!client) return { ok: false };
+        try {
+          const { data, error } = await client
+            .from('passcode_vaults')
+            .select('passcode_hash, vault_data, updated_at')
+            .eq('passcode_hash', state.syncPasscodeHash)
+            .maybeSingle();
+          if (error) {
+            if (isSupabaseSchemaOrRlsError(error) && !passcodeTableMissingWarned) {
+              passcodeTableMissingWarned = true;
+              console.warn('passcode_vaults 尚未建表或無讀取權限：', error.message);
+            }
+            return { ok: false, error: error };
+          }
+          if (data && data.vault_data) {
+            const res = mergeCloudVaultIntoState(data.vault_data, false);
+            if (res.needPushBack) {
+              await syncPasscodeVaultToCloud(true);
+            }
+            return { ok: true, found: true };
+          }
+          await syncPasscodeVaultToCloud(true);
+          return { ok: true, found: false };
+        } catch (err) {
+          return { ok: false };
+        }
       }
 
       function getLocalAdminHash() { try { return localStorage.getItem(LOCAL_ADMIN_HASH_KEY) || ''; } catch (e) { return ''; } }
@@ -2463,6 +2800,11 @@
             .on('postgres_changes', { event: '*', schema: 'public', table: 'comments' }, scheduleRealtimeCloudSync)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'requests' }, scheduleRealtimeCloudSync)
             .on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings' }, scheduleRealtimeCloudSync)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'passcode_vaults' }, (payload) => {
+              if (state.syncPasscodeHash && payload && ((payload.new && payload.new.passcode_hash === state.syncPasscodeHash) || (payload.old && payload.old.passcode_hash === state.syncPasscodeHash))) {
+                scheduleRealtimeCloudSync();
+              }
+            })
             .on('postgres_changes', { event: '*', schema: 'public', table: 'inquiries' }, () => {
               if (isAdminAuthed) scheduleRealtimeCloudSync();
             })
@@ -2572,8 +2914,7 @@
           return false;
         }
       }
-
-      async function syncFromSupabase(showDoneToast) {
+            async function syncFromSupabase(showDoneToast) {
         const client = getSupabaseClient();
         if (!client) return;
         if (isCloudSyncing) {
@@ -2623,36 +2964,6 @@
                 .filter(Boolean)
                 .filter(s => !deletedStudioSet.has(s.id));
               state.studios = applyListingMetaToStudios(mapped, state.site && state.site.studioListings);
-              if (Array.isArray(state.myApplications)) {
-                state.myApplications = state.myApplications.map((app) => {
-                  const matched = state.studios.find(x => x.id === app.id);
-                  if (matched && app.status !== 'withdrawn') {
-                    return {
-                      ...app,
-                      name: matched.name,
-                      category: matched.category,
-                      city: matched.city,
-                      location: matched.location,
-                      address: matched.address,
-                      bookingInfo: matched.bookingInfo,
-                      minPrice: matched.minPrice,
-                      tagline: matched.tagline,
-                      story: matched.story,
-                      coverImage: matched.coverImage,
-                      line: matched.line,
-                      lineUrl: matched.lineUrl,
-                      ig: matched.ig,
-                      igUrl: matched.igUrl,
-                      services: Array.isArray(matched.services) ? matched.services : app.services,
-                      orderStatus: matched.orderStatus,
-                      orderTypes: Array.isArray(matched.orderTypes) ? matched.orderTypes : app.orderTypes,
-                      orderNote: matched.orderNote,
-                      status: matched.status
-                    };
-                  }
-                  return app;
-                });
-              }
             } else if (authed && !hasCloudSite && state.studios.length > 0) {
               await pushAllStateToSupabase(false);
             } else {
@@ -2661,6 +2972,7 @@
           }
 
           const { data: sbCollabs, error: colErr } = await fetchTableRows(client, 'collaborations');
+          let cloudColIds = new Set();
           if (colErr) {
             console.error('讀取 collaborations 失敗：', colErr);
             if (!syncErrMsg) syncErrMsg = '跨店合作讀取失敗：' + colErr.message;
@@ -2669,28 +2981,9 @@
               .map(normalizeSupabaseCollab)
               .filter(Boolean)
               .filter(c => !deletedCollabSet.has(c.id));
+            cloudColIds = new Set(mappedCol.map(c => c.id));
             if (sbCollabs.length > 0 || !authed || hasCloudSite || state.collaborations.length === 0) {
-              const cloudColIds = new Set(mappedCol.map(c => c.id));
-              const localPendingCollabs = getMyCollabApplications()
-                .filter(a => a && a.localOnly && a.status === 'pending' && !cloudColIds.has(a.id) && !deletedCollabSet.has(a.id))
-                .map(a => ({
-                  id: a.id, title: a.title, tag: a.tag, city: a.city, location: a.location,
-                  studioIds: Array.isArray(a.studioIds) ? a.studioIds : [],
-                  origPrice: Number(a.origPrice || 0), comboPrice: Number(a.comboPrice || 0),
-                  certified: false, status: 'pending', coverImage: safeUrl(a.coverImage, ''),
-                  tagline: a.tagline || '', description: a.description || '',
-                  bookingInfo: a.bookingInfo || '', includes: Array.isArray(a.includes) ? a.includes : []
-                }));
-              state.collaborations = [...localPendingCollabs, ...mappedCol];
-            }
-            if (Array.isArray(state.myCollabApplications)) {
-              state.myCollabApplications = state.myCollabApplications.map((app) => {
-                const matched = state.collaborations.find(x => x.id === app.id);
-                if (matched && app.status !== 'withdrawn') {
-                  return { ...app, status: matched.status, localOnly: app.localOnly && matched.status === 'pending' };
-                }
-                return app;
-              });
+              state.collaborations = mappedCol;
             }
           }
 
@@ -2715,6 +3008,7 @@
           }
 
           const { data: sbRequests, error: reqErr } = await fetchTableRows(client, 'requests');
+          let cloudReqIds = new Set();
           if (reqErr) {
             console.warn('讀取 requests 略過或失敗（若尚未建表可先使用本機紀錄）：', reqErr.message);
           } else if (Array.isArray(sbRequests)) {
@@ -2722,7 +3016,32 @@
               .map(normalizeSupabaseRequest)
               .filter(Boolean)
               .filter(r => !deletedRequestSet.has(r.id) && !localHiddenReqSet.has(r.id));
-            const cloudReqIds = new Set(mappedReqs.map(r => r.id));
+            cloudReqIds = new Set(mappedReqs.map(r => r.id));
+            state.requests = mappedReqs;
+          }
+
+          if (state.syncPasscodeHash) {
+            await pullAndMergePasscodeVault();
+          }
+          reconcilePersonalRecordsWithPublicLists();
+
+          if (Array.isArray(sbCollabs) && (sbCollabs.length > 0 || !authed || hasCloudSite || state.collaborations.length === 0)) {
+            const localPendingCollabs = getMyCollabApplications()
+              .filter(a => a && a.localOnly && a.status === 'pending' && !cloudColIds.has(a.id) && !deletedCollabSet.has(a.id))
+              .map(a => ({
+                id: a.id, title: a.title, tag: a.tag, city: a.city, location: a.location,
+                studioIds: Array.isArray(a.studioIds) ? a.studioIds : [],
+                origPrice: Number(a.origPrice || 0), comboPrice: Number(a.comboPrice || 0),
+                certified: false, status: 'pending', coverImage: safeUrl(a.coverImage, ''),
+                tagline: a.tagline || '', description: a.description || '',
+                bookingInfo: a.bookingInfo || '', includes: Array.isArray(a.includes) ? a.includes : []
+              }));
+            if (localPendingCollabs.length > 0) {
+              state.collaborations = [...localPendingCollabs, ...state.collaborations];
+            }
+          }
+
+          if (Array.isArray(sbRequests)) {
             const localOnlyReqs = getMyRequests()
               .filter(r => r && r.localOnly && r.status !== 'withdrawn' && !cloudReqIds.has(r.id) && !deletedRequestSet.has(r.id) && !localHiddenReqSet.has(r.id))
               .map(r => ({
@@ -2731,15 +3050,8 @@
                 customerName: r.customerName, contact: r.contact, status: r.status,
                 createdAt: r.createdAt, updatedAt: r.updatedAt
               }));
-            state.requests = [...localOnlyReqs, ...mappedReqs];
-            if (Array.isArray(state.myRequests)) {
-              state.myRequests = state.myRequests.map((mr) => {
-                const matched = mappedReqs.find(x => x.id === mr.id);
-                if (matched && mr.status !== 'withdrawn') {
-                  return { ...mr, status: matched.status, localOnly: false };
-                }
-                return mr;
-              });
+            if (localOnlyReqs.length > 0) {
+              state.requests = [...localOnlyReqs, ...state.requests];
             }
           }
 
@@ -2793,8 +3105,8 @@
           const isTypingInForm = Boolean(
             activeEl && (
               (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) &&
-                (activeEl.closest('#apply-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('.filter-bar'))) ||
-              activeEl.closest('#apply-form, #apply-collab-form, #request-form')
+                (activeEl.closest('#apply-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('#passcode-create-form') || activeEl.closest('#passcode-load-form') || activeEl.closest('.filter-bar'))) ||
+              activeEl.closest('#apply-form, #apply-collab-form, #request-form, #passcode-create-form, #passcode-load-form')
             )
           );
 
@@ -3090,7 +3402,8 @@
               : [],
             status: ['pending', 'approved', 'withdrawn'].includes(a.status) ? a.status : 'pending',
             createdAt: cleanText(a.createdAt || '', 30),
-            updatedAt: cleanText(a.updatedAt || '', 30)
+            updatedAt: cleanText(a.updatedAt || '', 30),
+            updatedAtMs: Math.max(0, Number(a.updatedAtMs) || 0)
           });
         });
       }
@@ -3123,7 +3436,8 @@
               : [],
             status: ['pending', 'approved', 'withdrawn'].includes(a.status) ? a.status : 'pending',
             createdAt: cleanText(a.createdAt || '', 30),
-            updatedAt: cleanText(a.updatedAt || '', 30)
+            updatedAt: cleanText(a.updatedAt || '', 30),
+            updatedAtMs: Math.max(0, Number(a.updatedAtMs) || 0)
           };
         });
       }
@@ -3138,6 +3452,7 @@
           text: cleanText(c.text || '', 300),
           createdAt: cleanText(c.createdAt || '', 30),
           updatedAt: cleanText(c.updatedAt || '', 30),
+          updatedAtMs: Math.max(0, Number(c.updatedAtMs) || 0),
           status: 'active'
         })).filter(c => c.author && c.text);
       }
@@ -3164,9 +3479,20 @@
           };
           if (includeLocalFlag) {
             item.localOnly = Boolean(r.localOnly);
+            item.updatedAtMs = Math.max(0, Number(r.updatedAtMs) || 0);
           }
           return item;
         }).filter(r => r.title && r.description && r.customerName && r.contact);
+      }
+
+      function sanitizeVaultTombstones(rawTb) {
+        const tb = (rawTb && typeof rawTb === 'object' && !Array.isArray(rawTb)) ? rawTb : {};
+        return {
+          apps: mergeTombstoneBuckets({}, tb.apps),
+          collabs: mergeTombstoneBuckets({}, tb.collabs),
+          requests: mergeTombstoneBuckets({}, tb.requests),
+          comments: mergeTombstoneBuckets({}, tb.comments)
+        };
       }
 
       function sanitizeImportedData(raw) {
@@ -3365,7 +3691,12 @@
             : [],
           localHiddenRequestIds: Array.isArray(raw.localHiddenRequestIds)
             ? raw.localHiddenRequestIds.map(x => cleanText(x, 80)).filter(Boolean)
-            : []
+            : [],
+          syncPasscode: cleanText(raw.syncPasscode || '', 40),
+          syncPasscodeHash: cleanText(raw.syncPasscodeHash || '', 120),
+          vaultUpdatedAtMs: Math.max(0, Number(raw.vaultUpdatedAtMs) || 0),
+          savedUpdatedAtMs: Math.max(0, Number(raw.savedUpdatedAtMs) || 0),
+          vaultTombstones: sanitizeVaultTombstones(raw.vaultTombstones)
         };
       }
 
@@ -3432,7 +3763,12 @@
               : [],
             localHiddenRequestIds: Array.isArray(parsed.localHiddenRequestIds)
               ? rawArrClean(parsed.localHiddenRequestIds)
-              : []
+              : [],
+            syncPasscode: cleanText(parsed.syncPasscode || '', 40),
+            syncPasscodeHash: cleanText(parsed.syncPasscodeHash || '', 120),
+            vaultUpdatedAtMs: Math.max(0, Number(parsed.vaultUpdatedAtMs) || 0),
+            savedUpdatedAtMs: Math.max(0, Number(parsed.savedUpdatedAtMs) || 0),
+            vaultTombstones: sanitizeVaultTombstones(parsed.vaultTombstones)
           };
         } catch (e) { return fallback; }
       }
@@ -3861,6 +4197,81 @@
         `;
       }
 
+      function renderPasscodeSyncCardHTML() {
+        const hasCode = Boolean(state.syncPasscode && state.syncPasscodeHash);
+        const maskedCode = hasCode
+          ? (showSyncPasscode ? state.syncPasscode : '•'.repeat(Math.min(16, Math.max(8, state.syncPasscode.length))))
+          : '';
+        if (hasCode) {
+          return `
+            <div class="card stack" style="gap:12px; border-color:rgba(34,73,55,0.28); background:#F5F9F4;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <h2 class="section-heading">🔑 跨裝置通行碼同步</h2>
+                <span class="pill pill-sage">🟢 已啟用雙向同步</span>
+              </div>
+              <p class="sub-text" style="color:var(--muted);">更換手機、電腦或跨作業系統時，只要在「${esc(state.site.navHistory || '紀錄')}」輸入同一組通行碼，進駐管理、跨店合作、需求、留言與收藏就會自動轉移並保持同步。</p>
+              <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:var(--ivory); border:1px solid var(--hairline); border-radius:14px; padding:12px 14px;">
+                <div>
+                  <span class="sub-text" style="color:var(--muted);">目前綁定通行碼：</span>
+                  <strong id="passcode-display-value" class="body-text" style="color:var(--forest); letter-spacing:0.06em;">${esc(maskedCode)}</strong>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-ivory btn-sm" id="passcode-toggle-show-btn" data-action="passcode-toggle-show">${showSyncPasscode ? '🙈 隱藏' : '👁️ 顯示'}</button>
+                  <button type="button" class="btn btn-sage btn-sm" data-action="passcode-copy">📋 複製通行碼</button>
+                  <button type="button" class="btn btn-forest btn-sm" data-action="passcode-sync-now">↻ 立即同步</button>
+                  <button type="button" class="btn btn-ivory btn-sm" data-action="passcode-toggle-switch">🔄 切換通行碼</button>
+                  <button type="button" class="btn btn-danger btn-sm" data-action="passcode-unbind">🔓 解除綁定</button>
+                </div>
+              </div>
+              ${passcodeSwitchOpen ? `
+                <form id="passcode-load-form" class="comment-form-box stack" style="gap:10px; background:var(--ivory);">
+                  <div class="sub-text" style="font-weight:700; color:var(--forest);">輸入其他通行碼以切換同步帳號（原通行碼資料仍安全保留於雲端）：</div>
+                  <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <input class="input" id="passcode-load-input" name="passcode" required minlength="6" maxlength="40" placeholder="請輸入要切換的通行碼（區分大小寫）" style="flex:1; min-width:200px;" />
+                    <button type="submit" class="btn btn-forest btn-sm">載入並切換</button>
+                    <button type="button" class="btn btn-ivory btn-sm" data-action="passcode-toggle-switch">取消</button>
+                  </div>
+                </form>
+              ` : ''}
+              ${passcodeStatusError ? `<div class="error-text">${esc(passcodeStatusError)}</div>` : ''}
+            </div>
+          `;
+        }
+
+        return `
+          <div class="card stack" style="gap:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <h2 class="section-heading">🔑 跨裝置通行碼同步</h2>
+              <span class="pill pill-peach">📱 尚未綁定（目前僅存於本機）</span>
+            </div>
+            <p class="sub-text" style="color:var(--muted);">目前送出的「工作室進駐、跨店合作、我的需求」僅記錄在目前這台設備。設定一組專屬通行碼後，換手機、電腦或跨系統時只要輸入同一組通行碼，所有紀錄就會轉移過來並隨時保持雙向同步。</p>
+            <div class="grid-2">
+              <form id="passcode-create-form" class="comment-form-box stack" style="gap:10px; background:var(--linen);">
+                <div>
+                  <strong class="body-text" style="color:var(--forest);">✨ 第一次使用？設定新通行碼</strong>
+                  <p class="sub-text" style="color:var(--muted); margin-top:2px;">將此裝置目前的紀錄上傳備份至雲端，之後可在其他裝置輸入讀取。</p>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <input class="input" id="passcode-create-input" name="passcode" required minlength="6" maxlength="40" placeholder="自訂至少 6 碼英數（區分大小寫）" style="flex:1;" />
+                  <button type="button" class="btn btn-ivory btn-sm" data-action="passcode-generate" style="flex-shrink:0;">🎲 隨機產生</button>
+                </div>
+                <button type="submit" class="btn btn-forest btn-sm" style="width:100%;">設定通行碼並同步至雲端</button>
+              </form>
+
+              <form id="passcode-load-form" class="comment-form-box stack" style="gap:10px; background:var(--linen);">
+                <div>
+                  <strong class="body-text" style="color:var(--forest);">📥 換系統／裝置？輸入已有通行碼</strong>
+                  <p class="sub-text" style="color:var(--muted); margin-top:2px;">輸入先前在其他裝置設定的通行碼，立即轉移並同步所有紀錄。</p>
+                </div>
+                <input class="input" id="passcode-load-input" name="passcode" required minlength="6" maxlength="40" placeholder="請輸入您的通行碼（區分大小寫）" />
+                <button type="submit" class="btn btn-sage btn-sm" style="width:100%;">輸入通行碼並載入同步</button>
+              </form>
+            </div>
+            ${passcodeStatusError ? `<div class="error-text">${esc(passcodeStatusError)}</div>` : ''}
+          </div>
+        `;
+      }
+
       function renderFront() {
         const main = document.getElementById('main-content');
         if (!main) return;
@@ -4078,7 +4489,7 @@
                   ${applySubmittedStudioName ? `
                     <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                       <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applySubmittedStudioName)}」的進駐申請！</p>
-                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的聯繫方式與您確認實拍作品、上架方案與相關設定，審核確認後即會公開上架。（可前往「${esc(st.navHistory || '紀錄')}」管理或查看進度）</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的聯繫方式與您確認實拍作品、上架方案與相關設定，審核確認後即會公開上架。（可前往「${esc(st.navHistory || '紀錄')}」管理或設定跨裝置通行碼同步）</p>
                     </div>
                   ` : ''}
                   <form id="apply-form" class="stack" style="gap:12px;">
@@ -4159,7 +4570,7 @@
                   ${applyCollabSubmittedTitle ? `
                     <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                       <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applyCollabSubmittedTitle)}」的跨店合作套餐申請！</p>
-                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navExplore || '探索')} → ${esc(st.navCollab || '合作')}」專區。（可前往「${esc(st.navHistory || '紀錄')}」查看申請進度）</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">送出後將先進入待審核清單，待平台確認合作細節與內容後，即會公開上架於「${esc(st.navExplore || '探索')} → ${esc(st.navCollab || '合作')}」專區。（可前往「${esc(st.navHistory || '紀錄')}」查看申請進度或設定通行碼同步）</p>
                     </div>
                   ` : ''}
                   <div class="compare-notice">
@@ -4242,7 +4653,7 @@
                 ${requestSubmittedTitle ? `
                   <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                     <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已發布需求「${esc(requestSubmittedTitle)}」！</p>
-                    <p class="sub-text" style="color:var(--forest); margin-top:4px;">您的需求已公開於下方需求看板，合適的獨立工作室看到後將透過您提供的聯繫方式主動與您洽談。（可於「${esc(st.navHistory || '紀錄')}」管理您提出的需求）</p>
+                    <p class="sub-text" style="color:var(--forest); margin-top:4px;">您的需求已公開於下方需求看板，合適的獨立工作室看到後將透過您提供的聯繫方式主動與您洽談。（可於「${esc(st.navHistory || '紀錄')}」管理您提出的需求或設定跨裝置通行碼同步）</p>
                   </div>
                 ` : ''}
                 <form id="request-form" class="stack" style="gap:12px;">
@@ -4315,13 +4726,15 @@
                 <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.historySub || '集中管理您在本站送出的紀錄（進駐申請與管理、跨店合作與客製需求）。')}</p>
               </div>
 
+              ${renderPasscodeSyncCardHTML()}
+
               <div class="card stack" style="gap:12px;">
                 <div>
                   <h2 class="section-heading">我的工作室進駐申請與管理 (${myApps.length})</h2>
                   <p class="sub-text" style="color:var(--muted); margin-top:4px;">核准上架後仍可隨時編輯店家介紹、服務價格並切換「開放／選擇性／暫停接單」，修改後將即時同步至前台。</p>
                 </div>
                 ${myApps.length === 0
-                  ? `<p class="sub-text" style="color:var(--muted);">尚無工作室進駐申請紀錄（可於「${esc(st.navProfile || '進駐')}」提案申請）。</p>`
+                  ? `<p class="sub-text" style="color:var(--muted);">尚無工作室進駐申請紀錄（可於「${esc(st.navProfile || '進駐')}」提案申請，或於上方輸入通行碼載入同步）。</p>`
                   : `<div style="display:flex; flex-direction:column; gap:10px;">
                        ${myApps.map(app => {
                          const liveSt = state.studios.find(s => s.id === app.id);
@@ -4354,7 +4767,7 @@
                                ${app.status !== 'withdrawn' ? `<button type="button" class="btn btn-forest btn-sm" data-action="open-order-status-modal" data-id="${esc(app.id)}">⚡ 接單狀態設定</button>` : ''}
                                <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-app" data-id="${esc(app.id)}">編輯店家資料</button>
                                ${isApproved
-                                 ? `<button type="button" class="btn btn-peach btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">從本機移除捷徑</button>`
+                                 ? `<button type="button" class="btn btn-peach btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">移除管理捷徑</button>`
                                  : `
                                    ${app.status === 'withdrawn'
                                      ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-app" data-id="${esc(app.id)}">重新送出</button>`
@@ -6303,6 +6716,9 @@
           if (frontTab !== 'requests') {
             requestSubmittedTitle = '';
           }
+          if (frontTab !== 'history') {
+            passcodeStatusError = '';
+          }
           currentStudioId = null; currentCollabId = null;
           closeModal(false);
           syncHash((frontTab === 'explore' && exploreMode === 'collab') ? '#collab' : '#' + frontTab);
@@ -6311,6 +6727,62 @@
           if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 3000)) {
             syncFromSupabase(false);
           }
+        } else if (act === 'passcode-generate') {
+          const inp = document.getElementById('passcode-create-input');
+          if (inp) {
+            inp.value = generateRandomPasscode();
+            passcodeStatusError = '';
+            showToast('已產生建議通行碼，請點擊「設定通行碼並同步至雲端」');
+          }
+        } else if (act === 'passcode-toggle-show') {
+          showSyncPasscode = !showSyncPasscode;
+          const valEl = document.getElementById('passcode-display-value');
+          const btnEl = document.getElementById('passcode-toggle-show-btn');
+          if (valEl && state.syncPasscode) {
+            valEl.textContent = showSyncPasscode
+              ? state.syncPasscode
+              : '•'.repeat(Math.min(16, Math.max(8, state.syncPasscode.length)));
+          }
+          if (btnEl) btnEl.textContent = showSyncPasscode ? '🙈 隱藏' : '👁️ 顯示';
+        } else if (act === 'passcode-copy') {
+          if (state.syncPasscode) {
+            copyToClipboard(state.syncPasscode);
+            showToast('已複製跨裝置通行碼，請妥善保存！');
+          }
+        } else if (act === 'passcode-sync-now') {
+          if (!isSupabaseConfigured()) {
+            showToast('目前未連接 Supabase 雲端，無法同步'); return;
+          }
+          el.disabled = true;
+          try {
+            await syncFromSupabase(false);
+            const ok = await syncPasscodeVaultToCloud(false);
+            renderAll();
+            if (ok) showToast('已完成跨裝置雲端雙向同步！');
+          } finally {
+            el.disabled = false;
+          }
+        } else if (act === 'passcode-toggle-switch') {
+          passcodeSwitchOpen = !passcodeSwitchOpen;
+          passcodeStatusError = '';
+          renderFront();
+        } else if (act === 'passcode-unbind') {
+          if (!confirm('解除綁定後，此裝置將清空個人歷史紀錄清單（雲端資料仍安全保留，隨時可再用通行碼載入）。確定要解除綁定嗎？')) return;
+          state.syncPasscode = '';
+          state.syncPasscodeHash = '';
+          state.vaultUpdatedAtMs = 0;
+          state.savedUpdatedAtMs = 0;
+          state.vaultTombstones = { apps: {}, collabs: {}, requests: {}, comments: {} };
+          state.myApplications = [];
+          state.myCollabApplications = [];
+          state.myRequests = [];
+          state.myComments = [];
+          passcodeSwitchOpen = false;
+          showSyncPasscode = false;
+          passcodeStatusError = '';
+          saveState();
+          renderAll();
+          showToast('已解除此裝置的通行碼綁定');
         } else if (act === 'switch-explore-mode') {
           exploreMode = el.dataset.mode === 'collab' ? 'collab' : 'studio';
           syncHash(exploreMode === 'collab' ? '#collab' : '#explore');
@@ -6374,11 +6846,13 @@
         else if (act === 'forget-local-app') {
           const id = el.dataset.id;
           const targetApp = getMyApplications().find(a => a.id === id);
-          if (!targetApp || !confirm(`確定要從這台裝置移除「${targetApp.name}」的捷徑紀錄嗎？\n（不會影響前台已上架的資料）`)) return;
+          if (!targetApp || !confirm(`確定要移除「${targetApp.name}」的管理捷徑嗎？\n（不會影響前台已上架的資料）`)) return;
+          recordVaultTombstone('apps', id);
           state.myApplications = getMyApplications().filter(a => a.id !== id);
           saveState();
+          await syncPasscodeVaultToCloud(true);
           renderFront();
-          showToast('已從這台裝置移除管理捷徑');
+          showToast('已移除管理捷徑');
         } else if (act === 'toggle-compare') {
           const id = el.dataset.id;
           toggleCompareStudio(id);
@@ -6426,6 +6900,7 @@
           const delta = wasSaved ? -1 : 1;
           if (wasSaved) state.savedIds = state.savedIds.filter(x => x !== id);
           else state.savedIds.push(id);
+          state.savedUpdatedAtMs = Date.now();
           const targetStudio = getApprovedStudios().find(x => x.id === id);
           if (targetStudio) {
             targetStudio.baseSavedCount = Math.max(0, Number(targetStudio.baseSavedCount || 0) + delta);
@@ -6447,6 +6922,7 @@
               }
               if (frontTab === 'saved') renderFront(); else if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
             }
+            await syncPasscodeVaultToCloud(true);
           }
         } else if (act === 'copy-text') {
           copyToClipboard(el.dataset.val); showToast(`已複製 ${el.dataset.label}：${el.dataset.val}`);
@@ -6565,12 +7041,14 @@
             showToast(cloudSyncFailMessage(cloudRes, '收回失敗'));
             return;
           }
-          state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'withdrawn' } : a);
+          const nowMs = Date.now();
+          state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'withdrawn', updatedAtMs: nowMs } : a);
           const localSt = state.studios.find(s => s.id === id);
           if (localSt && localSt.status === 'pending') {
             state.studios = state.studios.filter(s => s.id !== id);
           }
           saveState();
+          await syncPasscodeVaultToCloud(true);
           renderFront();
           renderFooter();
           showToast(cloudRes.ok ? '已收回進駐申請（已同步從後台撤回）' : cloudSyncFailMessage(cloudRes, '本機已收回'));
@@ -6613,11 +7091,13 @@
             showToast(cloudSyncFailMessage(cloudRes, '重新送出失敗'));
             return;
           }
-          state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'pending' } : a);
+          const nowMs = Date.now();
+          state.myApplications = getMyApplications().map(a => a.id === id ? { ...a, status: 'pending', updatedAtMs: nowMs } : a);
           if (!state.studios.some(s => s.id === id)) {
             state.studios.unshift(rebuiltStudio);
           }
           saveState();
+          await syncPasscodeVaultToCloud(true);
           renderFront();
           renderFooter();
           showToast(cloudRes.ok ? `已重新送出「${targetApp.name}」進駐申請（已同步至雲端）` : cloudSyncFailMessage(cloudRes, '本機已重送'));
@@ -6635,12 +7115,14 @@
             showToast(cloudSyncFailMessage(cloudRes, '刪除失敗'));
             return;
           }
+          recordVaultTombstone('apps', id);
           state.myApplications = getMyApplications().filter(a => a.id !== id);
           const localSt = state.studios.find(s => s.id === id);
           if (localSt && localSt.status === 'pending') {
             state.studios = state.studios.filter(s => s.id !== id);
           }
           saveState();
+          await syncPasscodeVaultToCloud(true);
           renderFront();
           renderFooter();
           showToast(cloudRes.ok ? '已刪除進駐申請紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
@@ -6663,12 +7145,14 @@
               return;
             }
           }
-          state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? { ...a, status: 'withdrawn' } : a);
+          const nowMs = Date.now();
+          state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? { ...a, status: 'withdrawn', updatedAtMs: nowMs } : a);
           const localCol = state.collaborations.find(c => c.id === id);
           if (localCol && localCol.status === 'pending') {
             state.collaborations = state.collaborations.filter(c => c.id !== id);
           }
           saveState();
+          await syncPasscodeVaultToCloud(true);
           renderFront();
           showToast(cloudRes.ok ? '已收回跨店合作套餐申請（已同步從後台撤回）' : cloudSyncFailMessage(cloudRes, '本機已收回'));
         } else if (act === 'resubmit-sent-collab-app') {
@@ -6700,11 +7184,13 @@
             showToast(cloudSyncFailMessage(cloudRes, '重新送出失敗'));
             return;
           }
-          state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? { ...a, status: 'pending', localOnly: !cloudRes.ok } : a);
+          const nowMs = Date.now();
+          state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? { ...a, status: 'pending', localOnly: !cloudRes.ok, updatedAtMs: nowMs } : a);
           if (!state.collaborations.some(c => c.id === id)) {
             state.collaborations.unshift(rebuiltCollab);
           }
           saveState();
+          await syncPasscodeVaultToCloud(true);
           renderFront();
           showToast(cloudRes.ok ? `已重新送出「${targetApp.title}」套餐申請（已同步至雲端）` : cloudSyncFailMessage(cloudRes, '本機已重送'));
         } else if (act === 'delete-sent-collab-app') {
@@ -6724,12 +7210,14 @@
               return;
             }
           }
+          recordVaultTombstone('collabs', id);
           state.myCollabApplications = getMyCollabApplications().filter(a => a.id !== id);
           const localCol = state.collaborations.find(c => c.id === id);
           if (localCol && localCol.status === 'pending') {
             state.collaborations = state.collaborations.filter(c => c.id !== id);
           }
           saveState();
+          await syncPasscodeVaultToCloud(true);
           renderFront();
           showToast(cloudRes.ok ? '已刪除跨店合作套餐申請紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
         } else if (act === 'edit-sent-comment') {
@@ -6744,9 +7232,11 @@
             showToast(cloudSyncFailMessage(cloudRes, '刪除失敗'));
             return;
           }
+          recordVaultTombstone('comments', id);
           state.myComments = getMyComments().filter(c => c.id !== id);
           state.comments = (state.comments || []).filter(c => c.id !== id);
           saveState();
+          await syncPasscodeVaultToCloud(true);
           if (fromModalStudio) {
             const cmtSec = document.getElementById('studio-comments-section');
             if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(fromModalStudio, false);
@@ -6768,9 +7258,11 @@
               return;
             }
           }
-          state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'fulfilled' } : r);
+          const nowMs = Date.now();
+          state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'fulfilled', updatedAtMs: nowMs } : r);
           state.requests = (state.requests || []).map(r => r.id === id ? { ...r, status: 'fulfilled' } : r);
           saveState();
+          await syncPasscodeVaultToCloud(true);
           renderFront();
           showToast(cloudRes.ok ? '已標記為「已找到工作室」（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已更新為已找到工作室'));
         } else if (act === 'reopen-sent-request') {
@@ -6785,9 +7277,11 @@
               return;
             }
           }
-          state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'open' } : r);
+          const nowMs = Date.now();
+          state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'open', updatedAtMs: nowMs } : r);
           state.requests = (state.requests || []).map(r => r.id === id ? { ...r, status: 'open' } : r);
           saveState();
+          await syncPasscodeVaultToCloud(true);
           renderFront();
           showToast(cloudRes.ok ? '已重新開啟為「徵求中」（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已重新徵求'));
         } else if (act === 'withdraw-sent-request') {
@@ -6802,11 +7296,13 @@
               return;
             }
           }
-          state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'withdrawn' } : r);
+          const nowMs = Date.now();
+          state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'withdrawn', updatedAtMs: nowMs } : r);
           if (!Array.isArray(state.localHiddenRequestIds)) state.localHiddenRequestIds = [];
           if (!state.localHiddenRequestIds.includes(id)) state.localHiddenRequestIds.push(id);
           state.requests = (state.requests || []).filter(r => r.id !== id);
           saveState();
+          await syncPasscodeVaultToCloud(true);
           renderFront();
           showToast(cloudRes.ok ? '已收回需求貼文（已同步從雲端撤下）' : cloudSyncFailMessage(cloudRes, '本機已收回'));
         } else if (act === 'resubmit-sent-request') {
@@ -6833,7 +7329,8 @@
             showToast(cloudSyncFailMessage(cloudRes, '重新發布失敗'));
             return;
           }
-          state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'open', localOnly: !cloudRes.ok } : r);
+          const nowMs = Date.now();
+          state.myRequests = getMyRequests().map(r => r.id === id ? { ...r, status: 'open', localOnly: !cloudRes.ok, updatedAtMs: nowMs } : r);
           state.localHiddenRequestIds = (state.localHiddenRequestIds || []).filter(x => x !== id);
           if (!(state.requests || []).some(r => r.id === id)) {
             if (!Array.isArray(state.requests)) state.requests = [];
@@ -6842,6 +7339,7 @@
             state.requests = state.requests.map(r => r.id === id ? restored : r);
           }
           saveState();
+          await syncPasscodeVaultToCloud(true);
           renderFront();
           showToast(cloudRes.ok ? '已重新發布需求（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已重新發布'));
         } else if (act === 'delete-sent-request') {
@@ -6856,11 +7354,13 @@
               return;
             }
           }
+          recordVaultTombstone('requests', id);
           state.myRequests = getMyRequests().filter(r => r.id !== id);
           if (!Array.isArray(state.localHiddenRequestIds)) state.localHiddenRequestIds = [];
           if (!state.localHiddenRequestIds.includes(id)) state.localHiddenRequestIds.push(id);
           state.requests = (state.requests || []).filter(r => r.id !== id);
           saveState();
+          await syncPasscodeVaultToCloud(true);
           renderFront();
           showToast(cloudRes.ok ? '已刪除需求紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
         } else if (act === 'clear-apply-cover') {
@@ -7546,7 +8046,137 @@
         e.preventDefault();
         const form = e.target;
 
-        if (form.id === 'admin-login-form') {
+        if (form.id === 'passcode-create-form') {
+          if (form.dataset.submitting === '1') return;
+          if (!isSupabaseConfigured()) {
+            passcodeStatusError = '目前未連線至 Supabase 雲端資料庫，無法啟用跨裝置通行碼同步。';
+            renderFront();
+            return;
+          }
+          const fd = new FormData(form);
+          const code = cleanText(fd.get('passcode'), 40);
+          if (code.length < 6) {
+            passcodeStatusError = '通行碼長度至少需 6 個字元（建議英數混合）。';
+            renderFront();
+            return;
+          }
+          passcodeStatusError = '';
+          setFormSubmitting(form, true, '設定並同步中...');
+          try {
+            const client = getSupabaseClient();
+            const hash = await hashSyncPasscode(code);
+            const { data: existing, error: checkErr } = await client
+              .from('passcode_vaults')
+              .select('passcode_hash')
+              .eq('passcode_hash', hash)
+              .maybeSingle();
+            if (checkErr) {
+              if (isSupabaseSchemaOrRlsError(checkErr)) {
+                passcodeStatusError = '雲端尚未建立 passcode_vaults 資料表或未開啟寫入權限，請先執行建表 SQL。';
+              } else {
+                passcodeStatusError = '連線檢查失敗：' + checkErr.message;
+              }
+              renderFront();
+              return;
+            }
+            if (existing) {
+              passcodeStatusError = '此通行碼在雲端已有紀錄！若為您先前使用的通行碼，請改用右側「輸入已有通行碼」載入；若要建立新紀錄，請更換其他通行碼。';
+              renderFront();
+              return;
+            }
+            const nowMs = Date.now();
+            state.myApplications = getMyApplications().map(x => ({ ...x, updatedAtMs: x.updatedAtMs || nowMs }));
+            state.myCollabApplications = getMyCollabApplications().map(x => ({ ...x, updatedAtMs: x.updatedAtMs || nowMs }));
+            state.myRequests = getMyRequests().map(x => ({ ...x, updatedAtMs: x.updatedAtMs || nowMs }));
+            state.myComments = getMyComments().map(x => ({ ...x, updatedAtMs: x.updatedAtMs || nowMs }));
+            state.savedUpdatedAtMs = state.savedUpdatedAtMs || nowMs;
+            state.syncPasscode = code;
+            state.syncPasscodeHash = hash;
+            saveState();
+            const ok = await syncPasscodeVaultToCloud(false);
+            if (!ok) {
+              state.syncPasscode = '';
+              state.syncPasscodeHash = '';
+              saveState();
+              return;
+            }
+            showSyncPasscode = true;
+            passcodeSwitchOpen = false;
+            renderAll();
+            showToast('已設定跨裝置通行碼並同步至雲端！換設備輸入此通行碼即可轉移紀錄。');
+          } catch (err) {
+            passcodeStatusError = '設定通行碼失敗，請檢查網路連線後再試。';
+            renderFront();
+          } finally {
+            setFormSubmitting(form, false);
+          }
+        } else if (form.id === 'passcode-load-form') {
+          if (form.dataset.submitting === '1') return;
+          if (!isSupabaseConfigured()) {
+            passcodeStatusError = '目前未連線至 Supabase 雲端資料庫，無法載入跨裝置紀錄。';
+            renderFront();
+            return;
+          }
+          const rlCheck = checkRateLimit('passcode_load', 2000, false);
+          if (!rlCheck.allowed) {
+            showToast(`查詢過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`);
+            return;
+          }
+          const fd = new FormData(form);
+          const code = cleanText(fd.get('passcode'), 40);
+          if (code.length < 6) {
+            passcodeStatusError = '請輸入正確的通行碼（至少 6 個字元）。';
+            renderFront();
+            return;
+          }
+          passcodeStatusError = '';
+          setFormSubmitting(form, true, '載入同步中...');
+          try {
+            checkRateLimit('passcode_load', 2000, true);
+            const client = getSupabaseClient();
+            const hash = await hashSyncPasscode(code);
+            const { data, error } = await client
+              .from('passcode_vaults')
+              .select('passcode_hash, vault_data, updated_at')
+              .eq('passcode_hash', hash)
+              .maybeSingle();
+            if (error) {
+              if (isSupabaseSchemaOrRlsError(error)) {
+                passcodeStatusError = '雲端尚未建立 passcode_vaults 資料表或未開啟讀取權限，請先執行建表 SQL。';
+              } else {
+                passcodeStatusError = '讀取失敗：' + error.message;
+              }
+              renderFront();
+              return;
+            }
+            if (!data || !data.vault_data) {
+              passcodeStatusError = '找不到此通行碼的雲端紀錄，請確認是否輸入正確（注意英文字母大小寫）。';
+              renderFront();
+              return;
+            }
+            const isSwitching = Boolean(state.syncPasscodeHash && state.syncPasscodeHash !== hash);
+            if (isSwitching && !confirm('目前裝置已綁定其他通行碼，切換後將改為顯示新通行碼的紀錄（原通行碼紀錄仍安全保留於雲端），確定切換嗎？')) {
+              return;
+            }
+            state.syncPasscode = code;
+            state.syncPasscodeHash = hash;
+            passcodeSwitchOpen = false;
+            showSyncPasscode = false;
+            passcodeStatusError = '';
+            const res = mergeCloudVaultIntoState(data.vault_data, isSwitching);
+            if (!isSwitching && res.needPushBack) {
+              await syncPasscodeVaultToCloud(true);
+            }
+            await syncFromSupabase(false);
+            renderAll();
+            showToast('已成功載入通行碼紀錄並完成跨裝置同步！');
+          } catch (err) {
+            passcodeStatusError = '載入通行碼失敗，請稍後再試。';
+            renderFront();
+          } finally {
+            setFormSubmitting(form, false);
+          }
+        } else if (form.id === 'admin-login-form') {
           if (applyAdminLockCountdownUI()) return;
           const fd = new FormData(form), mode = form.dataset.authMode;
           const errEl = document.getElementById('admin-pw-error'), submitBtn = document.getElementById('admin-login-submit');
@@ -7628,15 +8258,18 @@
               showToast(cloudSyncFailMessage(cloudRes, '雲端同步失敗'));
               return;
             }
+            const nowMs = Date.now();
             state.studios = state.studios.map(s => s.id === id ? updatedStudio : s);
             state.myApplications = getMyApplications().map(a => a.id === id ? {
               ...a,
               orderStatus: updatedStudio.orderStatus,
               orderTypes: updatedStudio.orderTypes,
               orderNote: updatedStudio.orderNote,
-              updatedAt: new Date().toLocaleDateString('zh-TW')
+              updatedAt: new Date().toLocaleDateString('zh-TW'),
+              updatedAtMs: nowMs
             } : a);
             saveState();
+            await syncPasscodeVaultToCloud(true);
             closeModal(false);
             renderAll();
             const meta = getOrderStatusMeta(updatedStudio.orderStatus);
@@ -7776,6 +8409,7 @@
             ? 'withdrawn'
             : ((liveSt && liveSt.status === 'approved') || orig.status === 'approved' ? 'approved' : 'pending');
 
+          const nowMs = Date.now();
           const updatedApp = normalizeStudioOrderFields({
             ...orig,
             name: name,
@@ -7798,7 +8432,8 @@
             orderNote: orderNote,
             services: cleanedServices,
             status: preservedStatus,
-            updatedAt: new Date().toLocaleDateString('zh-TW')
+            updatedAt: new Date().toLocaleDateString('zh-TW'),
+            updatedAtMs: nowMs
           });
 
           setFormSubmitting(form, true, '儲存同步中...');
@@ -7839,6 +8474,7 @@
 
             state.myApplications = getMyApplications().map(a => a.id === id ? updatedApp : a);
             saveState();
+            await syncPasscodeVaultToCloud(true);
             closeModal(false);
             renderAll();
             if (updatedApp.status === 'withdrawn') {
@@ -7897,6 +8533,7 @@
           }
 
           const city = normalizeCity(rawCity, location);
+          const nowMs = Date.now();
           const updatedApp = {
             ...orig,
             title: title,
@@ -7911,7 +8548,8 @@
             tagline: tagline || '雙店攜手推出的限定聯名優惠套餐。',
             description: description,
             includes: cleanedIncludes,
-            updatedAt: new Date().toLocaleDateString('zh-TW')
+            updatedAt: new Date().toLocaleDateString('zh-TW'),
+            updatedAtMs: nowMs
           };
 
           setFormSubmitting(form, true, '儲存同步中...');
@@ -7958,6 +8596,7 @@
 
             state.myCollabApplications = getMyCollabApplications().map(a => a.id === id ? updatedApp : a);
             saveState();
+            await syncPasscodeVaultToCloud(true);
             closeModal(false);
             renderFront();
             if (updatedApp.status === 'withdrawn') {
@@ -7978,11 +8617,13 @@
           const author = cleanText(fd.get('author'), 30);
           const text = cleanText(fd.get('text'), 300);
           if (!author || !text) { showToast('請輸入稱呼與留言內容（不可為純空白）'); return; }
+          const nowMs = Date.now();
           const updatedCmt = {
             ...orig,
             author: author,
             text: text,
             updatedAt: new Date().toLocaleDateString('zh-TW'),
+            updatedAtMs: nowMs,
             status: 'active'
           };
           setFormSubmitting(form, true, '儲存同步中...');
@@ -7997,6 +8638,7 @@
             }
             state.comments = (state.comments || []).map(c => c.id === id ? { ...c, author: author, text: text } : c);
             saveState();
+            await syncPasscodeVaultToCloud(true);
             if (reopenStudioId) {
               openStudioModal(reopenStudioId, false, true);
             } else {
@@ -8034,6 +8676,7 @@
           if (!description) { showToast('請填寫需求詳細說明（不可為純空白）'); return; }
 
           const city = normalizeCity(rawCity, location);
+          const nowMs = Date.now();
           const updatedReq = {
             ...orig,
             title: title,
@@ -8045,7 +8688,8 @@
             customerName: customerName,
             contact: contact,
             description: description,
-            updatedAt: new Date().toLocaleDateString('zh-TW')
+            updatedAt: new Date().toLocaleDateString('zh-TW'),
+            updatedAtMs: nowMs
           };
 
           setFormSubmitting(form, true, '儲存同步中...');
@@ -8078,6 +8722,7 @@
 
             state.myRequests = getMyRequests().map(r => r.id === id ? updatedReq : r);
             saveState();
+            await syncPasscodeVaultToCloud(true);
             closeModal(false);
             renderFront();
             if (updatedReq.status === 'withdrawn') {
@@ -8281,8 +8926,9 @@
           if (!description) { showToast('請填寫需求詳細說明（不可為純空白）'); return; }
 
           const city = normalizeCity(rawCity, location);
+          const nowMs = Date.now();
           const newReq = {
-            id: 'req-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            id: 'req-' + nowMs + '-' + Math.random().toString(36).slice(2, 6),
             title: title,
             category: category,
             city: city,
@@ -8318,9 +8964,11 @@
             state.myRequests.unshift({
               ...newReq,
               localOnly: savedLocalOnly,
-              updatedAt: ''
+              updatedAt: '',
+              updatedAtMs: nowMs
             });
             saveState();
+            await syncPasscodeVaultToCloud(true);
             form.reset();
             requestSubmittedTitle = newReq.title;
             renderAll();
@@ -8403,10 +9051,11 @@
           const city = normalizeCity(rawCity, district);
           const priceVal = Math.round(rawPrice);
           const finalServices = cleanedServices;
+          const nowMs = Date.now();
 
           const finalTagline = tagline || '新申請加入之獨立創作者。';
           const newStudio = normalizeStudioOrderFields({
-            id: 'studio-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            id: 'studio-' + nowMs + '-' + Math.random().toString(36).slice(2, 6),
             name: name,
             category: rawCategory,
             city: city,
@@ -8452,9 +9101,11 @@
               ...newStudio,
               district: district,
               createdAt: new Date().toLocaleDateString('zh-TW'),
-              updatedAt: ''
+              updatedAt: '',
+              updatedAtMs: nowMs
             });
             saveState();
+            await syncPasscodeVaultToCloud(true);
             form.reset();
             applyDraftCoverImage = '';
             applyDraftServices = [{ name: '', price: '', duration: '' }];
@@ -8533,9 +9184,10 @@
             ? (description ? `${description}\n[審核聯繫：${contactNote}]` : `[審核聯繫：${contactNote}]`)
             : (description || '由獨立工作室聯名提案之合作企劃。');
           const coverImg = safeUrl(applyCollabDraftCoverImage, '') || makeCoverSvg('#F3E6D8', '#E6EDE3', '#224937', title, '跨店合作聯名企劃');
+          const nowMs = Date.now();
 
           const newCollab = {
-            id: 'collab-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            id: 'collab-' + nowMs + '-' + Math.random().toString(36).slice(2, 6),
             title: title,
             tag: rawTag,
             city: city,
@@ -8576,9 +9228,11 @@
               contactNote: contactNote,
               localOnly: savedLocalOnly,
               createdAt: new Date().toLocaleDateString('zh-TW'),
-              updatedAt: ''
+              updatedAt: '',
+              updatedAtMs: nowMs
             });
             saveState();
+            await syncPasscodeVaultToCloud(true);
             form.reset();
             applyCollabDraftCoverImage = '';
             applyCollabDraftIncludes = [{ studioName: '', item: '' }, { studioName: '', item: '' }];
@@ -8606,8 +9260,9 @@
           const st = getApprovedStudios().find(x => x.id === studioId);
           if (!st) return;
 
+          const nowMs = Date.now();
           const newCmt = {
-            id: 'cmt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            id: 'cmt-' + nowMs + '-' + Math.random().toString(36).slice(2, 6),
             studioId: studioId,
             studioName: st.name,
             author: author,
@@ -8631,9 +9286,11 @@
             state.myComments.unshift({
               ...newCmt,
               updatedAt: '',
+              updatedAtMs: nowMs,
               status: 'active'
             });
             saveState();
+            await syncPasscodeVaultToCloud(true);
             form.reset();
             const cmtSec = document.getElementById('studio-comments-section');
             if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(studioId, true);
