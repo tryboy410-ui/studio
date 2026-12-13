@@ -6878,7 +6878,26 @@
           if (isSupabaseConfigured()) syncFromSupabase(false);
           showToast('登出並清除本機工作階段紀錄，下次需輸入通行碼才可載入');
         } else if (act === 'passcode-unprotect') {
-          if (!confirm('確定要解除通行碼保護嗎？\n解除後將恢復為免登入模式，目前畫面上的紀錄會保留並儲存於此裝置瀏覽器中（雲端原通行碼備份仍會保留）。')) return;
+          if (!confirm('確定要解除通行碼保護嗎？\n解除後將刪除雲端的此組通行碼（舊通行碼將失效），目前畫面上的紀錄會保留並儲存於此裝置瀏覽器中。')) return;
+          const oldHash = state.syncPasscodeHash;
+          if (isSupabaseConfigured() && oldHash) {
+            el.disabled = true;
+            try {
+              const { error } = await getSupabaseClient()
+                .from('passcode_vaults')
+                .delete()
+                .eq('passcode_hash', oldHash);
+              if (error) {
+                showToast('雲端解除通行碼失敗：' + error.message);
+                return;
+              }
+            } catch (err) {
+              showToast('雲端連線失敗，請稍後再試');
+              return;
+            } finally {
+              el.disabled = false;
+            }
+          }
           state.isPasscodeProtected = false;
           state.syncPasscode = '';
           state.syncPasscodeHash = '';
@@ -6887,7 +6906,7 @@
           passcodeStatusError = '';
           saveState();
           renderAll();
-          showToast('已解除通行碼保護，目前紀錄已改為儲存於本機瀏覽器');
+          showToast('已解除通行碼保護並清除雲端舊通行碼，目前紀錄已改為儲存於本機瀏覽器');
         } else if (act === 'switch-explore-mode') {
           exploreMode = el.dataset.mode === 'collab' ? 'collab' : 'studio';
           syncHash(exploreMode === 'collab' ? '#collab' : '#explore');
