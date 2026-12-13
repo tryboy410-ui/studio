@@ -1669,7 +1669,7 @@
           requestsTitle: '我的需求看板',
           requestsSub: '在探索工作室找不到完全符合需求的嗎？把你想找的作品或客製需求寫下來，讓合適的獨立工作室主動聯繫您。',
           historyTitle: '歷史紀錄',
-          historySub: '集中管理您在本站送出的紀錄（預約詢問、進駐申請與管理、跨店合作、公開留言與客製需求）。',
+          historySub: '集中管理您在本站送出的紀錄（進駐申請與管理、跨店合作與客製需求）。',
           inquiriesTitle: '我的預約詢問紀錄',
           defaultDiscountRate: 0.9,
           promoBannerText: '透過「室嶼 SHIYU」完成預約並消費，結帳即享 9 折專屬優惠',
@@ -1784,9 +1784,11 @@
       let siteSettingsSyncTimer = null;
       let realtimeChannel = null;
       let realtimeSyncTimer = null;
+      let realtimeRetryTimer = null;
       let lockedScrollY = 0;
       let lastCloudSyncAt = 0;
       let isCloudSyncing = false;
+      let pendingCloudSync = false;
             function renderOrderTypesCheckboxesHTML(inputName, selectedTypes, idPrefix) {
         const selSet = new Set(Array.isArray(selectedTypes) ? selectedTypes : []);
         return `
@@ -2284,39 +2286,8 @@
             const { data: rows, error: e2 } = await client.from('comments').update({ author: cmtObj.author, text: cmtObj.text }).eq('id', id).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
             if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
-          } else if (action === 'withdraw' || action === 'delete') {
-            const { data: rows, error: e2 } = await client.from('comments').delete().eq('id', id).select('id');
-            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
-            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
-          } else if (action === 'resubmit' && cmtObj) {
-            const { data: rows, error: e2 } = await client.from('comments').upsert(toSupabaseComment(cmtObj)).select('id');
-            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
-            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
-          }
-          return { ok: false, reason: 'not_found' };
-        } catch (err) {
-          return { ok: false, reason: 'network' };
-        }
-      }
-
-      async function manageClientInquiryInCloud(id, action, inqObj) {
-        const client = getSupabaseClient();
-        if (!client) return { ok: true, localOnly: true };
-        try {
-          if (action === 'edit' && inqObj) {
-            const { data: rows, error: e2 } = await client.from('inquiries').update(toSupabaseInquiry(inqObj)).eq('id', id).select('id');
-            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
-            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
-          } else if (action === 'withdraw') {
-            const { data: rows, error: e2 } = await client.from('inquiries').update({ status: '已收回' }).eq('id', id).select('id');
-            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
-            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
-          } else if (action === 'resubmit') {
-            const { data: rows, error: e2 } = await client.from('inquiries').update({ status: '待回覆' }).eq('id', id).select('id');
-            if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
-            if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           } else if (action === 'delete') {
-            const { data: rows, error: e2 } = await client.from('inquiries').delete().eq('id', id).select('id');
+            const { data: rows, error: e2 } = await client.from('comments').delete().eq('id', id).select('id');
             if (!e2 && Array.isArray(rows) && rows.length > 0) return { ok: true };
             if (e2) return { ok: false, reason: 'rpc_error', message: e2.message };
           }
@@ -2475,10 +2446,10 @@
         clearTimeout(realtimeSyncTimer);
         realtimeSyncTimer = setTimeout(() => {
           realtimeSyncTimer = null;
-          if (!document.hidden && !isCloudSyncing) {
+          if (!document.hidden) {
             syncFromSupabase(false);
           }
-        }, 450);
+        }, 350);
       }
 
       function setupRealtimeCloudSubscription() {
@@ -2495,7 +2466,26 @@
             .on('postgres_changes', { event: '*', schema: 'public', table: 'inquiries' }, () => {
               if (isAdminAuthed) scheduleRealtimeCloudSync();
             })
-            .subscribe();
+            .subscribe((status) => {
+              if (status === 'SUBSCRIBED') {
+                clearTimeout(realtimeRetryTimer);
+                realtimeRetryTimer = null;
+              } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                const brokenChannel = realtimeChannel;
+                realtimeChannel = null;
+                try {
+                  if (brokenChannel && typeof client.removeChannel === 'function') {
+                    client.removeChannel(brokenChannel);
+                  }
+                } catch (e) {}
+                clearTimeout(realtimeRetryTimer);
+                realtimeRetryTimer = setTimeout(() => {
+                  realtimeRetryTimer = null;
+                  setupRealtimeCloudSubscription();
+                  if (!document.hidden) syncFromSupabase(false);
+                }, 4000);
+              }
+            });
         } catch (e) {
           realtimeChannel = null;
         }
@@ -2586,7 +2576,13 @@
       async function syncFromSupabase(showDoneToast) {
         const client = getSupabaseClient();
         if (!client) return;
-        if (isCloudSyncing && !showDoneToast) return;
+        if (isCloudSyncing) {
+          if (!showDoneToast) {
+            pendingCloudSync = true;
+            return;
+          }
+          return;
+        }
         isCloudSyncing = true;
         let syncErrMsg = '';
         try {
@@ -2614,7 +2610,6 @@
           const deletedCollabSet = new Set(Array.isArray(state.site && state.site.deletedCollabIds) ? state.site.deletedCollabIds : []);
           const deletedCommentSet = new Set(Array.isArray(state.site && state.site.deletedCommentIds) ? state.site.deletedCommentIds : []);
           const deletedRequestSet = new Set(Array.isArray(state.site && state.site.deletedRequestIds) ? state.site.deletedRequestIds : []);
-          const localHiddenCmtSet = new Set(Array.isArray(state.localHiddenCommentIds) ? state.localHiddenCommentIds : []);
           const localHiddenReqSet = new Set(Array.isArray(state.localHiddenRequestIds) ? state.localHiddenRequestIds : []);
 
           const { data: sbStudios, error: stErr } = await fetchTableRows(client, 'studios');
@@ -2703,10 +2698,20 @@
           if (cmtErr) {
             console.error('讀取 comments 失敗：', cmtErr);
           } else if (Array.isArray(sbComments)) {
-            state.comments = sbComments
+            const mappedCmts = sbComments
               .map(normalizeSupabaseComment)
               .filter(Boolean)
-              .filter(c => !deletedCommentSet.has(c.id) && !localHiddenCmtSet.has(c.id));
+              .filter(c => !deletedCommentSet.has(c.id));
+            state.comments = mappedCmts;
+            if (Array.isArray(state.myComments)) {
+              const cloudCmtMap = new Map(mappedCmts.map(c => [c.id, c]));
+              state.myComments = state.myComments
+                .filter(mc => cloudCmtMap.has(mc.id))
+                .map(mc => {
+                  const latest = cloudCmtMap.get(mc.id);
+                  return { ...mc, author: latest.author, text: latest.text, status: 'active' };
+                });
+            }
           }
 
           const { data: sbRequests, error: reqErr } = await fetchTableRows(client, 'requests');
@@ -2788,7 +2793,7 @@
           const isTypingInForm = Boolean(
             activeEl && (
               (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) &&
-                (activeEl.closest('#apply-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-inquiry-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('.filter-bar'))) ||
+                (activeEl.closest('#apply-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('.filter-bar'))) ||
               activeEl.closest('#apply-form, #apply-collab-form, #request-form')
             )
           );
@@ -2797,7 +2802,11 @@
             renderAll();
           } else {
             renderFooter();
-            if (viewMode === 'front' && frontTab === 'requests') renderRequestBoardResults();
+            if (viewMode === 'front') {
+              if (frontTab === 'requests' && !(activeEl && activeEl.closest('#requests-filter-bar'))) renderRequestBoardResults();
+              else if (frontTab === 'explore' && exploreMode === 'studio' && !(activeEl && activeEl.closest('.filter-bar'))) renderExploreResults();
+              else if (frontTab === 'explore' && exploreMode === 'collab' && !(activeEl && activeEl.closest('.filter-bar'))) renderCollabResults();
+            }
           }
 
           if (currentStudioId) {
@@ -2806,7 +2815,18 @@
             } else {
               const inqBox = document.getElementById('inquiry-box');
               const isModalFormActive = Boolean((inqBox && !inqBox.classList.contains('hidden')) || (activeEl && (activeEl.closest('#studio-comment-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#edit-sent-comment-form'))));
-              if (!isModalFormActive || showDoneToast) openStudioModal(currentStudioId, false);
+              if (!isModalFormActive || showDoneToast) {
+                openStudioModal(currentStudioId, false);
+              } else {
+                const cmtSec = document.getElementById('studio-comments-section');
+                if (cmtSec && !(activeEl && activeEl.closest('#edit-sent-comment-form'))) {
+                  const listEl = cmtSec.querySelector('.comments-list');
+                  const countEl = cmtSec.querySelector('.service-head-bar .body-text');
+                  const studioComments = getStudioComments(currentStudioId);
+                  if (countEl) countEl.textContent = `💬 顧客留言區 (${studioComments.length})`;
+                  if (listEl) listEl.innerHTML = renderCommentItemsHTML(studioComments);
+                }
+              }
             }
           } else if (currentCollabId) {
             if (!getApprovedCollabs().some(x => x.id === currentCollabId)) {
@@ -2827,6 +2847,12 @@
           if (showDoneToast) showToast('雲端同步連線失敗，請檢查網路或控制台錯誤');
         } finally {
           isCloudSyncing = false;
+          if (pendingCloudSync) {
+            pendingCloudSync = false;
+            setTimeout(() => {
+              if (!document.hidden) syncFromSupabase(false);
+            }, 150);
+          }
         }
       }
 
@@ -2891,8 +2917,7 @@
       }
 
       function getStudioComments(studioId) {
-        const hiddenSet = new Set(Array.isArray(state.localHiddenCommentIds) ? state.localHiddenCommentIds : []);
-        return (state.comments || []).filter(c => c.studioId === studioId && !hiddenSet.has(c.id));
+        return (state.comments || []).filter(c => c.studioId === studioId);
       }
 
       function getMyApplications() {
@@ -3113,7 +3138,7 @@
           text: cleanText(c.text || '', 300),
           createdAt: cleanText(c.createdAt || '', 30),
           updatedAt: cleanText(c.updatedAt || '', 30),
-          status: c.status === 'withdrawn' ? 'withdrawn' : 'active'
+          status: 'active'
         })).filter(c => c.author && c.text);
       }
 
@@ -4282,49 +4307,12 @@
         } else if (frontTab === 'history') {
           const myApps = getMyApplications();
           const myCollabApps = getMyCollabApplications();
-          const myCmts = getMyComments();
           const myReqs = getMyRequests();
           main.innerHTML = `
             <section class="stack">
               <div>
                 <h1 class="section-heading">${esc(st.historyTitle || '歷史紀錄')}</h1>
-                <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.historySub || '集中管理您在本站送出的紀錄（預約詢問、進駐申請與管理、跨店合作、公開留言與客製需求）。')}</p>
-              </div>
-
-              <div class="card stack" style="gap:12px;">
-                <div>
-                  <h2 class="section-heading">${esc(st.inquiriesTitle)} (${state.inquiries.length})</h2>
-                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您送出的預約詢問，可隨時編輯內容、收回或刪除，並會同步更新至雲端與管理後台。</p>
-                </div>
-                ${state.inquiries.length === 0
-                  ? `<p class="sub-text" style="color:var(--muted);">尚無預約詢問紀錄。點擊任一工作室的服務項目即可送出預約詢問。</p>`
-                  : `<div style="display:flex; flex-direction:column; gap:10px;">
-                       ${state.inquiries.map(inq => {
-                         const isRecalled = inq.status === '已收回';
-                         const pillCls = inq.status === '已完成' ? 'pill-sage' : 'pill-peach';
-                         return `
-                           <div class="comment-item">
-                             <div class="comment-item-head">
-                               <strong class="body-text">${esc(inq.studioName)}</strong>
-                               <span class="pill ${pillCls}">${esc(inq.status)}</span>
-                             </div>
-                             <div class="sub-text" style="font-weight:600;">詢問項目：${esc(inq.service)}</div>
-                             <div class="sub-text" style="color:var(--muted); margin-top:4px;">稱呼：${esc(inq.customerName)} ｜ 電話：${esc(inq.contact)}</div>
-                             <div class="sub-text" style="color:var(--muted); margin-top:2px;">期望日期：${esc(inq.datePref)} ｜ 送出日期：${esc(inq.createdAt)}${inq.updatedAt ? `（已編輯 ${esc(inq.updatedAt)}）` : ''}</div>
-                             ${inq.note ? `<div class="sub-text" style="color:var(--muted); margin-top:4px;">問題：${esc(inq.note)}</div>` : ''}
-                             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
-                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-inquiry" data-id="${esc(inq.id)}">編輯</button>
-                               ${isRecalled
-                                 ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-inquiry" data-id="${esc(inq.id)}">重新送出</button>`
-                                 : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-inquiry" data-id="${esc(inq.id)}">收回</button>`
-                               }
-                               <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-inquiry" data-id="${esc(inq.id)}">刪除</button>
-                             </div>
-                           </div>
-                         `;
-                       }).join('')}
-                     </div>`
-                }
+                <p class="sub-text" style="color:var(--muted); margin-top:4px;">${esc(st.historySub || '集中管理您在本站送出的紀錄（進駐申請與管理、跨店合作與客製需求）。')}</p>
               </div>
 
               <div class="card stack" style="gap:12px;">
@@ -4418,39 +4406,6 @@
                                    <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-collab-app" data-id="${esc(app.id)}">刪除</button>
                                  `
                                }
-                             </div>
-                           </div>
-                         `;
-                       }).join('')}
-                     </div>`
-                }
-              </div>
-
-              <div class="card stack" style="gap:12px;">
-                <div>
-                  <h2 class="section-heading">我的公開留言紀錄 (${myCmts.length})</h2>
-                  <p class="sub-text" style="color:var(--muted); margin-top:4px;">記錄您送出的工作室留言，可隨時編輯內容、收回或刪除。</p>
-                </div>
-                ${myCmts.length === 0
-                  ? `<p class="sub-text" style="color:var(--muted);">尚無留言紀錄。</p>`
-                  : `<div style="display:flex; flex-direction:column; gap:10px;">
-                       ${myCmts.map(cmt => {
-                         const isRecalled = cmt.status === 'withdrawn';
-                         return `
-                           <div class="comment-item">
-                             <div class="comment-item-head">
-                               <strong class="body-text">${esc(cmt.studioName || '工作室')}（${esc(cmt.author)}）</strong>
-                               <span class="pill ${isRecalled ? 'pill-peach' : 'pill-sage'}">${isRecalled ? '已收回' : '已發布'}</span>
-                             </div>
-                             <div class="body-text" style="margin-top:4px;">${esc(cmt.text)}</div>
-                             <div class="sub-text" style="color:var(--muted); margin-top:4px;">送出日期：${esc(cmt.createdAt || '')}${cmt.updatedAt ? `（已編輯 ${esc(cmt.updatedAt)}）` : ''}</div>
-                             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
-                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-comment" data-id="${esc(cmt.id)}">編輯</button>
-                               ${isRecalled
-                                 ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-comment" data-id="${esc(cmt.id)}">重新發布</button>`
-                                 : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-comment" data-id="${esc(cmt.id)}">收回</button>`
-                               }
-                               <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-comment" data-id="${esc(cmt.id)}">刪除</button>
                              </div>
                            </div>
                          `;
@@ -5616,42 +5571,6 @@
         lockBodyScroll();
       }
 
-      function openEditSentInquiryModal(id) {
-        const inq = state.inquiries.find(x => x.id === id);
-        if (!inq) return;
-        currentStudioId = null;
-        currentCollabId = null;
-        const dateVal = isValidDateStr(inq.datePref) ? inq.datePref : '';
-        const box = document.getElementById('modal-box');
-        box.classList.remove('modal-box-sm', 'modal-box-lg');
-        box.innerHTML = `
-          <div class="modal-head">
-            <strong class="section-heading">編輯預約詢問紀錄</strong>
-            <button type="button" class="btn btn-ivory btn-sm" data-action="close-modal">關閉</button>
-          </div>
-          <div class="modal-body stack">
-            <div class="compare-notice">
-              對象：<strong>${esc(inq.studioName)}</strong><br>項目：${esc(inq.service)}
-            </div>
-            <form id="edit-sent-inquiry-form" class="stack" style="margin-top:0; gap:12px;" data-id="${esc(inq.id)}">
-              <div class="grid-2">
-                <div><label class="label">您的稱呼 *（上限 30 字）</label><input class="input" name="customerName" required maxlength="30" value="${esc(inq.customerName)}" /></div>
-                <div><label class="label">台灣手機號碼 *</label><input class="input" type="tel" name="contact" required maxlength="20" value="${esc(inq.contact)}" placeholder="0912345678" inputmode="tel" /></div>
-              </div>
-              <div><label class="label">期望預約日期 *（必填）</label><input class="input" type="date" name="datePref" required value="${esc(dateVal)}" min="${getTodayDateStr()}" /></div>
-              <div><label class="label">問題 *（必填，上限 300 字）</label><textarea class="textarea" name="note" rows="3" required maxlength="300" placeholder="請輸入想詢問的問題...">${esc(inq.note || '')}</textarea></div>
-              <div style="display:flex; gap:10px; justify-content:flex-end;">
-                <button type="button" class="btn btn-ivory" data-action="close-modal">取消</button>
-                <button type="submit" class="btn btn-forest">儲存修改</button>
-              </div>
-            </form>
-          </div>
-        `;
-        document.getElementById('modal-backdrop').classList.remove('hidden');
-        box.scrollTop = 0;
-        lockBodyScroll();
-      }
-
       function openEditSentAppModal(id) {
         const app = getMyApplications().find(x => x.id === id);
         if (!app) return;
@@ -5831,7 +5750,7 @@
       }
 
       function openEditSentCommentModal(id, reopenStudioId) {
-        const cmt = getMyComments().find(x => x.id === id);
+        const cmt = getMyComments().find(x => x.id === id) || (state.comments || []).find(x => x.id === id);
         if (!cmt) return;
         currentStudioId = null;
         currentCollabId = null;
@@ -5911,6 +5830,30 @@
         lockBodyScroll();
       }
 
+      function renderCommentItemsHTML(studioComments) {
+        if (!Array.isArray(studioComments) || studioComments.length === 0) {
+          return `<div class="sub-text" style="color:var(--muted); text-align:center; padding:12px 0;">目前還沒有留言，歡迎成為第一位留下心得的人！</div>`;
+        }
+        return studioComments.map((cmt) => {
+          const isMine = isMyCommentId(cmt.id);
+          return `
+            <div class="comment-item">
+              <div class="comment-item-head">
+                <span class="comment-author">${esc(cmt.author)}${isMine ? ' <span class="pill pill-sage" style="padding:1px 7px; font-size:10px;">我的留言</span>' : ''}</span>
+                <span class="comment-date">${esc(cmt.createdAt)}</span>
+              </div>
+              <div class="body-text">${esc(cmt.text)}</div>
+              ${isMine ? `
+                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+                  <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-comment" data-id="${esc(cmt.id)}" data-from="modal">編輯</button>
+                  <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-comment" data-id="${esc(cmt.id)}" data-from="modal">刪除</button>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
       function renderCommentsSectionHTML(studioId, justPosted) {
         const studioComments = getStudioComments(studioId);
         return `
@@ -5919,30 +5862,7 @@
             <span class="sub-text" style="color:var(--muted);">歡迎分享實際體驗與作品心得</span>
           </div>
           ${justPosted ? '<div class="pill pill-sage" style="margin-bottom:10px; display:inline-flex;">✓ 感謝分享！您的留言已成功送出並公開顯示。</div>' : ''}
-          <div class="comments-list">
-            ${studioComments.length === 0
-              ? `<div class="sub-text" style="color:var(--muted); text-align:center; padding:12px 0;">目前還沒有留言，歡迎成為第一位留下心得的人！</div>`
-              : studioComments.map((cmt) => {
-                  const isMine = isMyCommentId(cmt.id);
-                  return `
-                    <div class="comment-item">
-                      <div class="comment-item-head">
-                        <span class="comment-author">${esc(cmt.author)}${isMine ? ' <span class="pill pill-sage" style="padding:1px 7px; font-size:10px;">我的留言</span>' : ''}</span>
-                        <span class="comment-date">${esc(cmt.createdAt)}</span>
-                      </div>
-                      <div class="body-text">${esc(cmt.text)}</div>
-                      ${isMine ? `
-                        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
-                          <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-comment" data-id="${esc(cmt.id)}" data-from="modal">編輯</button>
-                          <button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-comment" data-id="${esc(cmt.id)}" data-from="modal">收回</button>
-                          <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-comment" data-id="${esc(cmt.id)}" data-from="modal">刪除</button>
-                        </div>
-                      ` : ''}
-                    </div>
-                  `;
-                }).join('')
-            }
-          </div>
+          <div class="comments-list">${renderCommentItemsHTML(studioComments)}</div>
           <form id="studio-comment-form" class="comment-form-box stack" style="margin-top:0; gap:10px;" data-studio-id="${esc(studioId)}">
             <div><label class="label" for="comment-author-input">您的稱呼 *（上限 30 字）</label><input class="input" id="comment-author-input" name="author" required placeholder="例如：王小姐、小美" maxlength="30" /></div>
             <div><label class="label" for="comment-text-input">留言內容 *（上限 300 字）</label><textarea class="textarea" id="comment-text-input" name="text" rows="2" required placeholder="分享你對這間工作室的感想、作品體驗或推薦之處..." maxlength="300"></textarea></div>
@@ -6388,14 +6308,14 @@
           syncHash((frontTab === 'explore' && exploreMode === 'collab') ? '#collab' : '#' + frontTab);
           renderAll();
           window.scrollTo({ top: 0, behavior: 'smooth' });
-          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 8000)) {
+          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 3000)) {
             syncFromSupabase(false);
           }
         } else if (act === 'switch-explore-mode') {
           exploreMode = el.dataset.mode === 'collab' ? 'collab' : 'studio';
           syncHash(exploreMode === 'collab' ? '#collab' : '#explore');
           renderFront();
-          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 8000)) {
+          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 3000)) {
             syncFromSupabase(false);
           }
         } else if (act === 'switch-apply-mode') {
@@ -6433,10 +6353,22 @@
           setLocalSessionAuth(false);
           viewMode = 'front'; editingStudioId = null; editingCollabId = null;
           syncHash((frontTab === 'explore' && exploreMode === 'collab') ? '#collab' : '#' + frontTab); renderAll(); showToast('已登出並鎖定管理後台');
-        } else if (act === 'open-studio') { openStudioModal(el.dataset.id, true, false); }
-        else if (act === 'open-studio-comments') { openStudioModal(el.dataset.id, true, true); }
-        else if (act === 'open-collab') { openCollabModal(el.dataset.id, true); }
-        else if (act === 'open-cert') { openCertModal(); }
+        } else if (act === 'open-studio') {
+          openStudioModal(el.dataset.id, true, false);
+          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 3000)) {
+            syncFromSupabase(false);
+          }
+        } else if (act === 'open-studio-comments') {
+          openStudioModal(el.dataset.id, true, true);
+          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 3000)) {
+            syncFromSupabase(false);
+          }
+        } else if (act === 'open-collab') {
+          openCollabModal(el.dataset.id, true);
+          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 3000)) {
+            syncFromSupabase(false);
+          }
+        } else if (act === 'open-cert') { openCertModal(); }
         else if (act === 'close-modal') { closeModal(true); }
         else if (act === 'open-order-status-modal') { openOrderStatusModal(el.dataset.id); }
         else if (act === 'forget-local-app') {
@@ -6617,71 +6549,6 @@
           }
           const listEl = document.getElementById('sent-collab-app-includes-list');
           if (listEl) listEl.innerHTML = renderSentCollabAppIncludesHTML();
-        } else if (act === 'edit-sent-inquiry') {
-          openEditSentInquiryModal(el.dataset.id);
-        } else if (act === 'withdraw-sent-inquiry') {
-          const id = el.dataset.id;
-          const targetInq = state.inquiries.find(i => i.id === id);
-          if (!targetInq) { showToast('找不到這筆預約詢問紀錄'); return; }
-          if (!confirm('確定要收回這筆預約詢問紀錄嗎？')) return;
-          const origBtnTxt = el.textContent;
-          el.disabled = true; el.textContent = '收回中...';
-          try {
-            const cloudRes = await manageClientInquiryInCloud(id, 'withdraw', targetInq);
-            if (isSupabaseConfigured() && !cloudRes.ok) {
-              showToast(cloudSyncFailMessage(cloudRes, '收回失敗'));
-              return;
-            }
-            state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '已收回' } : i);
-            saveState();
-            renderFront();
-            showToast(isSupabaseConfigured() ? '已收回預約詢問紀錄（已同步至雲端）' : '已收回預約詢問紀錄');
-          } finally {
-            el.disabled = false; el.textContent = origBtnTxt;
-          }
-        } else if (act === 'resubmit-sent-inquiry') {
-          const id = el.dataset.id;
-          const targetInq = state.inquiries.find(i => i.id === id);
-          if (!targetInq) { showToast('找不到這筆預約詢問紀錄'); return; }
-          const origBtnTxt = el.textContent;
-          el.disabled = true; el.textContent = '重送中...';
-          try {
-            let cloudRes = await manageClientInquiryInCloud(id, 'resubmit', targetInq);
-            if (!cloudRes.ok && isSupabaseConfigured() && cloudRes.reason === 'not_found') {
-              const restoredInq = { ...targetInq, status: '待回覆' };
-              const { error: insErr } = await getSupabaseClient().from('inquiries').upsert(toSupabaseInquiry(restoredInq));
-              if (!insErr) cloudRes = { ok: true };
-            }
-            if (isSupabaseConfigured() && !cloudRes.ok) {
-              showToast(cloudSyncFailMessage(cloudRes, '重新送出失敗'));
-              return;
-            }
-            state.inquiries = state.inquiries.map(i => i.id === id ? { ...i, status: '待回覆' } : i);
-            saveState();
-            renderFront();
-            showToast(isSupabaseConfigured() ? '已重新送出預約詢問紀錄（已同步至雲端）' : '已重新送出預約詢問紀錄');
-          } finally {
-            el.disabled = false; el.textContent = origBtnTxt;
-          }
-        } else if (act === 'delete-sent-inquiry') {
-          const id = el.dataset.id;
-          const targetInq = state.inquiries.find(i => i.id === id);
-          if (!targetInq || !confirm('確定要刪除這筆預約詢問紀錄嗎？')) return;
-          const origBtnTxt = el.textContent;
-          el.disabled = true; el.textContent = '刪除中...';
-          try {
-            const cloudRes = await manageClientInquiryInCloud(id, 'delete', targetInq);
-            if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
-              showToast(cloudSyncFailMessage(cloudRes, '刪除失敗'));
-              return;
-            }
-            state.inquiries = state.inquiries.filter(i => i.id !== id);
-            saveState();
-            renderFront();
-            showToast(isSupabaseConfigured() ? '已刪除預約詢問紀錄（已同步至雲端）' : '已刪除預約詢問紀錄');
-          } finally {
-            el.disabled = false; el.textContent = origBtnTxt;
-          }
         } else if (act === 'edit-sent-app') {
           openEditSentAppModal(el.dataset.id);
         } else if (act === 'withdraw-sent-app') {
@@ -6866,69 +6733,18 @@
           renderFront();
           showToast(cloudRes.ok ? '已刪除跨店合作套餐申請紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
         } else if (act === 'edit-sent-comment') {
-          openEditSentCommentModal(el.dataset.id, el.dataset.from === 'modal' ? currentStudioId : '');
-        } else if (act === 'withdraw-sent-comment') {
-          const id = el.dataset.id;
-          const targetCmt = getMyComments().find(c => c.id === id);
-          if (!targetCmt || !confirm('確定要收回這則留言嗎？')) return;
-          const fromModalStudio = el.dataset.from === 'modal' ? currentStudioId : '';
-          const cloudRes = await manageClientCommentInCloud(id, 'withdraw', targetCmt);
-          if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
-            showToast(cloudSyncFailMessage(cloudRes, '收回失敗'));
-            return;
-          }
-          state.myComments = getMyComments().map(c => c.id === id ? { ...c, status: 'withdrawn' } : c);
-          if (!Array.isArray(state.localHiddenCommentIds)) state.localHiddenCommentIds = [];
-          if (!state.localHiddenCommentIds.includes(id)) state.localHiddenCommentIds.push(id);
-          state.comments = (state.comments || []).filter(c => c.id !== id);
-          saveState();
-          if (fromModalStudio) {
-            const cmtSec = document.getElementById('studio-comments-section');
-            if (cmtSec) cmtSec.innerHTML = renderCommentsSectionHTML(fromModalStudio, false);
-          }
-          if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
-          else renderFront();
-          showToast(cloudRes.ok ? '已收回留言（已同步從雲端撤下）' : cloudSyncFailMessage(cloudRes, '本機已收回'));
-        } else if (act === 'resubmit-sent-comment') {
-          const id = el.dataset.id;
-          const targetCmt = getMyComments().find(c => c.id === id);
-          if (!targetCmt) return;
-          const restored = {
-            id: targetCmt.id,
-            studioId: targetCmt.studioId,
-            studioName: targetCmt.studioName,
-            author: targetCmt.author,
-            text: targetCmt.text,
-            createdAt: targetCmt.createdAt || new Date().toLocaleDateString('zh-TW')
-          };
-          let cloudRes = await manageClientCommentInCloud(id, 'resubmit', restored);
-          if (isSupabaseConfigured() && !cloudRes.ok) {
-            showToast(cloudSyncFailMessage(cloudRes, '重新發布失敗'));
-            return;
-          }
-          state.myComments = getMyComments().map(c => c.id === id ? { ...c, status: 'active' } : c);
-          state.localHiddenCommentIds = (state.localHiddenCommentIds || []).filter(x => x !== id);
-          if (!(state.comments || []).some(c => c.id === id)) {
-            if (!Array.isArray(state.comments)) state.comments = [];
-            state.comments.unshift(restored);
-          }
-          saveState();
-          if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
-          else renderFront();
-          showToast(cloudRes.ok ? '已重新發布留言（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已重發'));
+          openEditSentCommentModal(el.dataset.id, currentStudioId || '');
         } else if (act === 'delete-sent-comment') {
           const id = el.dataset.id;
-          const targetCmt = getMyComments().find(c => c.id === id);
-          if (!targetCmt || !confirm('確定要刪除這則留言紀錄嗎？')) return;
-          const fromModalStudio = el.dataset.from === 'modal' ? currentStudioId : '';
+          const targetCmt = getMyComments().find(c => c.id === id) || (state.comments || []).find(c => c.id === id);
+          if (!targetCmt || !confirm('確定要刪除這則留言嗎？')) return;
+          const fromModalStudio = currentStudioId || '';
           const cloudRes = await manageClientCommentInCloud(id, 'delete', targetCmt);
           if (isSupabaseConfigured() && !cloudRes.ok && cloudRes.reason !== 'not_found') {
             showToast(cloudSyncFailMessage(cloudRes, '刪除失敗'));
             return;
           }
           state.myComments = getMyComments().filter(c => c.id !== id);
-          if (!Array.isArray(state.localHiddenCommentIds)) state.localHiddenCommentIds = [];
-          if (!state.localHiddenCommentIds.includes(id)) state.localHiddenCommentIds.push(id);
           state.comments = (state.comments || []).filter(c => c.id !== id);
           saveState();
           if (fromModalStudio) {
@@ -6937,7 +6753,7 @@
           }
           if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
           else renderFront();
-          showToast(cloudRes.ok ? '已刪除留言紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
+          showToast(cloudRes.ok ? '已刪除留言（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '已刪除留言'));
         } else if (act === 'edit-sent-request') {
           openEditSentRequestModal(el.dataset.id);
         } else if (act === 'fulfill-sent-request') {
@@ -7896,50 +7712,6 @@
           } else {
             showToast(`已核准「${updated.name}」上架至 ${formatDateTimeDisplay(updated.listingExpiresAt)}！`);
           }
-        } else if (form.id === 'edit-sent-inquiry-form') {
-          if (form.dataset.submitting === '1') return;
-          const id = form.dataset.id;
-          const orig = state.inquiries.find(x => x.id === id);
-          if (!orig) return;
-          const fd = new FormData(form);
-          const customerName = cleanText(fd.get('customerName'), 30);
-          const normalizedContact = cleanText(fd.get('contact'), 20).replace(/[\s-]+/g, '');
-          const rawDate = cleanText(fd.get('datePref'), 20);
-          const note = cleanText(fd.get('note'), 300);
-          if (form.elements.customerName) form.elements.customerName.value = customerName;
-          if (form.elements.contact) form.elements.contact.value = normalizedContact;
-          if (form.elements.note) form.elements.note.value = note;
-          if (!customerName) { showToast('請輸入您的稱呼（不可為純空白）'); return; }
-          if (!isValidTwPhone(normalizedContact)) { showToast('請輸入正確的台灣手機號碼（09 開頭共 10 碼）'); return; }
-          if (!rawDate || !isValidDateStr(rawDate) || rawDate < getTodayDateStr()) {
-            showToast('請選擇有效且不早於今日的期望預約日期（必填）'); return;
-          }
-          if (!note) { showToast('請填寫問題內容（必填，不可為純空白）'); return; }
-          const nextStatus = orig.status === '已收回' ? '待回覆' : orig.status;
-          const updated = {
-            ...orig,
-            customerName: customerName,
-            contact: normalizedContact,
-            datePref: rawDate,
-            note: note,
-            status: nextStatus,
-            updatedAt: new Date().toLocaleDateString('zh-TW')
-          };
-          setFormSubmitting(form, true, '儲存同步中...');
-          try {
-            const cloudRes = await manageClientInquiryInCloud(id, 'edit', updated);
-            if (isSupabaseConfigured() && !cloudRes.ok) {
-              showToast(cloudSyncFailMessage(cloudRes, '儲存修改失敗'));
-              return;
-            }
-            state.inquiries = state.inquiries.map(i => i.id === id ? updated : i);
-            saveState();
-            closeModal(false);
-            renderFront();
-            showToast(isSupabaseConfigured() ? '已更新預約詢問紀錄（已同步至雲端）' : '已更新預約詢問紀錄');
-          } finally {
-            setFormSubmitting(form, false);
-          }
         } else if (form.id === 'edit-sent-app-form' && editingSentAppDraft) {
           if (form.dataset.submitting === '1') return;
           const id = form.dataset.id;
@@ -8200,7 +7972,7 @@
           if (form.dataset.submitting === '1') return;
           const id = form.dataset.id;
           const reopenStudioId = form.dataset.reopenStudioId || '';
-          const orig = getMyComments().find(x => x.id === id);
+          const orig = getMyComments().find(x => x.id === id) || (state.comments || []).find(x => x.id === id);
           if (!orig) return;
           const fd = new FormData(form);
           const author = cleanText(fd.get('author'), 30);
@@ -8210,19 +7982,19 @@
             ...orig,
             author: author,
             text: text,
-            updatedAt: new Date().toLocaleDateString('zh-TW')
+            updatedAt: new Date().toLocaleDateString('zh-TW'),
+            status: 'active'
           };
           setFormSubmitting(form, true, '儲存同步中...');
           try {
-            let cloudRes = { ok: true };
-            if (updatedCmt.status === 'active') {
-              cloudRes = await manageClientCommentInCloud(id, 'edit', updatedCmt);
-              if (isSupabaseConfigured() && !cloudRes.ok) {
-                showToast(cloudSyncFailMessage(cloudRes, '儲存修改失敗'));
-                return;
-              }
+            const cloudRes = await manageClientCommentInCloud(id, 'edit', updatedCmt);
+            if (isSupabaseConfigured() && !cloudRes.ok) {
+              showToast(cloudSyncFailMessage(cloudRes, '儲存修改失敗'));
+              return;
             }
-            state.myComments = getMyComments().map(c => c.id === id ? updatedCmt : c);
+            if (getMyComments().some(c => c.id === id)) {
+              state.myComments = getMyComments().map(c => c.id === id ? updatedCmt : c);
+            }
             state.comments = (state.comments || []).map(c => c.id === id ? { ...c, author: author, text: text } : c);
             saveState();
             if (reopenStudioId) {
@@ -8232,11 +8004,7 @@
             }
             if (frontTab === 'explore' && exploreMode === 'studio') renderExploreResults();
             else renderFront();
-            if (updatedCmt.status === 'withdrawn') {
-              showToast('已更新留言內容（目前為已收回狀態，點擊「重新發布」即可公開顯示）');
-            } else {
-              showToast(cloudRes.ok ? '已更新留言內容（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已更新'));
-            }
+            showToast(cloudRes.ok ? '已更新留言內容（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '已更新留言內容'));
           } finally {
             setFormSubmitting(form, false);
           }
@@ -8929,8 +8697,8 @@
             const rateLabel = form.dataset.rateLabel || '';
             form.reset();
             const confirmMsg = rateLabel
-              ? `✓ 已送出預約詢問！待工作室確認檔期並完成預約後，結帳即可享有平台 ${esc(rateLabel)} 優惠（可於「${esc(state.site.navHistory || '紀錄')}」查看與編輯）。`
-              : `✓ 已送出預約詢問！待工作室確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '紀錄')}」查看與編輯）。`;
+              ? `✓ 已送出預約詢問！待工作室確認檔期並完成預約後，結帳即可享有平台 ${esc(rateLabel)} 優惠。`
+              : `✓ 已送出預約詢問！待工作室確認檔期後將盡快與您聯繫。`;
             const inqBox = document.getElementById('inquiry-box');
             if (inqBox) inqBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">${confirmMsg}</div>`;
             showToast('預約詢問已送出');
@@ -8988,7 +8756,7 @@
             saveState();
             form.reset();
             const collabBox = document.getElementById('collab-inquiry-box');
-            if (collabBox) collabBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫（可於「${esc(state.site.navHistory || '紀錄')}」查看與編輯）。</div>`;
+            if (collabBox) collabBox.innerHTML = `<div class="body-text" style="color:var(--forest); font-weight:700; text-align:center;">✓ 已送出跨店聯名預約詢問！聯合窗口確認檔期後將盡快與您聯繫。</div>`;
             showToast('聯名套餐詢問已送出');
           } catch (err) {
             showToast('雲端連線失敗，請稍後再試');
@@ -9006,14 +8774,14 @@
             syncSiteSettingsToSupabase();
           }
         } else if (document.visibilityState === 'visible') {
-          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 5000)) {
+          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 3000)) {
             syncFromSupabase(false);
           }
         }
       });
 
       window.addEventListener('pageshow', (e) => {
-        if (e.persisted && isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 5000)) {
+        if (e.persisted && isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 3000)) {
           syncFromSupabase(false);
         }
       });
@@ -9025,7 +8793,7 @@
       });
 
       window.addEventListener('focus', () => {
-        if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 10000)) {
+        if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 5000)) {
           syncFromSupabase(false);
         }
       });
@@ -9064,10 +8832,10 @@
           if (isSupabaseConfigured()) {
             setupRealtimeCloudSubscription();
             setInterval(() => {
-              if (!document.hidden && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 20000)) {
+              if (!document.hidden && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 8000)) {
                 syncFromSupabase(false);
               }
-            }, 25000);
+            }, 10000);
             syncFromSupabase(false);
           }
         } catch (err) {
