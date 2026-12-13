@@ -2375,9 +2375,58 @@
         saveState();
       }
 
+      let state = loadState();
+      recordPageView();
       if (state.isPasscodeProtected) {
         saveState();
       }
+
+      let isAdminAuthed = getLocalSessionAuth();
+      let viewMode = 'front';
+      let frontTab = 'home';
+      let exploreMode = 'studio';
+      let applyMode = 'studio';
+      let homeHelpRole = 'customer';
+      let adminTab = 'studios';
+      let adminStudioFilter = 'all';
+      let currentStudioId = null;
+      let currentCollabId = null;
+      let editingStudioId = null;
+      let draftStudio = null;
+      let editingCollabId = null;
+      let draftCollab = null;
+      let editingSentAppDraft = null;
+      let editingSentCollabAppDraft = null;
+      let filters = { q: '', city: '全部', district: '全部', category: '全部', budget: '全部', orderStatus: '全部' };
+      let collabFilters = { q: '', city: '全部', tag: '全部' };
+      let requestFilters = { q: '', city: '全部', category: '全部', status: 'open' };
+      let lastHandledHash = '';
+      let pendingAdminPrompt = false;
+      let backdropMouseDownOnSelf = false;
+      let applySubmittedStudioName = '';
+      let applyDraftCoverImage = '';
+      let applyDraftServices = [{ name: '', price: '', duration: '' }];
+      let isProcessingApplyImage = false;
+      let applyCollabSubmittedTitle = '';
+      let applyCollabDraftCoverImage = '';
+      let applyCollabDraftIncludes = [{ studioName: '', item: '' }, { studioName: '', item: '' }];
+      let isProcessingApplyCollabImage = false;
+      let requestSubmittedTitle = '';
+      let showSyncPasscode = false;
+      let passcodeSwitchOpen = false;
+      let passcodeStatusError = '';
+      const MAX_APPLY_IMG_BYTES = 2 * 1024 * 1024;
+      let adminLockTimer = null;
+      let toastTimer = null;
+      let supabaseClientCache = null;
+      let siteSettingsSyncTimer = null;
+      let realtimeChannel = null;
+      let realtimeSyncTimer = null;
+      let realtimeRetryTimer = null;
+      let lockedScrollY = 0;
+      let lastCloudSyncAt = 0;
+      let isCloudSyncing = false;
+      let pendingCloudSync = false;
 
       function showToast(msg) {
         const el = document.getElementById('toast');
