@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.unsplash.com; font-src 'self' data:; connect-src 'self' https://mkpqgqswvfocwtfrqmwk.supabase.co wss://mkpqgqswvfocwtfrqmwk.supabase.co; object-src 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://mkpqgqswvfocwtfrqmwk.supabase.co wss://mkpqgqswvfocwtfrqmwk.supabase.co; object-src 'none'; base-uri 'self';" />
   <title>室嶼 SHIYU｜陪你找尋契合的獨立工作室</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -86,6 +86,101 @@
     a, button, input, select, textarea { font-family: inherit; color: inherit; }
     button { cursor: pointer; border: none; background: none; }
     img { display: block; max-width: 100%; }
+
+    /* 輕量化「空間導入中」進場動畫（純 CSS GPU transform/opacity + 極簡 Canvas 40 光束） */
+    .shiyu-intro-overlay {
+      position: fixed; inset: 0; z-index: 120;
+      background: radial-gradient(circle at 50% 50%, #1F2A24 0%, #141311 65%, #0D0C0B 100%);
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+      opacity: 1;
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity, transform;
+    }
+    .shiyu-intro-canvas {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      pointer-events: none;
+    }
+    .shiyu-intro-core {
+      position: relative; z-index: 2;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      width: 260px; height: 260px;
+      pointer-events: none;
+      transition: transform 0.45s ease, opacity 0.45s ease;
+      will-change: transform, opacity;
+    }
+    .shiyu-intro-ring {
+      position: absolute; border-radius: 50%;
+      border: 1px solid rgba(246, 242, 234, 0.22);
+      will-change: transform, opacity;
+    }
+    .shiyu-intro-ring.r1 {
+      width: 210px; height: 210px;
+      border-top-color: rgba(200, 158, 76, 0.72);
+      border-right-color: rgba(230, 237, 227, 0.42);
+      animation: shiyuSpinCw 4.2s linear infinite;
+    }
+    .shiyu-intro-ring.r2 {
+      width: 156px; height: 156px;
+      border-bottom-color: rgba(246, 242, 234, 0.65);
+      border-left-color: rgba(200, 158, 76, 0.45);
+      animation: shiyuSpinCcw 3.1s linear infinite;
+    }
+    .shiyu-intro-ring.r3 {
+      width: 104px; height: 104px;
+      border-color: rgba(230, 237, 227, 0.28);
+      animation: shiyuPulseRing 1.8s ease-in-out infinite;
+    }
+    .shiyu-intro-label {
+      position: relative; z-index: 3;
+      color: #F6F2EA;
+      font-size: 13px; font-weight: 600;
+      letter-spacing: 0.26em;
+      text-align: center;
+      padding-left: 0.26em;
+      text-shadow: 0 0 14px rgba(246, 242, 234, 0.45), 0 0 28px rgba(200, 158, 76, 0.28);
+      animation: shiyuTextGlow 1.8s ease-in-out infinite;
+      white-space: nowrap;
+    }
+    .shiyu-intro-sub {
+      margin-top: 8px;
+      font-size: 10px; letter-spacing: 0.22em; padding-left: 0.22em;
+      color: rgba(230, 237, 227, 0.68);
+    }
+    .shiyu-intro-whiteout {
+      position: absolute; inset: 0; z-index: 4;
+      background: radial-gradient(circle at 50% 50%, rgba(255, 254, 250, 0.96) 0%, rgba(246, 242, 234, 0.92) 60%, rgba(246, 242, 234, 0.88) 100%);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.38s ease;
+      will-change: opacity;
+    }
+    .shiyu-intro-overlay.is-exiting .shiyu-intro-whiteout {
+      opacity: 1;
+    }
+    .shiyu-intro-overlay.is-exiting .shiyu-intro-core {
+      transform: scale(1.08);
+      opacity: 0;
+    }
+    .shiyu-intro-overlay.is-exiting {
+      opacity: 0;
+      transform: scale(1.02);
+    }
+    @keyframes shiyuSpinCw {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes shiyuSpinCcw {
+      from { transform: rotate(360deg); }
+      to { transform: rotate(0deg); }
+    }
+    @keyframes shiyuPulseRing {
+      0%, 100% { transform: scale(0.95); opacity: 0.45; }
+      50% { transform: scale(1.05); opacity: 0.9; }
+    }
+    @keyframes shiyuTextGlow {
+      0%, 100% { opacity: 0.82; }
+      50% { opacity: 1; }
+    }
 
     /* 頂部導覽列 */
     .topbar {
@@ -184,7 +279,7 @@
     }
     .bottom-nav button.active { color: var(--forest); font-weight: 700; }
 
-    /* 底部懸浮對照列（手機為右下角迷你膠囊、電腦為底部完整展開列） */
+    /* 底部懸浮對照列 */
     .compare-dock {
       position: fixed; right: 12px; bottom: 70px; left: auto; transform: none; z-index: 28;
       width: auto; max-width: none;
@@ -407,6 +502,101 @@
       background: var(--ivory); border: 1px solid var(--hairline);
       font-size: calc(11px * var(--font-scale)); font-weight: 600; color: var(--ink);
     }
+
+    /* 作品集網格與放大燈箱樣式 */
+    .portfolio-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (min-width: 640px) {
+      .portfolio-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    .portfolio-thumb-btn {
+      position: relative;
+      display: block;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--sand);
+      border: 1px solid var(--hairline);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .portfolio-thumb-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 18px rgba(40, 38, 35, 0.08);
+    }
+    .portfolio-thumb-btn img {
+      width: 100%; height: 100%; object-fit: cover;
+    }
+    .portfolio-upload-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .portfolio-upload-item {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--hairline);
+      background: var(--sand);
+    }
+    .portfolio-upload-item img {
+      width: 100%; height: 100%; object-fit: cover;
+    }
+    .portfolio-upload-remove {
+      position: absolute; top: 5px; right: 5px;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: rgba(40, 38, 35, 0.78); color: #fff;
+      font-size: 12px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .portfolio-upload-remove:hover { background: var(--danger); }
+
+    .shiyu-lightbox {
+      position: fixed; inset: 0; z-index: 80;
+      background: rgba(18, 17, 15, 0.92);
+      backdrop-filter: blur(4px);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 16px;
+    }
+    .shiyu-lightbox-top {
+      position: absolute; top: 14px; left: 16px; right: 16px;
+      display: flex; align-items: center; justify-content: space-between;
+      color: #fff; z-index: 2;
+    }
+    .shiyu-lightbox-counter {
+      font-size: 13px; font-weight: 600; letter-spacing: 0.08em;
+      background: rgba(255, 255, 255, 0.14); padding: 5px 12px; border-radius: 999px;
+    }
+    .shiyu-lightbox-close {
+      background: rgba(255, 255, 255, 0.18); color: #fff;
+      padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 700;
+    }
+    .shiyu-lightbox-close:hover { background: rgba(255, 255, 255, 0.3); }
+    .shiyu-lightbox-stage {
+      position: relative; display: flex; align-items: center; justify-content: center;
+      width: 100%; max-width: 960px; max-height: 82vh;
+    }
+    .shiyu-lightbox-img {
+      max-width: 90vw; max-height: 80vh;
+      object-fit: contain; border-radius: 12px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+    }
+    .shiyu-lightbox-nav {
+      position: fixed; top: 50%; transform: translateY(-50%);
+      width: 44px; height: 44px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.18); color: #fff;
+      font-size: 20px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      z-index: 3;
+    }
+    .shiyu-lightbox-nav:hover { background: rgba(255, 255, 255, 0.32); }
+    .shiyu-lightbox-nav.prev { left: 14px; }
+    .shiyu-lightbox-nav.next { right: 14px; }
 
     /* 服務項目與平台優惠排版 */
     .service-head-bar {
@@ -639,6 +829,12 @@
     .studio-thumb { position: relative; aspect-ratio: 16 / 10; background: var(--sand); overflow: hidden; }
     @media (min-width: 768px) { .studio-thumb { aspect-ratio: 4 / 3; } }
     .studio-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .studio-thumb-placeholder {
+      width: 100%; height: 100%;
+      background: linear-gradient(135deg, #EFEAE0 0%, #E6EDE3 100%);
+      display: flex; align-items: center; justify-content: center;
+      color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: 0.08em;
+    }
     .studio-cert-tag {
       position: absolute; top: 10px; left: 10px;
       background: rgba(255, 254, 250, 0.92); color: var(--forest);
@@ -1030,6 +1226,9 @@
     <div class="modal-box" id="modal-box"></div>
   </div>
 
+  <!-- 作品放大燈箱容器 -->
+  <div class="shiyu-lightbox hidden" id="shiyu-lightbox" role="dialog" aria-modal="true" aria-label="作品大圖檢視"></div>
+
   <!-- 提示訊息 -->
   <div class="toast hidden" id="toast"></div>
   <script>
@@ -1047,14 +1246,164 @@
     (function () {
       const STORAGE_KEY = 'shiyu_unified_v1';
       const LEGACY_KEYS = ['sishixuan_unified_v6', 'sishixuan_unified_v5', 'sishixuan_unified_v4', 'sishixuan_unified_v3'];
+      const SESSION_INTRO_KEY = 'shiyu_intro_played_v1';
       const SESSION_VIEW_KEY = 'shiyu_page_viewed_v1';
       const SESSION_SB_VIEW_KEY = 'shiyu_sb_viewed_v1';
       const SESSION_VAULT_KEY = 'shiyu_session_vault_v1';
       const SESSION_LOCAL_AUTH_KEY = 'shiyu_local_admin_authed_v1';
       const LOCAL_ADMIN_HASH_KEY = 'shiyu_local_admin_hash_v1';
       const LOGIN_LOCK_KEY = 'shiyu_admin_lock_v1';
+      const STUDIO_PHOTOS_BUCKET = 'studio-photos';
+      const STUDIO_LIST_COLS = 'id, name, category, city, location, style, min_price, base_saved_count, certified, status, cover_image, tagline, order_status, order_types, order_note, discount_rate, created_at';
+      const STUDIO_DETAIL_COLS = 'id, name, category, city, location, address, style, min_price, base_saved_count, certified, status, discount_rate, tagline, story, cover_image, booking_info, ig, ig_url, line, line_url, order_status, order_types, order_note, services, portfolio_urls';
+      const STUDIO_DETAIL_COLS_FALLBACK = 'id, name, category, city, location, address, style, min_price, base_saved_count, certified, status, discount_rate, tagline, story, cover_image, booking_info, ig, ig_url, line, line_url, order_status, order_types, order_note, services';
       const MAX_COMPARE = 6;
       const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+      const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+      const MAX_APPLY_PORTFOLIO = 5;
+      const MAX_TOTAL_PORTFOLIO = 8;
+
+      /* 輕量化「空間導入中」進場動畫（僅首次開啟新分頁播放 1 次） */
+      let introOverlayEl = null;
+      let introCanvasEl = null;
+      let introRafId = 0;
+      let introStartTime = 0;
+      let introFinished = false;
+      let introSafetyTimer = null;
+
+      function destroyIntroOverlayImmediate() {
+        if (introRafId) {
+          cancelAnimationFrame(introRafId);
+          introRafId = 0;
+        }
+        if (introSafetyTimer) {
+          clearTimeout(introSafetyTimer);
+          introSafetyTimer = null;
+        }
+        if (introOverlayEl && introOverlayEl.parentNode) {
+          introOverlayEl.parentNode.removeChild(introOverlayEl);
+        }
+        introOverlayEl = null;
+        introCanvasEl = null;
+        introFinished = true;
+      }
+
+      function finishIntroAnimation() {
+        if (introFinished) return;
+        if (!introOverlayEl) {
+          introFinished = true;
+          return;
+        }
+        introFinished = true;
+        if (introSafetyTimer) {
+          clearTimeout(introSafetyTimer);
+          introSafetyTimer = null;
+        }
+        const elapsed = performance.now() - introStartTime;
+        const waitMs = Math.max(0, 800 - elapsed);
+        setTimeout(() => {
+          if (!introOverlayEl) return;
+          introOverlayEl.classList.add('is-exiting');
+          setTimeout(() => {
+            destroyIntroOverlayImmediate();
+          }, 470);
+        }, waitMs);
+      }
+
+      function initWarpIntroIfFirstVisit() {
+        let alreadyPlayed = false;
+        try {
+          alreadyPlayed = sessionStorage.getItem(SESSION_INTRO_KEY) === '1';
+          if (!alreadyPlayed) sessionStorage.setItem(SESSION_INTRO_KEY, '1');
+        } catch (e) {
+          alreadyPlayed = true;
+        }
+        if (alreadyPlayed || !document.body) return;
+
+        introStartTime = performance.now();
+        introOverlayEl = document.createElement('div');
+        introOverlayEl.id = 'shiyu-intro-overlay';
+        introOverlayEl.className = 'shiyu-intro-overlay';
+        introOverlayEl.innerHTML = `
+          <canvas class="shiyu-intro-canvas" id="shiyu-intro-canvas"></canvas>
+          <div class="shiyu-intro-core">
+            <div class="shiyu-intro-ring r1"></div>
+            <div class="shiyu-intro-ring r2"></div>
+            <div class="shiyu-intro-ring r3"></div>
+            <div class="shiyu-intro-label">室嶼 SHIYU · 空間導入中</div>
+            <div class="shiyu-intro-sub">ISLANDS OF INDEPENDENT STUDIOS</div>
+          </div>
+          <div class="shiyu-intro-whiteout"></div>
+        `;
+        document.body.appendChild(introOverlayEl);
+        introCanvasEl = introOverlayEl.querySelector('#shiyu-intro-canvas');
+
+        const ctx = introCanvasEl && introCanvasEl.getContext ? introCanvasEl.getContext('2d') : null;
+        if (ctx) {
+          const MAX_BEAMS = 40;
+          const beams = [];
+          let w = 0, h = 0, cx = 0, cy = 0, maxR = 600;
+          const resize = () => {
+            if (!introCanvasEl) return;
+            const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+            w = window.innerWidth || 375;
+            h = window.innerHeight || 667;
+            introCanvasEl.width = Math.round(w * dpr);
+            introCanvasEl.height = Math.round(h * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            cx = w * 0.5;
+            cy = h * 0.5;
+            maxR = Math.hypot(cx, cy) + 40;
+          };
+          resize();
+
+          for (let i = 0; i < MAX_BEAMS; i++) {
+            beams.push({
+              angle: (Math.PI * 2 * i) / MAX_BEAMS + (Math.random() - 0.5) * 0.14,
+              dist: 48 + Math.random() * (maxR * 0.85),
+              speed: 3.4 + Math.random() * 5.2,
+              len: 18 + Math.random() * 44,
+              gold: i % 4 === 0,
+              alpha: 0.25 + Math.random() * 0.55
+            });
+          }
+
+          const tick = () => {
+            if (!introOverlayEl || !introCanvasEl) return;
+            ctx.clearRect(0, 0, w, h);
+            for (let i = 0; i < beams.length; i++) {
+              const b = beams[i];
+              b.dist += b.speed * (1 + b.dist / (maxR * 0.65));
+              if (b.dist > maxR) {
+                b.dist = 42 + Math.random() * 36;
+                b.angle = Math.random() * Math.PI * 2;
+                b.speed = 3.6 + Math.random() * 5.0;
+              }
+              const r1 = b.dist;
+              const r2 = b.dist + b.len * (0.6 + b.dist / maxR);
+              const cosA = Math.cos(b.angle);
+              const sinA = Math.sin(b.angle);
+              ctx.beginPath();
+              ctx.moveTo(cx + cosA * r1, cy + sinA * r1);
+              ctx.lineTo(cx + cosA * r2, cy + sinA * r2);
+              const fade = Math.min(1, (b.dist - 40) / 110) * b.alpha;
+              ctx.strokeStyle = b.gold
+                ? `rgba(200, 158, 76, ${fade.toFixed(3)})`
+                : `rgba(246, 242, 234, ${fade.toFixed(3)})`;
+              ctx.lineWidth = b.gold ? 1.4 : 1;
+              ctx.stroke();
+            }
+            introRafId = requestAnimationFrame(tick);
+          };
+          introRafId = requestAnimationFrame(tick);
+        }
+
+        introSafetyTimer = setTimeout(() => {
+          finishIntroAnimation();
+        }, 4200);
+      }
+
+      initWarpIntroIfFirstVisit();
 
       function safeUrl(rawUrl, fallback) {
         const fb = (typeof fallback === 'string') ? fallback : '';
@@ -1250,8 +1599,7 @@
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg1}"/><stop offset="100%" stop-color="${bg2}"/></linearGradient></defs><rect width="800" height="600" fill="url(#g)"/><circle cx="640" cy="140" r="130" fill="${accent}" fill-opacity="0.16"/><circle cx="170" cy="470" r="160" fill="${accent}" fill-opacity="0.12"/><rect x="70" y="70" width="660" height="460" rx="28" fill="none" stroke="${accent}" stroke-opacity="0.28" stroke-width="2"/><text x="400" y="285" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="40" font-weight="700" fill="#282623">${escXml(title)}</text><text x="400" y="340" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="21" fill="${accent}">${escXml(sub)}</text></svg>`;
         return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
       }
-
-      const ORDER_TYPES = ['一般預約', '客製化設計', '急件', '團體／企業', '外縣市服務'];
+            const ORDER_TYPES = ['一般預約', '客製化設計', '急件', '團體／企業', '外縣市服務'];
       const ORDER_STATUS_MAP = {
         open: { value: 'open', label: '開放接單', lightClass: 'order-light-open', panelClass: 'is-open', emoji: '🟢' },
         selective: { value: 'selective', label: '選擇性接單', lightClass: 'order-light-selective', panelClass: 'is-selective', emoji: '🟡' },
@@ -1275,11 +1623,19 @@
           : ['一般預約'];
         orderTypes = Array.from(new Set(orderTypes));
         const orderNote = cleanText(s.orderNote !== undefined ? s.orderNote : (s.order_note || ''), 150);
+        let rawPortfolio = s.portfolioUrls !== undefined ? s.portfolioUrls : s.portfolio_urls;
+        if (typeof rawPortfolio === 'string') {
+          try { rawPortfolio = JSON.parse(rawPortfolio); } catch (e) { rawPortfolio = []; }
+        }
+        const portfolioUrls = Array.isArray(rawPortfolio)
+          ? rawPortfolio.map(u => safeUrl(u, '')).filter(Boolean).slice(0, MAX_TOTAL_PORTFOLIO)
+          : [];
         return {
           ...s,
           orderStatus: orderStatus,
           orderTypes: orderTypes,
-          orderNote: orderNote
+          orderNote: orderNote,
+          portfolioUrls: portfolioUrls
         };
       }
 
@@ -1490,28 +1846,12 @@
       ];
 
       const CITY_LABELS = {
-        '台北': '台北市',
-        '新北': '新北市',
-        '基隆': '基隆市',
-        '桃園': '桃園市',
-        '新竹市': '新竹市',
-        '新竹縣': '新竹縣',
-        '宜蘭': '宜蘭縣',
-        '苗栗': '苗栗縣',
-        '台中': '台中市',
-        '彰化': '彰化縣',
-        '南投': '南投縣',
-        '雲林': '雲林縣',
-        '嘉義市': '嘉義市',
-        '嘉義縣': '嘉義縣',
-        '台南': '台南市',
-        '高雄': '高雄市',
-        '屏東': '屏東縣',
-        '花蓮': '花蓮縣',
-        '台東': '台東縣',
-        '澎湖': '澎湖縣',
-        '金門': '金門縣',
-        '連江': '連江縣（馬祖）'
+        '台北': '台北市', '新北': '新北市', '基隆': '基隆市', '桃園': '桃園市',
+        '新竹市': '新竹市', '新竹縣': '新竹縣', '宜蘭': '宜蘭縣', '苗栗': '苗栗縣',
+        '台中': '台中市', '彰化': '彰化縣', '南投': '南投縣', '雲林': '雲林縣',
+        '嘉義市': '嘉義市', '嘉義縣': '嘉義縣', '台南': '台南市', '高雄': '高雄市',
+        '屏東': '屏東縣', '花蓮': '花蓮縣', '台東': '台東縣', '澎湖': '澎湖縣',
+        '金門': '金門縣', '連江': '連江縣（馬祖）'
       };
 
       const CITY_DISTRICTS = {
@@ -1847,6 +2187,7 @@
             tagline: cleanText(a.tagline || '', 180),
             story: cleanText(a.story || '', 1000),
             coverImage: safeUrl(a.coverImage, ''),
+            portfolioUrls: a.portfolioUrls,
             line: cleanText(a.line || '', 100),
             lineUrl: safeHrefUrl(a.lineUrl),
             ig: cleanText(a.ig || '', 100),
@@ -2052,6 +2393,7 @@
             tagline: cleanText(s.tagline || '', 180),
             story: cleanText(s.story || '', 1000),
             coverImage: safeUrl(s.coverImage, ''),
+            portfolioUrls: s.portfolioUrls,
             bookingInfo: cleanText(s.bookingInfo || '', 150),
             ig: cleanText(s.ig || '', 100),
             igUrl: safeHrefUrl(s.igUrl),
@@ -2064,6 +2406,7 @@
             orderStatus: s.orderStatus,
             orderTypes: s.orderTypes,
             orderNote: s.orderNote,
+            _detailLoaded: true,
             services: Array.isArray(s.services)
               ? s.services.filter(sv => sv && typeof sv === 'object').map(sv => ({
                   name: cleanText(sv.name, 80),
@@ -2212,9 +2555,7 @@
           deletedCommentIds: Array.isArray(ps.deletedCommentIds) ? ps.deletedCommentIds.map(x => cleanText(x, 80)).filter(Boolean) : [],
           deletedRequestIds: Array.isArray(ps.deletedRequestIds) ? ps.deletedRequestIds.map(x => cleanText(x, 80)).filter(Boolean) : []
         };
-        if (merged.profileBadge === '創始工作室招募計畫') {
-          merged.profileBadge = '';
-        }
+        if (merged.profileBadge === '創始工作室招募計畫') merged.profileBadge = '';
         if (
           merged.profileSub === '送出後會先進入待審核清單，經人工審核核准後即可公開顯示並授予優質認證。' ||
           merged.profileSub === '送出後會立即新增至工作室清單，經審核後即可授予優質認證。'
@@ -2404,7 +2745,9 @@
       let pendingAdminPrompt = false;
       let backdropMouseDownOnSelf = false;
       let applySubmittedStudioName = '';
+      let applyDraftCoverBlob = null;
       let applyDraftCoverImage = '';
+      let applyDraftPortfolioItems = [];
       let applyDraftServices = [{ name: '', price: '', duration: '' }];
       let isProcessingApplyImage = false;
       let applyCollabSubmittedTitle = '';
@@ -2415,7 +2758,14 @@
       let showSyncPasscode = false;
       let passcodeSwitchOpen = false;
       let passcodeStatusError = '';
-      const MAX_APPLY_IMG_BYTES = 2 * 1024 * 1024;
+      let commentCountByStudio = {};
+      let detailFetchInFlight = {};
+      let lightboxImages = [];
+      let lightboxIndex = 0;
+      let portfolioManagerStudioId = null;
+      let portfolioManagerItems = [];
+      let isPortfolioUploading = false;
+      const MAX_APPLY_IMG_BYTES = MAX_PHOTO_BYTES;
       let adminLockTimer = null;
       let toastTimer = null;
       let supabaseClientCache = null;
@@ -2436,7 +2786,140 @@
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => { el.classList.add('hidden'); }, 3500);
       }
-            function renderOrderTypesCheckboxesHTML(inputName, selectedTypes, idPrefix) {
+
+      /* 圖片驗證、Canvas 壓縮（寬度最大 1000px、品質 0.8）與 Supabase Storage studio-photos 上傳 */
+      function validatePhotoFile(file) {
+        if (!file) throw new Error('未選擇檔案');
+        const validType = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+          (/\.(jpe?g|png|webp)$/i.test(file.name || '') && !file.type);
+        if (!validType) {
+          throw new Error(`「${file.name || '檔案'}」格式不符，僅支援 JPG、PNG、WebP 圖片`);
+        }
+        if (file.size >= MAX_PHOTO_BYTES) {
+          const mb = (file.size / (1024 * 1024)).toFixed(2);
+          throw new Error(`「${file.name || '圖片'}」大小為 ${mb}MB，單張必須小於 2MB，請壓縮後再上傳`);
+        }
+      }
+
+      function compressPhotoToBlob(file, maxWidth, quality) {
+        const maxW = maxWidth || 1000;
+        const q = quality || 0.8;
+        return new Promise((resolve, reject) => {
+          try {
+            validatePhotoFile(file);
+          } catch (vErr) {
+            reject(vErr);
+            return;
+          }
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('讀取圖片失敗，請重試'));
+          reader.onload = (ev) => {
+            const rawDataUrl = String((ev.target && ev.target.result) || '');
+            const img = new Image();
+            img.onerror = () => reject(new Error('無法解析此圖片檔案，請更換其他 JPG、PNG 或 WebP 圖片'));
+            img.onload = () => {
+              let w = img.naturalWidth || img.width;
+              let h = img.naturalHeight || img.height;
+              if (!w || !h) {
+                reject(new Error('圖片尺寸異常，請更換圖片'));
+                return;
+              }
+              if (w > maxW) {
+                h = Math.max(1, Math.round((h * maxW) / w));
+                w = maxW;
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) {
+                reject(new Error('瀏覽器不支援圖片壓縮，請更換瀏覽器'));
+                return;
+              }
+              ctx.fillStyle = '#FFFEFA';
+              ctx.fillRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+
+              const finalizeBlob = (blob) => {
+                if (!blob) {
+                  reject(new Error('圖片壓縮失敗'));
+                  return;
+                }
+                const previewUrl = URL.createObjectURL(blob);
+                resolve({ blob: blob, previewUrl: previewUrl, width: w, height: h });
+              };
+
+              if (typeof canvas.toBlob === 'function') {
+                canvas.toBlob(finalizeBlob, 'image/jpeg', q);
+              } else {
+                const dataUrl = canvas.toDataURL('image/jpeg', q);
+                const binStr = atob(dataUrl.split(',')[1] || '');
+                const len = binStr.length;
+                const u8 = new Uint8Array(len);
+                for (let i = 0; i < len; i++) u8[i] = binStr.charCodeAt(i);
+                finalizeBlob(new Blob([u8], { type: 'image/jpeg' }));
+              }
+            };
+            img.src = rawDataUrl;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function uploadPhotoBlobToStorage(blob, folderPrefix) {
+        const client = getSupabaseClient();
+        if (!client) throw new Error('尚未設定 Supabase 連線，無法上傳圖片至 studio-photos');
+        const safeFolder = cleanText(folderPrefix || 'uploads', 40).replace(/[^a-zA-Z0-9_-]/g, '') || 'uploads';
+        const filePath = `${safeFolder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+        const { data, error } = await client.storage
+          .from(STUDIO_PHOTOS_BUCKET)
+          .upload(filePath, blob, { contentType: 'image/jpeg', cacheControl: '3600', upsert: false });
+        if (error) {
+          throw new Error('圖片上傳失敗（請確認 Storage bucket「studio-photos」與公開權限）：' + error.message);
+        }
+        const storedPath = (data && data.path) ? data.path : filePath;
+        const { data: pub } = client.storage.from(STUDIO_PHOTOS_BUCKET).getPublicUrl(storedPath);
+        const pubUrl = safeHrefUrl(pub && pub.publicUrl);
+        if (!pubUrl) throw new Error('無法取得上傳圖片的公開網址');
+        return pubUrl;
+      }
+
+      function processApplyCoverFile(file) {
+        return new Promise((resolve, reject) => {
+          try { validatePhotoFile(file); } catch (e) { reject(e); return; }
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('讀取圖片失敗，請重試'));
+          reader.onload = (ev) => {
+            const rawDataUrl = String((ev.target && ev.target.result) || '');
+            const img = new Image();
+            img.onerror = () => reject(new Error('無法解析此圖片檔案，請更換其他 JPG、PNG 或 WebP 圖片'));
+            img.onload = () => {
+              const maxDim = 1000;
+              let w = img.naturalWidth || img.width;
+              let h = img.naturalHeight || img.height;
+              if (!w || !h) { reject(new Error('圖片尺寸異常，請更換圖片')); return; }
+              if (w > maxDim) {
+                h = Math.max(1, Math.round((h * maxDim) / w));
+                w = maxDim;
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w; canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) { reject(new Error('瀏覽器不支援圖片處理，請更換瀏覽器')); return; }
+              ctx.fillStyle = '#FFFEFA';
+              ctx.fillRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+              const compressed = canvas.toDataURL('image/jpeg', 0.8);
+              if (!safeUrl(compressed, '')) { reject(new Error('圖片格式處理失敗')); return; }
+              resolve(compressed);
+            };
+            img.src = rawDataUrl;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function renderOrderTypesCheckboxesHTML(inputName, selectedTypes, idPrefix) {
         const selSet = new Set(Array.isArray(selectedTypes) ? selectedTypes : []);
         return `
           <div class="studio-check-grid" id="${esc(idPrefix || (inputName + '-grid'))}">
@@ -2457,6 +2940,17 @@
             <input class="input" data-apply-srv-idx="${idx}" data-apply-srv-field="price" value="${esc(srv.price)}" required maxlength="40" placeholder="價格 *（如 $1,200）" />
             <input class="input" data-apply-srv-idx="${idx}" data-apply-srv-field="duration" value="${esc(srv.duration)}" maxlength="120" placeholder="時長或備註（如：90 分鐘）" />
             <button type="button" class="btn btn-danger btn-sm" data-action="apply-del-service" data-idx="${idx}">刪除</button>
+          </div>
+        `).join('');
+      }
+
+      function renderApplyPortfolioPreviewsHTML() {
+        const items = Array.isArray(applyDraftPortfolioItems) ? applyDraftPortfolioItems : [];
+        if (items.length === 0) return '';
+        return items.map((it, idx) => `
+          <div class="portfolio-upload-item">
+            <img src="${esc(it.previewUrl)}" alt="作品預覽 ${idx + 1}" />
+            <button type="button" class="portfolio-upload-remove" data-action="apply-del-portfolio" data-idx="${idx}" title="移除此照片">✕</button>
           </div>
         `).join('');
       }
@@ -2492,71 +2986,6 @@
             <button type="button" class="btn btn-danger btn-sm" data-action="sent-collab-app-del-inc" data-idx="${idx}">刪除</button>
           </div>
         `).join('');
-      }
-
-      function processApplyCoverFile(file) {
-        return new Promise((resolve, reject) => {
-          if (!file) { reject(new Error('未選擇檔案')); return; }
-          const validType = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
-            (/\.(jpe?g|png|webp)$/i.test(file.name || '') && !file.type);
-          if (!validType) {
-            reject(new Error('僅支援 JPG、PNG、WebP 格式的圖片'));
-            return;
-          }
-          if (file.size > MAX_APPLY_IMG_BYTES) {
-            const mb = (file.size / (1024 * 1024)).toFixed(2);
-            reject(new Error(`圖片大小為 ${mb}MB，超過上限 2MB，請更換或壓縮後再上傳`));
-            return;
-          }
-          const reader = new FileReader();
-          reader.onerror = () => reject(new Error('讀取圖片失敗，請重試'));
-          reader.onload = (ev) => {
-            const rawDataUrl = String((ev.target && ev.target.result) || '');
-            const img = new Image();
-            img.onerror = () => reject(new Error('無法解析此圖片檔案，請更換其他 JPG、PNG 或 WebP 圖片'));
-            img.onload = () => {
-              const maxDim = 960;
-              let w = img.naturalWidth || img.width;
-              let h = img.naturalHeight || img.height;
-              if (!w || !h) {
-                reject(new Error('圖片尺寸異常，請更換圖片'));
-                return;
-              }
-              if (w <= maxDim && h <= maxDim && file.size <= 350 * 1024 && safeUrl(rawDataUrl, '')) {
-                resolve(rawDataUrl);
-                return;
-              }
-              if (w > h && w > maxDim) {
-                h = Math.round((h * maxDim) / w);
-                w = maxDim;
-              } else if (h >= w && h > maxDim) {
-                w = Math.round((w * maxDim) / h);
-                h = maxDim;
-              }
-              const canvas = document.createElement('canvas');
-              canvas.width = w;
-              canvas.height = h;
-              const ctx = canvas.getContext('2d');
-              if (!ctx) {
-                reject(new Error('瀏覽器不支援圖片處理，請更換瀏覽器'));
-                return;
-              }
-              if (file.type === 'image/png' || file.type === 'image/webp') {
-                ctx.fillStyle = '#FFFEFA';
-                ctx.fillRect(0, 0, w, h);
-              }
-              ctx.drawImage(img, 0, 0, w, h);
-              const compressed = canvas.toDataURL('image/jpeg', 0.85);
-              if (!safeUrl(compressed, '')) {
-                reject(new Error('圖片格式處理失敗'));
-                return;
-              }
-              resolve(compressed);
-            };
-            img.src = rawDataUrl;
-          };
-          reader.readAsDataURL(file);
-        });
       }
 
       function lockBodyScroll() {
@@ -2773,17 +3202,18 @@
                 category: matched.category,
                 city: matched.city,
                 location: matched.location,
-                address: matched.address,
-                bookingInfo: matched.bookingInfo,
+                address: matched._detailLoaded ? matched.address : app.address,
+                bookingInfo: matched._detailLoaded ? matched.bookingInfo : app.bookingInfo,
                 minPrice: matched.minPrice,
                 tagline: matched.tagline,
-                story: matched.story,
+                story: matched._detailLoaded ? matched.story : app.story,
                 coverImage: matched.coverImage,
-                line: matched.line,
-                lineUrl: matched.lineUrl,
-                ig: matched.ig,
-                igUrl: matched.igUrl,
-                services: Array.isArray(matched.services) ? matched.services : app.services,
+                portfolioUrls: matched._detailLoaded ? matched.portfolioUrls : app.portfolioUrls,
+                line: matched._detailLoaded ? matched.line : app.line,
+                lineUrl: matched._detailLoaded ? matched.lineUrl : app.lineUrl,
+                ig: matched._detailLoaded ? matched.ig : app.ig,
+                igUrl: matched._detailLoaded ? matched.igUrl : app.igUrl,
+                services: (matched._detailLoaded && Array.isArray(matched.services)) ? matched.services : app.services,
                 orderStatus: matched.orderStatus,
                 orderTypes: Array.isArray(matched.orderTypes) ? matched.orderTypes : app.orderTypes,
                 orderNote: matched.orderNote,
@@ -2915,6 +3345,16 @@
         return { needPushBack };
       }
 
+      async function syncStudioPasscodeToCloudStudios(passcode) {
+        if (!isSupabaseConfigured()) return;
+        const ids = getMyApplications().map(a => a.id).filter(Boolean);
+        if (ids.length === 0) return;
+        try {
+          const client = getSupabaseClient();
+          await client.from('studios').update({ sync_passcode: cleanText(passcode || '', 40) }).in('id', ids);
+        } catch (e) {}
+      }
+
       async function syncPasscodeVaultToCloud(silent) {
         if (!isSupabaseConfigured() || !state.isPasscodeProtected || !state.syncPasscodeHash) return false;
         const client = getSupabaseClient();
@@ -2977,6 +3417,56 @@
         }
       }
 
+      /* 即時向 Supabase 查詢該工作室最新的「轉移設備通行碼」進行比對（不依賴舊的本機快取） */
+      async function verifyStudioPasscodeLive(studioId, inputCode) {
+        const code = cleanText(inputCode, 40);
+        if (!code || code.length < 4) return { ok: false, message: '請輸入有效的轉移設備通行碼' };
+
+        if (!isSupabaseConfigured()) {
+          if (isLocalTestEnv()) {
+            const localOk = Boolean((state.syncPasscode && state.syncPasscode === code) ||
+              (getLocalAdminHash() && (await hashLocalPasscode(code)) === getLocalAdminHash()));
+            return localOk ? { ok: true, via: 'local' } : { ok: false, message: '通行碼錯誤' };
+          }
+          return { ok: false, message: '未連接 Supabase 雲端' };
+        }
+
+        const client = getSupabaseClient();
+        try {
+          const [studioRes, codeHash] = await Promise.all([
+            client.from('studios').select('id, sync_passcode').eq('id', studioId).maybeSingle(),
+            hashSyncPasscode(code)
+          ]);
+
+          if (studioRes && !studioRes.error && studioRes.data) {
+            const livePasscode = cleanText(studioRes.data.sync_passcode || '', 40);
+            if (livePasscode) {
+              if (livePasscode === code) return { ok: true, via: 'studio_passcode' };
+              return { ok: false, message: '轉移設備通行碼不正確（已比對雲端最新通行碼）' };
+            }
+          }
+
+          /* 若該工作室尚未在 studios.sync_passcode 欄位設定獨立碼，改即時查詢雲端 passcode_vaults 是否包含此工作室 */
+          const { data: vaultRow, error: vErr } = await client
+            .from('passcode_vaults')
+            .select('passcode_hash, payload')
+            .eq('passcode_hash', codeHash)
+            .maybeSingle();
+
+          if (!vErr && vaultRow && vaultRow.payload && Array.isArray(vaultRow.payload.myApplications)) {
+            const ownsStudio = vaultRow.payload.myApplications.some(a => a && a.id === studioId);
+            if (ownsStudio) return { ok: true, via: 'passcode_vault' };
+          }
+
+          if (studioRes && studioRes.error && isSupabaseSchemaOrRlsError(studioRes.error)) {
+            return { ok: false, message: '通行碼驗證失敗，請確認已設定通行碼或改用管理員身分登入' };
+          }
+          return { ok: false, message: '通行碼不正確或此工作室尚未綁定該通行碼' };
+        } catch (err) {
+          return { ok: false, message: '雲端驗證連線失敗，請稍後再試' };
+        }
+      }
+
       function getLocalAdminHash() { try { return localStorage.getItem(LOCAL_ADMIN_HASH_KEY) || ''; } catch (e) { return ''; } }
       function setLocalAdminHash(h) { try { localStorage.setItem(LOCAL_ADMIN_HASH_KEY, String(h || '')); } catch (e) {} }
       function getLocalSessionAuth() {
@@ -3018,10 +3508,11 @@
       }
       function resetLoginFailures() { setLoginLockState(0, 0); }
 
-      function normalizeSupabaseStudio(row) {
+      function normalizeSupabaseStudio(row, existingLocal) {
         if (!row || typeof row !== 'object') return null;
         if (row.status === 'deleted' || row.status === 'withdrawn') return null;
-        let parsedServices = row.services;
+        const hasDetail = Boolean(row._detailLoaded || row.story !== undefined || row.services !== undefined || row.portfolio_urls !== undefined || row.address !== undefined);
+        let parsedServices = row.services !== undefined ? row.services : (existingLocal && existingLocal.services ? existingLocal.services : []);
         if (typeof parsedServices === 'string') {
           try { parsedServices = JSON.parse(parsedServices); } catch (e) { parsedServices = []; }
         }
@@ -3033,13 +3524,16 @@
         const loc = cleanText(row.location || row.city || '', 40);
         const drRaw = row.discount_rate !== undefined ? row.discount_rate : (row.discountRate !== undefined ? row.discountRate : 'default');
         const drVal = (drRaw === 'default' || drRaw === '' || drRaw == null) ? 'default' : Number(drRaw);
+
+        const rawPort = row.portfolio_urls !== undefined ? row.portfolio_urls : (row.portfolioUrls !== undefined ? row.portfolioUrls : (existingLocal && existingLocal.portfolioUrls ? existingLocal.portfolioUrls : []));
+
         return normalizeStudioListingFields({
           id: cleanText(row.id || ('studio-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)), 80),
           name: cleanText(row.name || '未命名工作室', 60) || '未命名工作室',
           category: cleanText(row.category || CATEGORIES[0], 40) || CATEGORIES[0],
           city: normalizeCity(row.city, loc),
           location: loc || normalizeCity(row.city, ''),
-          address: cleanText(row.address || '全預約制工作室', 150),
+          address: row.address !== undefined ? cleanText(row.address || '全預約制工作室', 150) : (existingLocal ? existingLocal.address || '' : ''),
           style: cleanText(row.style || '', 30),
           minPrice: Math.min(1000000, Math.max(0, Number(row.min_price !== undefined ? row.min_price : (row.minPrice || 0)) || 0)),
           baseSavedCount: Math.max(0, Number(row.base_saved_count !== undefined ? row.base_saved_count : (row.baseSavedCount || 0)) || 0),
@@ -3047,20 +3541,24 @@
           status: row.status === 'pending' ? 'pending' : 'approved',
           discountRate: (drVal === 'default' || !Number.isFinite(drVal)) ? 'default' : drVal,
           tagline: cleanText(row.tagline || '', 200),
-          story: cleanText(row.story || '', 1000),
+          story: row.story !== undefined ? cleanText(row.story || '', 1000) : (existingLocal ? existingLocal.story || '' : ''),
           coverImage: safeUrl(row.cover_image || row.coverImage || '', ''),
-          bookingInfo: cleanText(row.booking_info || row.bookingInfo || '採預約制', 150),
-          ig: cleanText(row.ig || '', 100),
-          igUrl: safeHrefUrl(row.ig_url || row.igUrl || ''),
-          line: cleanText(row.line || '', 100),
-          lineUrl: safeHrefUrl(row.line_url || row.lineUrl || ''),
-          listingPlan: cleanText(row.listing_plan || row.listingPlan || 'unset', 30) || 'unset',
-          paymentStatus: cleanText(row.payment_status || row.paymentStatus || 'unpaid', 30) || 'unpaid',
-          listingExpiresAt: cleanText(row.listing_expires_at || row.listingExpiresAt || '', 30),
-          listingNote: cleanText(row.listing_note || row.listingNote || '', 150),
+          portfolioUrls: rawPort,
+          bookingInfo: (row.booking_info !== undefined || row.bookingInfo !== undefined)
+            ? cleanText(row.booking_info || row.bookingInfo || '採預約制', 150)
+            : (existingLocal ? existingLocal.bookingInfo || '' : ''),
+          ig: row.ig !== undefined ? cleanText(row.ig || '', 100) : (existingLocal ? existingLocal.ig || '' : ''),
+          igUrl: (row.ig_url !== undefined || row.igUrl !== undefined) ? safeHrefUrl(row.ig_url || row.igUrl || '') : (existingLocal ? existingLocal.igUrl || '' : ''),
+          line: row.line !== undefined ? cleanText(row.line || '', 100) : (existingLocal ? existingLocal.line || '' : ''),
+          lineUrl: (row.line_url !== undefined || row.lineUrl !== undefined) ? safeHrefUrl(row.line_url || row.lineUrl || '') : (existingLocal ? existingLocal.lineUrl || '' : ''),
+          listingPlan: cleanText(row.listing_plan || row.listingPlan || (existingLocal ? existingLocal.listingPlan : 'unset'), 30) || 'unset',
+          paymentStatus: cleanText(row.payment_status || row.paymentStatus || (existingLocal ? existingLocal.paymentStatus : 'unpaid'), 30) || 'unpaid',
+          listingExpiresAt: cleanText(row.listing_expires_at || row.listingExpiresAt || (existingLocal ? existingLocal.listingExpiresAt : ''), 30),
+          listingNote: cleanText(row.listing_note || row.listingNote || (existingLocal ? existingLocal.listingNote : ''), 150),
           orderStatus: cleanText(row.order_status || row.orderStatus || 'open', 20) || 'open',
           orderTypes: Array.isArray(parsedOrderTypes) ? parsedOrderTypes : ['一般預約'],
           orderNote: cleanText(row.order_note !== undefined ? row.order_note : (row.orderNote || ''), 150),
+          _detailLoaded: Boolean(hasDetail || (existingLocal && existingLocal._detailLoaded)),
           services: parsedServices.map((srv) => ({
             name: cleanText(srv && srv.name, 80),
             price: cleanText(srv && srv.price, 40),
@@ -3069,9 +3567,9 @@
         });
       }
 
-      function toSupabaseStudio(s) {
+      function toSupabaseStudio(s, includeSyncPasscode) {
         const normOrder = normalizeStudioOrderFields(s);
-        return {
+        const obj = {
           id: cleanText(s.id, 80),
           name: cleanText(s.name, 40) || '未命名工作室',
           category: cleanText(s.category || CATEGORIES[0], 40),
@@ -3087,6 +3585,7 @@
           tagline: cleanText(s.tagline || '', 180),
           story: cleanText(s.story || '', 1000),
           cover_image: safeUrl(s.coverImage, ''),
+          portfolio_urls: Array.isArray(normOrder.portfolioUrls) ? normOrder.portfolioUrls.map(u => safeHrefUrl(u)).filter(Boolean) : [],
           booking_info: cleanText(s.bookingInfo || '', 150),
           ig: cleanText(s.ig || '', 100),
           ig_url: safeHrefUrl(s.igUrl),
@@ -3097,6 +3596,10 @@
           order_note: normOrder.orderNote,
           services: Array.isArray(s.services) ? s.services : []
         };
+        if (includeSyncPasscode && s.syncPasscode !== undefined) {
+          obj.sync_passcode = cleanText(s.syncPasscode, 40);
+        }
+        return obj;
       }
 
       function normalizeSupabaseCollab(row) {
@@ -3478,12 +3981,134 @@
         }
       }
 
-      async function fetchTableRows(client, tableName) {
-        let res = await client.from(tableName).select('*').order('created_at', { ascending: false });
+      async function fetchTableColumns(client, tableName, cols) {
+        let res = await client.from(tableName).select(cols).order('created_at', { ascending: false });
         if (res && res.error) {
-          res = await client.from(tableName).select('*');
+          res = await client.from(tableName).select(cols);
         }
         return res;
+      }
+
+      async function fetchOrIncrementSiteViews(client) {
+        let cloudViews = null;
+        let sbCounted = false;
+        try { sbCounted = sessionStorage.getItem(SESSION_SB_VIEW_KEY) === '1'; } catch (e) {}
+
+        if (!sbCounted) {
+          try {
+            const { data: rpcData, error: rpcErr } = await client.rpc('increment_site_views');
+            if (!rpcErr) {
+              try { sessionStorage.setItem(SESSION_SB_VIEW_KEY, '1'); } catch (e) {}
+              if (typeof rpcData === 'number') cloudViews = rpcData;
+              else if (rpcData && typeof rpcData.total_views === 'number') cloudViews = rpcData.total_views;
+              else if (Array.isArray(rpcData) && rpcData[0] && typeof rpcData[0].total_views === 'number') cloudViews = rpcData[0].total_views;
+            }
+          } catch (rpcEx) {}
+        }
+
+        if (cloudViews === null) {
+          try {
+            const { data: statRow, error: statErr } = await client.from('site_stats').select('total_views').eq('id', 1).maybeSingle();
+            if (!statErr && statRow && typeof statRow.total_views === 'number') cloudViews = statRow.total_views;
+          } catch (readEx) {}
+        }
+        return cloudViews;
+      }
+
+      /* 點進單一工作室時，才透過 Promise.all 查詢詳細資料、portfolio_urls 與留言 */
+      async function fetchStudioDetailsAndComments(studioId, forceReload) {
+        if (!isSupabaseConfigured() || !studioId) return;
+        const existing = state.studios.find(x => x.id === studioId);
+        if (!forceReload && existing && existing._detailLoaded && detailFetchInFlight[studioId] === 'done') return;
+        if (detailFetchInFlight[studioId] === 'loading') return;
+        detailFetchInFlight[studioId] = 'loading';
+
+        const client = getSupabaseClient();
+        try {
+          const queryStudioDetail = async () => {
+            let res = await client.from('studios').select(STUDIO_DETAIL_COLS).eq('id', studioId).maybeSingle();
+            if (res && res.error && isSupabaseSchemaOrRlsError(res.error)) {
+              res = await client.from('studios').select(STUDIO_DETAIL_COLS_FALLBACK).eq('id', studioId).maybeSingle();
+            }
+            return res;
+          };
+          const queryStudioComments = async () => {
+            let res = await client.from('comments').select('id, studio_id, studio_name, author, text, created_at').eq('studio_id', studioId).order('created_at', { ascending: false });
+            if (res && res.error) {
+              res = await client.from('comments').select('id, studio_id, studio_name, author, text, created_at').eq('studio_id', studioId);
+            }
+            return res;
+          };
+
+          const [stRes, cmtRes] = await Promise.all([queryStudioDetail(), queryStudioComments()]);
+
+          if (stRes && !stRes.error && stRes.data) {
+            const localMatch = state.studios.find(x => x.id === studioId);
+            const enriched = applyListingMetaToStudios([normalizeSupabaseStudio({ ...stRes.data, _detailLoaded: true }, localMatch)], state.site && state.site.studioListings)[0];
+            if (enriched) {
+              const idx = state.studios.findIndex(x => x.id === studioId);
+              if (idx >= 0) state.studios[idx] = enriched;
+              else state.studios.push(enriched);
+            }
+          }
+
+          if (cmtRes && !cmtRes.error && Array.isArray(cmtRes.data)) {
+            const deletedCommentSet = new Set(Array.isArray(state.site && state.site.deletedCommentIds) ? state.site.deletedCommentIds : []);
+            const studioCmts = cmtRes.data.map(normalizeSupabaseComment).filter(Boolean).filter(c => !deletedCommentSet.has(c.id));
+            const others = (state.comments || []).filter(c => c.studioId !== studioId);
+            state.comments = [...studioCmts, ...others];
+            commentCountByStudio[studioId] = studioCmts.length;
+            if (Array.isArray(state.myComments)) {
+              const cMap = new Map(studioCmts.map(c => [c.id, c]));
+              state.myComments = state.myComments.map(mc => {
+                if (mc.studioId !== studioId) return mc;
+                const latest = cMap.get(mc.id);
+                return latest ? { ...mc, author: latest.author, text: latest.text, status: 'active' } : mc;
+              });
+            }
+          }
+
+          detailFetchInFlight[studioId] = 'done';
+          saveState();
+          if (currentStudioId === studioId) {
+            const inqBox = document.getElementById('inquiry-box');
+            const activeEl = document.activeElement;
+            const isTypingModal = Boolean((inqBox && !inqBox.classList.contains('hidden')) || (activeEl && activeEl.closest('#studio-comment-form, #inquiry-form, #edit-sent-comment-form')));
+            if (!isTypingModal) {
+              openStudioModal(studioId, false);
+            }
+          }
+        } catch (err) {
+          delete detailFetchInFlight[studioId];
+        }
+      }
+
+      async function fetchStudiosDetailsBatch(studioIds) {
+        if (!isSupabaseConfigured() || !Array.isArray(studioIds) || studioIds.length === 0) return;
+        const missing = studioIds.filter(id => {
+          const st = state.studios.find(x => x.id === id);
+          return !st || !st._detailLoaded;
+        });
+        if (missing.length === 0) return;
+        const client = getSupabaseClient();
+        try {
+          let res = await client.from('studios').select(STUDIO_DETAIL_COLS).in('id', missing);
+          if (res && res.error && isSupabaseSchemaOrRlsError(res.error)) {
+            res = await client.from('studios').select(STUDIO_DETAIL_COLS_FALLBACK).in('id', missing);
+          }
+          if (res && !res.error && Array.isArray(res.data)) {
+            const enrichedList = applyListingMetaToStudios(
+              res.data.map(r => normalizeSupabaseStudio({ ...r, _detailLoaded: true }, state.studios.find(x => x.id === r.id))).filter(Boolean),
+              state.site && state.site.studioListings
+            );
+            enrichedList.forEach(enr => {
+              const idx = state.studios.findIndex(x => x.id === enr.id);
+              if (idx >= 0) state.studios[idx] = enr;
+              detailFetchInFlight[enr.id] = 'done';
+            });
+            saveState();
+          }
+        } catch (e) {}
       }
 
       async function pushAllStateToSupabase(showMessage) {
@@ -3494,7 +4119,7 @@
         try {
           if (Array.isArray(state.studios) && state.studios.length > 0) {
             state.studios.forEach(syncListingRecord);
-            const { error } = await client.from('studios').upsert(state.studios.map(toSupabaseStudio));
+            const { error } = await client.from('studios').upsert(state.studios.map(s => toSupabaseStudio(s, false)));
             if (error) throw error;
           }
           if (Array.isArray(state.collaborations) && state.collaborations.length > 0) {
@@ -3539,7 +4164,10 @@
 
       async function syncFromSupabase(showDoneToast) {
         const client = getSupabaseClient();
-        if (!client) return;
+        if (!client) {
+          finishIntroAnimation();
+          return;
+        }
         if (isCloudSyncing) {
           if (!showDoneToast) {
             pendingCloudSync = true;
@@ -3551,9 +4179,24 @@
         let syncErrMsg = '';
         try {
           const authed = await verifyAdminAuthSession();
+          const needFullComments = Boolean(authed && viewMode === 'admin' && adminTab === 'comments');
+          const commentSelectCols = needFullComments
+            ? 'id, studio_id, studio_name, author, text, created_at'
+            : 'id, studio_id';
 
-          const { data: sbSite, error: siteErr } = await client
-            .from('site_settings').select('*').eq('id', 1).maybeSingle();
+          /* 使用 Promise.all() 平行向 Supabase 請求網站設定、輕量工作室列表、瀏覽人次統計等，避免排隊延遲 */
+          const [siteRes, studiosRes, viewsResult, collabsRes, requestsRes, commentsRes, inquiriesRes] = await Promise.all([
+            client.from('site_settings').select('id, site, font_scale, font_sizes, updated_at').eq('id', 1).maybeSingle(),
+            fetchTableColumns(client, 'studios', STUDIO_LIST_COLS),
+            fetchOrIncrementSiteViews(client),
+            fetchTableColumns(client, 'collaborations', 'id, title, tag, city, location, studio_ids, orig_price, combo_price, certified, status, cover_image, tagline, description, booking_info, includes, created_at'),
+            fetchTableColumns(client, 'requests', 'id, title, category, city, location, budget, needed_date, description, customer_name, contact, status, created_at'),
+            fetchTableColumns(client, 'comments', commentSelectCols),
+            authed ? fetchTableColumns(client, 'inquiries', 'id, studio_name, service, customer_name, contact, date_pref, note, status, created_at') : Promise.resolve({ data: null, error: null })
+          ]);
+
+          const sbSite = siteRes && siteRes.data;
+          const siteErr = siteRes && siteRes.error;
           const hasCloudSite = Boolean(!siteErr && sbSite && sbSite.site && typeof sbSite.site === 'object' && Object.keys(sbSite.site).length > 0);
           if (siteErr) {
             console.error('讀取 site_settings 失敗：', siteErr);
@@ -3576,14 +4219,16 @@
           const deletedRequestSet = new Set(Array.isArray(state.site && state.site.deletedRequestIds) ? state.site.deletedRequestIds : []);
           const localHiddenReqSet = new Set(Array.isArray(state.localHiddenRequestIds) ? state.localHiddenRequestIds : []);
 
-          const { data: sbStudios, error: stErr } = await fetchTableRows(client, 'studios');
+          const sbStudios = studiosRes && studiosRes.data;
+          const stErr = studiosRes && studiosRes.error;
           if (stErr) {
             console.error('讀取 studios 失敗：', stErr);
             syncErrMsg = '工作室資料讀取失敗：' + stErr.message;
           } else if (Array.isArray(sbStudios)) {
             if (sbStudios.length > 0) {
+              const prevMap = new Map((state.studios || []).map(x => [x.id, x]));
               const mapped = sbStudios
-                .map(normalizeSupabaseStudio)
+                .map(row => normalizeSupabaseStudio(row, prevMap.get(row.id)))
                 .filter(Boolean)
                 .filter(s => !deletedStudioSet.has(s.id));
               state.studios = applyListingMetaToStudios(mapped, state.site && state.site.studioListings);
@@ -3594,7 +4239,8 @@
             }
           }
 
-          const { data: sbCollabs, error: colErr } = await fetchTableRows(client, 'collaborations');
+          const sbCollabs = collabsRes && collabsRes.data;
+          const colErr = collabsRes && collabsRes.error;
           let cloudColIds = new Set();
           if (colErr) {
             console.error('讀取 collaborations 失敗：', colErr);
@@ -3610,30 +4256,42 @@
             }
           }
 
-          const { data: sbComments, error: cmtErr } = await fetchTableRows(client, 'comments');
+          const sbComments = commentsRes && commentsRes.data;
+          const cmtErr = commentsRes && commentsRes.error;
           if (cmtErr) {
             console.error('讀取 comments 失敗：', cmtErr);
           } else if (Array.isArray(sbComments)) {
-            const mappedCmts = sbComments
-              .map(normalizeSupabaseComment)
-              .filter(Boolean)
-              .filter(c => !deletedCommentSet.has(c.id));
-            state.comments = mappedCmts;
-            if (Array.isArray(state.myComments)) {
-              const cloudCmtMap = new Map(mappedCmts.map(c => [c.id, c]));
-              state.myComments = state.myComments
-                .filter(mc => cloudCmtMap.has(mc.id))
-                .map(mc => {
-                  const latest = cloudCmtMap.get(mc.id);
-                  return { ...mc, author: latest.author, text: latest.text, status: 'active' };
-                });
+            const nextCountMap = {};
+            sbComments.forEach(c => {
+              if (!c || deletedCommentSet.has(c.id)) return;
+              const sid = cleanText(c.studio_id || '', 80);
+              if (sid) nextCountMap[sid] = (nextCountMap[sid] || 0) + 1;
+            });
+            commentCountByStudio = nextCountMap;
+
+            if (needFullComments) {
+              const mappedCmts = sbComments
+                .map(normalizeSupabaseComment)
+                .filter(Boolean)
+                .filter(c => !deletedCommentSet.has(c.id));
+              state.comments = mappedCmts;
+              if (Array.isArray(state.myComments)) {
+                const cloudCmtMap = new Map(mappedCmts.map(c => [c.id, c]));
+                state.myComments = state.myComments
+                  .filter(mc => cloudCmtMap.has(mc.id))
+                  .map(mc => {
+                    const latest = cloudCmtMap.get(mc.id);
+                    return { ...mc, author: latest.author, text: latest.text, status: 'active' };
+                  });
+              }
             }
           }
 
-          const { data: sbRequests, error: reqErr } = await fetchTableRows(client, 'requests');
+          const sbRequests = requestsRes && requestsRes.data;
+          const reqErr = requestsRes && requestsRes.error;
           let cloudReqIds = new Set();
           if (reqErr) {
-            console.warn('讀取 requests 略過或失敗（若尚未建表可先使用本機紀錄）：', reqErr.message);
+            console.warn('讀取 requests 略過或失敗：', reqErr.message);
           } else if (Array.isArray(sbRequests)) {
             const mappedReqs = sbRequests
               .map(normalizeSupabaseRequest)
@@ -3678,41 +4336,17 @@
             }
           }
 
-          if (authed) {
-            const { data: sbInq, error: inqErr } = await fetchTableRows(client, 'inquiries');
-            if (inqErr) {
-              console.error('讀取 inquiries 失敗：', inqErr);
-              if (!syncErrMsg) syncErrMsg = '預約詢問讀取失敗：' + inqErr.message;
-            } else if (Array.isArray(sbInq)) {
-              state.inquiries = sbInq.map(normalizeSupabaseInquiry).filter(Boolean);
+          if (authed && inquiriesRes) {
+            if (inquiriesRes.error) {
+              console.error('讀取 inquiries 失敗：', inquiriesRes.error);
+              if (!syncErrMsg) syncErrMsg = '預約詢問讀取失敗：' + inquiriesRes.error.message;
+            } else if (Array.isArray(inquiriesRes.data)) {
+              state.inquiries = inquiriesRes.data.map(normalizeSupabaseInquiry).filter(Boolean);
             }
           }
 
-          let cloudViews = null;
-          let sbCounted = false;
-          try { sbCounted = sessionStorage.getItem(SESSION_SB_VIEW_KEY) === '1'; } catch (e) {}
-
-          if (!sbCounted) {
-            try {
-              const { data: rpcData, error: rpcErr } = await client.rpc('increment_site_views');
-              if (!rpcErr) {
-                try { sessionStorage.setItem(SESSION_SB_VIEW_KEY, '1'); } catch (e) {}
-                if (typeof rpcData === 'number') cloudViews = rpcData;
-                else if (rpcData && typeof rpcData.total_views === 'number') cloudViews = rpcData.total_views;
-                else if (Array.isArray(rpcData) && rpcData[0] && typeof rpcData[0].total_views === 'number') cloudViews = rpcData[0].total_views;
-              }
-            } catch (rpcEx) {}
-          }
-
-          if (cloudViews === null) {
-            try {
-              const { data: statRow, error: statErr } = await client.from('site_stats').select('total_views').eq('id', 1).maybeSingle();
-              if (!statErr && statRow && typeof statRow.total_views === 'number') cloudViews = statRow.total_views;
-            } catch (readEx) {}
-          }
-
-          if (typeof cloudViews === 'number' && !isNaN(cloudViews)) {
-            const nextViews = Math.max(0, Number(cloudViews) || 0);
+          if (typeof viewsResult === 'number' && !isNaN(viewsResult)) {
+            const nextViews = Math.max(0, Number(viewsResult) || 0);
             if (!state.stats || typeof state.stats !== 'object') {
               state.stats = { totalViews: nextViews, todayViews: 1, todayDate: getTodayDateStr(), showPublic: true };
             } else {
@@ -3728,7 +4362,7 @@
           const isTypingInForm = Boolean(
             activeEl && (
               (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) &&
-                (activeEl.closest('#apply-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('#passcode-create-form') || activeEl.closest('#passcode-load-form') || activeEl.closest('.filter-bar'))) ||
+                (activeEl.closest('#apply-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('#passcode-create-form') || activeEl.closest('#passcode-load-form') || activeEl.closest('#portfolio-auth-form') || activeEl.closest('#portfolio-manager-modal') || activeEl.closest('.filter-bar'))) ||
               activeEl.closest('#apply-form, #apply-collab-form, #request-form, #passcode-create-form, #passcode-load-form')
             )
           );
@@ -3748,20 +4382,7 @@
             if (!getApprovedStudios().some(x => x.id === currentStudioId)) {
               closeModal(true);
             } else {
-              const inqBox = document.getElementById('inquiry-box');
-              const isModalFormActive = Boolean((inqBox && !inqBox.classList.contains('hidden')) || (activeEl && (activeEl.closest('#studio-comment-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#edit-sent-comment-form'))));
-              if (!isModalFormActive || showDoneToast) {
-                openStudioModal(currentStudioId, false);
-              } else {
-                const cmtSec = document.getElementById('studio-comments-section');
-                if (cmtSec && !(activeEl && activeEl.closest('#edit-sent-comment-form'))) {
-                  const listEl = cmtSec.querySelector('.comments-list');
-                  const countEl = cmtSec.querySelector('.service-head-bar .body-text');
-                  const studioComments = getStudioComments(currentStudioId);
-                  if (countEl) countEl.textContent = `💬 顧客留言區 (${studioComments.length})`;
-                  if (listEl) listEl.innerHTML = renderCommentItemsHTML(studioComments);
-                }
-              }
+              fetchStudioDetailsAndComments(currentStudioId, true);
             }
           } else if (currentCollabId) {
             if (!getApprovedCollabs().some(x => x.id === currentCollabId)) {
@@ -3782,6 +4403,7 @@
           if (showDoneToast) showToast('雲端同步連線失敗，請檢查網路或控制台錯誤');
         } finally {
           isCloudSyncing = false;
+          finishIntroAnimation();
           if (pendingCloudSync) {
             pendingCloudSync = false;
             setTimeout(() => {
@@ -3853,6 +4475,13 @@
 
       function getStudioComments(studioId) {
         return (state.comments || []).filter(c => c.studioId === studioId);
+      }
+
+      function getStudioCommentCount(studioId) {
+        if (Object.prototype.hasOwnProperty.call(commentCountByStudio, studioId)) {
+          return Math.max(0, Number(commentCountByStudio[studioId]) || 0);
+        }
+        return getStudioComments(studioId).length;
       }
 
       function getMyApplications() {
@@ -4078,12 +4707,16 @@
         const isSaved = state.savedIds.indexOf(s.id) !== -1;
         const isCompared = (state.compareIds || []).indexOf(s.id) !== -1;
         const saveCount = getStudioSaveCount(s);
-        const commentCount = getStudioComments(s.id).length;
+        const commentCount = getStudioCommentCount(s.id);
         const coverSrc = safeUrl(s.coverImage, '');
         return `
           <article class="studio-card" data-action="open-studio" data-id="${esc(s.id)}">
             <div class="studio-thumb">
-              <img src="${esc(coverSrc)}" alt="${esc(s.name)}" loading="lazy" onerror="this.style.display='none'" />
+              ${coverSrc
+                ? `<img src="${esc(coverSrc)}" alt="${esc(s.name)}" loading="lazy" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.classList.remove('hidden');" />
+                   <div class="studio-thumb-placeholder hidden">${esc(s.name)}</div>`
+                : `<div class="studio-thumb-placeholder">${esc(s.name)}</div>`
+              }
               ${s.certified ? '<span class="studio-cert-tag">✓ 優質認證</span>' : ''}
               <button type="button" class="studio-compare-btn ${isCompared ? 'active' : ''}" data-action="toggle-compare" data-id="${esc(s.id)}">${isCompared ? '✓ 比較中' : '+ 比較'}</button>
             </div>
@@ -4579,6 +5212,7 @@
           `;
         } else if (frontTab === 'profile') {
           const approvedPartners = getApprovedStudios();
+          const hasPasscode = Boolean(state.isPasscodeProtected && state.syncPasscode);
           main.innerHTML = `
             <section class="stack">
               <div class="card stack" style="gap:14px;">
@@ -4595,7 +5229,7 @@
                   ${applySubmittedStudioName ? `
                     <div class="card" style="background:var(--sage); border-color:rgba(34,73,55,0.25); padding:14px;">
                       <p class="body-text" style="font-weight:700; color:var(--forest);">✓ 已收到「${esc(applySubmittedStudioName)}」的進駐申請！</p>
-                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的聯繫方式與您確認實拍作品、上架方案與相關設定，審核確認後即會公開上架。（可前往「${esc(st.navHistory || '紀錄')}」管理或設定跨裝置通行碼同步）</p>
+                      <p class="sub-text" style="color:var(--forest); margin-top:4px;">我們將透過您提供的聯繫方式與您確認實拍作品、上架方案與相關設定，審核確認後即會公開上架。（可前往「${esc(st.navHistory || '紀錄')}」管理或設定轉移設備通行碼同步）</p>
                     </div>
                   ` : ''}
                   <form id="apply-form" class="stack" style="gap:12px;">
@@ -4644,14 +5278,27 @@
                       </div>
                     </div>
                     <div>
-                      <label class="label" for="apply-cover-input">代表工作室封面圖案（支援 JPG、PNG、WebP，檔案大小上限 2MB）</label>
+                      <label class="label" for="apply-cover-input">上傳 1 張工作室代表照（作為首頁卡片封面，限 JPG、PNG、WebP 且單張小於 2MB）</label>
                       <input class="input" type="file" id="apply-cover-input" name="coverFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
-                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">只能上傳 2MB 以內的圖片（若未上傳將先使用預設封面）。</div>
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">送出後將自動壓縮並上傳至雲端圖片空間（若未上傳將先使用預設封面）。</div>
                       <div id="apply-cover-error" class="error-text hidden"></div>
                       <div id="apply-cover-preview" class="${applyDraftCoverImage ? '' : 'hidden'}" style="margin-top:8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-                        <img id="apply-cover-preview-img" src="${esc(safeUrl(applyDraftCoverImage, ''))}" alt="工作室圖案預覽" style="width:128px; height:80px; object-fit:cover; border-radius:12px; border:1px solid var(--hairline); background:var(--sand);" />
-                        <button type="button" class="btn btn-ivory btn-sm" data-action="clear-apply-cover">移除圖片</button>
+                        <img id="apply-cover-preview-img" src="${esc(safeUrl(applyDraftCoverImage, ''))}" alt="工作室代表照預覽" style="width:128px; height:80px; object-fit:cover; border-radius:12px; border:1px solid var(--hairline); background:var(--sand);" />
+                        <button type="button" class="btn btn-ivory btn-sm" data-action="clear-apply-cover">移除代表照</button>
                       </div>
+                    </div>
+                    <div>
+                      <label class="label" for="apply-portfolio-input">上傳工作室作品集照片（選填，最多 5 張，限 JPG、PNG、WebP 且單張小於 2MB）</label>
+                      <input class="input" type="file" id="apply-portfolio-input" multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">目前選擇：<strong id="apply-portfolio-count">${applyDraftPortfolioItems.length}</strong> / ${MAX_APPLY_PORTFOLIO} 張（上架後可隨時憑通行碼補傳至最多 ${MAX_TOTAL_PORTFOLIO} 張）。</div>
+                      <div id="apply-portfolio-error" class="error-text hidden"></div>
+                      <div id="apply-portfolio-grid" class="portfolio-upload-grid ${applyDraftPortfolioItems.length ? '' : 'hidden'}">${renderApplyPortfolioPreviewsHTML()}</div>
+                    </div>
+                    <div class="compare-notice" style="font-weight:500;">
+                      ${hasPasscode
+                        ? `🔑 目前已綁定「轉移設備通行碼」，送出進駐申請後將自動同步為本工作室通行碼，日後可直接於工作室詳情頁補傳／管理作品集。`
+                        : `🔑 <strong>轉移設備通行碼提示：</strong>送出進駐申請後，可於「<button type="button" style="text-decoration:underline; font-weight:700; color:var(--forest);" data-action="go-tab" data-tab="history">${esc(st.navHistory || '紀錄')}</button>」設定一組「轉移設備通行碼」，日後即可跨裝置隨時補傳或管理作品集。`
+                      }
                     </div>
                     <div><label class="label">一句理念（上限 180 字）</label><input class="input" name="tagline" maxlength="180" placeholder="用一句話介紹你們的風格特色與創作溫度..." /></div>
                     <div><label class="label">品牌故事（上限 1000 字）</label><textarea class="textarea" name="story" rows="3" maxlength="1000" placeholder="分享品牌成立初衷、用料堅持、客製服務流程或擅長項目..."></textarea></div>
@@ -4723,7 +5370,7 @@
                     <div>
                       <label class="label" for="apply-collab-cover-input">套餐封面圖案（支援 JPG、PNG、WebP，檔案大小上限 2MB）</label>
                       <input class="input" type="file" id="apply-collab-cover-input" name="coverFile" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
-                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">只能上傳 2MB 以內的圖片（若未上傳將先使用預設聯名封面）。</div>
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">只能上傳小於 2MB 的圖片（若未上傳將先使用預設聯名封面）。</div>
                       <div id="apply-collab-cover-error" class="error-text hidden"></div>
                       <div id="apply-collab-cover-preview" class="${applyCollabDraftCoverImage ? '' : 'hidden'}" style="margin-top:8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
                         <img id="apply-collab-cover-preview-img" src="${esc(safeUrl(applyCollabDraftCoverImage, ''))}" alt="套餐封面預覽" style="width:128px; height:80px; object-fit:cover; border-radius:12px; border:1px solid var(--hairline); background:var(--sand);" />
@@ -4941,7 +5588,7 @@
                 ${myReqs.length === 0
                   ? `<p class="sub-text" style="color:var(--muted);">尚無發布的需求紀錄。</p>`
                   : `<div style="display:flex; flex-direction:column; gap:10px;">
-                       ${myReqs.map(r => {
+                  ${myReqs.map(r => {
                          const isRecalled = r.status === 'withdrawn';
                          const isFulfilled = r.status === 'fulfilled';
                          const statusLabel = isRecalled ? '已收回' : (isFulfilled ? '✓ 已找到工作室' : '🟢 徵求中');
@@ -4978,7 +5625,8 @@
           `;
         }
       }
-            function renderAdminStudioForm() {
+
+      function renderAdminStudioForm() {
         const d = normalizeStudioListingFields(draftStudio);
         draftStudio = d;
         const lUrl = buildLineUrl(d), iUrl = buildIgUrl(d);
@@ -5080,7 +5728,23 @@
 
               <div><label class="label">詳細地址／交通說明</label><input class="input" data-draft="address" value="${esc(d.address)}" maxlength="150" /></div>
               <div><label class="label">預約規則說明</label><input class="input" data-draft="bookingInfo" value="${esc(d.bookingInfo)}" maxlength="150" /></div>
-              <div><label class="label">封面圖片網址（支援 https://）</label><input class="input" data-draft="coverImage" value="${esc(d.coverImage)}" /></div>
+              <div class="grid-2">
+                <div><label class="label">封面代表照圖片網址（支援 https://）</label><input class="input" data-draft="coverImage" value="${esc(d.coverImage)}" /></div>
+                <div><label class="label">轉移設備通行碼（選填，留空代表不變更）</label><input class="input" data-draft="syncPasscode" value="${esc(d.syncPasscode || '')}" maxlength="40" placeholder="設定或更新此工作室的補傳作品通行碼" /></div>
+              </div>
+              ${(d.portfolioUrls && d.portfolioUrls.length > 0) ? `
+                <div>
+                  <span class="label">目前作品集照片（${d.portfolioUrls.length} 張）</span>
+                  <div class="portfolio-upload-grid">
+                    ${d.portfolioUrls.map((url, pIdx) => `
+                      <div class="portfolio-upload-item">
+                        <img src="${esc(safeUrl(url, ''))}" alt="作品 ${pIdx + 1}" />
+                        <button type="button" class="portfolio-upload-remove" data-action="draft-del-portfolio" data-idx="${pIdx}" title="移除">✕</button>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
               <div><label class="label">一句話理念</label><input class="input" data-draft="tagline" value="${esc(d.tagline)}" maxlength="180" /></div>
               <div><label class="label">品牌故事</label><textarea class="textarea" data-draft="story" rows="3" maxlength="1000">${esc(d.story)}</textarea></div>
               <div class="grid-2">
@@ -5230,7 +5894,7 @@
                     <div>
                       <strong>${esc(s.name)}</strong> <span class="pill pill-peach">${esc(s.category)}・${esc(s.location)}</span> ${renderOrderStatusBadgeHTML(s)}
                       <div style="margin-top:4px;">${getListingBadgeHTML(s)}</div>
-                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">IG: ${esc(s.ig || '未填寫')} ｜ LINE: ${esc(s.line || '無')} ｜ 起價 $${Number(s.minPrice || 0).toLocaleString()}</div>
+                      <div class="sub-text" style="color:var(--muted); margin-top:4px;">起價 $${Number(s.minPrice || 0).toLocaleString()}</div>
                       <div class="sub-text">${esc(s.tagline)}</div>
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -5755,8 +6419,7 @@
           renderFront();
         }
       }
-
-      function updateExpireCountdowns() {
+            function updateExpireCountdowns() {
         const els = document.querySelectorAll('[data-expire-countdown]');
         if (els && els.length > 0) {
           let needAdminRefresh = false;
@@ -6090,6 +6753,167 @@
         lockBodyScroll();
       }
 
+      /* 工作室管理／更新作品：通行碼與平台管理員驗證彈窗 */
+      function openStudioPortfolioAuthModal(studioId) {
+        const s = getApprovedStudios().find(x => x.id === studioId);
+        if (!s) return;
+        currentStudioId = null;
+        currentCollabId = null;
+        const useSupabase = isSupabaseConfigured();
+
+        const box = document.getElementById('modal-box');
+        box.classList.remove('modal-box-lg');
+        box.classList.add('modal-box-sm');
+        box.innerHTML = `
+          <div class="modal-head">
+            <strong style="font-size:16px;">🔧 工作室管理／更新作品</strong>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="open-studio" data-id="${esc(s.id)}">返回店家</button>
+          </div>
+          <div class="modal-body stack" style="gap:12px;">
+            <div class="sub-text" style="color:var(--muted);">
+              驗證對象：<strong>${esc(s.name)}</strong><br>
+              將即時連線雲端核對最新的「轉移設備通行碼」，驗證通過後即可補傳或管理作品集照片。
+            </div>
+            ${isAdminAuthed ? `
+              <div class="card" style="padding:12px; background:var(--sage); border-color:rgba(34,73,55,0.25);">
+                <div class="sub-text" style="color:var(--forest); font-weight:700; margin-bottom:8px;">🛡️ 您目前已登入平台管理員身分</div>
+                <button type="button" class="btn btn-forest btn-sm" style="width:100%;" data-action="pm-enter-as-admin" data-id="${esc(s.id)}">直接進入作品管理面板 →</button>
+              </div>
+            ` : ''}
+            <form id="portfolio-auth-form" class="stack" style="margin-top:0; gap:10px;" data-studio-id="${esc(s.id)}">
+              <div>
+                <label class="label" for="pm-passcode-input">轉移設備通行碼 *</label>
+                <input class="input" id="pm-passcode-input" name="passcode" required minlength="4" maxlength="40" placeholder="請輸入您的轉移設備通行碼（區分大小寫）" />
+              </div>
+              <div class="error-text hidden" id="pm-auth-error"></div>
+              <button type="submit" class="btn btn-forest" style="width:100%;">驗證並管理作品照片</button>
+            </form>
+            ${!isAdminAuthed ? `
+              <details style="background:var(--ivory); border:1px solid var(--hairline); border-radius:12px; padding:10px 12px;">
+                <summary class="sub-text" style="cursor:pointer; font-weight:700; color:var(--muted);">🛡️ 或使用平台管理員帳號登入</summary>
+                <form id="portfolio-admin-auth-form" class="stack" style="margin-top:10px; gap:8px;" data-studio-id="${esc(s.id)}">
+                  ${useSupabase ? `
+                    <div><label class="label">管理員 Email</label><input class="input" type="email" name="email" required placeholder="admin@example.com" /></div>
+                    <div><label class="label">管理員密碼</label><input class="input" type="password" name="password" required placeholder="請輸入密碼" /></div>
+                  ` : `
+                    <div><label class="label">本機管理密碼</label><input class="input" type="password" name="password" required placeholder="請輸入本機管理密碼" /></div>
+                  `}
+                  <div class="error-text hidden" id="pm-admin-auth-error"></div>
+                  <button type="submit" class="btn btn-sage btn-sm" style="width:100%;">管理員驗證進入</button>
+                </form>
+              </details>
+            ` : ''}
+          </div>
+        `;
+        document.getElementById('modal-backdrop').classList.remove('hidden');
+        box.scrollTop = 0;
+        lockBodyScroll();
+      }
+
+      async function openPortfolioManagerModal(studioId) {
+        const s0 = state.studios.find(x => x.id === studioId);
+        if (!s0) return;
+        if (isSupabaseConfigured()) {
+          await fetchStudioDetailsAndComments(studioId, true);
+        }
+        const s = normalizeStudioOrderFields(state.studios.find(x => x.id === studioId) || s0);
+        portfolioManagerStudioId = s.id;
+        portfolioManagerItems = Array.isArray(s.portfolioUrls) ? s.portfolioUrls.slice(0, MAX_TOTAL_PORTFOLIO) : [];
+
+        const box = document.getElementById('modal-box');
+        box.classList.remove('modal-box-sm', 'modal-box-lg');
+        box.innerHTML = `
+          <div class="modal-head">
+            <strong class="section-heading">🖼️ 補傳／管理作品照片：${esc(s.name)}</strong>
+            <button type="button" class="btn btn-ivory btn-sm" data-action="pm-back-to-studio" data-id="${esc(s.id)}">返回店家頁</button>
+          </div>
+          <div class="modal-body stack" id="portfolio-manager-modal" style="gap:14px;">
+            <div class="compare-notice">
+              📸 總張數上限 <strong>${MAX_TOTAL_PORTFOLIO} 張</strong>（限 JPG、PNG、WebP 且單張 <strong>小於 2MB</strong>），系統會自動壓縮並即時更新至雲端前台。
+            </div>
+            <div>
+              <label class="label" for="pm-add-portfolio-input">新增補傳作品照片（目前 <strong id="pm-photo-count">${portfolioManagerItems.length}</strong> / ${MAX_TOTAL_PORTFOLIO} 張）</label>
+              <input class="input" type="file" id="pm-add-portfolio-input" multiple accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
+              <div id="pm-upload-status" class="sub-text" style="color:var(--forest); font-weight:600; margin-top:6px;"></div>
+              <div id="pm-upload-error" class="error-text hidden"></div>
+            </div>
+            <div id="pm-photos-grid" class="portfolio-upload-grid"></div>
+            <div style="display:flex; justify-content:flex-end; gap:8px;">
+              <button type="button" class="btn btn-forest" data-action="pm-back-to-studio" data-id="${esc(s.id)}">完成並查看展示效果</button>
+            </div>
+          </div>
+        `;
+        renderPortfolioManagerGrid();
+        document.getElementById('modal-backdrop').classList.remove('hidden');
+        box.scrollTop = 0;
+        lockBodyScroll();
+      }
+
+      function renderPortfolioManagerGrid() {
+        const grid = document.getElementById('pm-photos-grid');
+        const cntEl = document.getElementById('pm-photo-count');
+        if (cntEl) cntEl.textContent = String(portfolioManagerItems.length);
+        if (!grid) return;
+        if (portfolioManagerItems.length === 0) {
+          grid.innerHTML = `<div class="sub-text" style="color:var(--muted); grid-column:1 / -1; padding:14px; background:var(--ivory); border:1px dashed var(--hairline); border-radius:12px; text-align:center;">目前尚未上傳任何作品集照片，請使用上方按鈕新增。</div>`;
+          return;
+        }
+        grid.innerHTML = portfolioManagerItems.map((url, idx) => `
+          <div class="portfolio-upload-item">
+            <img src="${esc(safeUrl(url, ''))}" alt="作品 ${idx + 1}" />
+            <button type="button" class="portfolio-upload-remove" data-action="pm-remove-photo" data-idx="${idx}" title="移除此作品">✕</button>
+          </div>
+        `).join('');
+      }
+
+      /* 全螢幕燈箱檢視（Lightbox） */
+      function renderLightboxContent() {
+        const lb = document.getElementById('shiyu-lightbox');
+        if (!lb || lightboxImages.length === 0) return;
+        const idx = ((lightboxIndex % lightboxImages.length) + lightboxImages.length) % lightboxImages.length;
+        lightboxIndex = idx;
+        const url = safeUrl(lightboxImages[idx], '');
+        const hasMulti = lightboxImages.length > 1;
+        lb.innerHTML = `
+          <div class="shiyu-lightbox-top">
+            <span class="shiyu-lightbox-counter">${idx + 1} / ${lightboxImages.length}</span>
+            <button type="button" class="shiyu-lightbox-close" data-action="lightbox-close">✕ 關閉</button>
+          </div>
+          ${hasMulti ? `<button type="button" class="shiyu-lightbox-nav prev" data-action="lightbox-prev" aria-label="上一張">‹</button>` : ''}
+          <div class="shiyu-lightbox-stage">
+            <img class="shiyu-lightbox-img" src="${esc(url)}" alt="作品放大檢視 ${idx + 1}" />
+          </div>
+          ${hasMulti ? `<button type="button" class="shiyu-lightbox-nav next" data-action="lightbox-next" aria-label="下一張">›</button>` : ''}
+        `;
+      }
+
+      function openLightbox(images, startIdx) {
+        const valid = (Array.isArray(images) ? images : []).map(u => safeUrl(u, '')).filter(Boolean);
+        if (valid.length === 0) return;
+        lightboxImages = valid;
+        lightboxIndex = Math.max(0, Math.min(valid.length - 1, Number(startIdx) || 0));
+        const lb = document.getElementById('shiyu-lightbox');
+        if (!lb) return;
+        renderLightboxContent();
+        lb.classList.remove('hidden');
+      }
+
+      function closeLightbox() {
+        const lb = document.getElementById('shiyu-lightbox');
+        if (lb) {
+          lb.classList.add('hidden');
+          lb.innerHTML = '';
+        }
+        lightboxImages = [];
+        lightboxIndex = 0;
+      }
+
+      function navigateLightbox(delta) {
+        if (lightboxImages.length <= 1) return;
+        lightboxIndex = (lightboxIndex + delta + lightboxImages.length) % lightboxImages.length;
+        renderLightboxContent();
+      }
+
       function openEditSentAppModal(id) {
         const app = getMyApplications().find(x => x.id === id);
         if (!app) return;
@@ -6157,7 +6981,7 @@
               </div>
 
               <div>
-                <label class="label" for="sent-app-cover-input">更換工作室封面圖片（選填，支援 JPG、PNG、WebP 上限 2MB）</label>
+                <label class="label" for="sent-app-cover-input">更換工作室代表照（選填，限 JPG、PNG、WebP 且小於 2MB）</label>
                 <input class="input" type="file" id="sent-app-cover-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" style="padding:7px 10px; background:var(--ivory);" />
                 <div id="sent-app-cover-error" class="error-text hidden"></div>
                 <div id="sent-app-cover-preview" class="${editingSentAppDraft.coverImage ? '' : 'hidden'}" style="margin-top:8px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
@@ -6375,9 +7199,10 @@
 
       function renderCommentsSectionHTML(studioId, justPosted) {
         const studioComments = getStudioComments(studioId);
+        const totalCount = Math.max(studioComments.length, getStudioCommentCount(studioId));
         return `
           <div class="service-head-bar" style="justify-content:space-between; margin-bottom:12px;">
-            <span class="body-text" style="font-weight:700;">💬 顧客留言區 (${studioComments.length})</span>
+            <span class="body-text" style="font-weight:700;">💬 顧客留言區 (${totalCount})</span>
             <span class="sub-text" style="color:var(--muted);">歡迎分享實際體驗與作品心得</span>
           </div>
           ${justPosted ? '<div class="pill pill-sage" style="margin-bottom:10px; display:inline-flex;">✓ 感謝分享！您的留言已成功送出並公開顯示。</div>' : ''}
@@ -6398,6 +7223,11 @@
         currentCollabId = null; currentStudioId = s.id;
         if (shouldSyncHash) syncHash('#' + (frontTab === 'saved' ? 'saved' : 'explore') + '/' + encodeURIComponent(s.id));
 
+        /* 若此工作室尚未載入完整介紹／作品集／留言，背景向 Supabase 按需查詢 */
+        if (isSupabaseConfigured() && !s._detailLoaded) {
+          fetchStudioDetailsAndComments(s.id, false);
+        }
+
         const normOrder = normalizeStudioOrderFields(s);
         const orderMeta = getOrderStatusMeta(normOrder.orderStatus);
         const isSaved = state.savedIds.indexOf(s.id) !== -1;
@@ -6407,6 +7237,7 @@
         const bannerText = getStudioPromoBannerText(s, rate);
         const safeLineHref = buildLineUrl(s), safeIgHref = buildIgUrl(s), coverSrc = safeUrl(s.coverImage, '');
         const linkedCollabs = getApprovedCollabs().filter(c => Array.isArray(c.studioIds) && c.studioIds.includes(s.id));
+        const portfolioList = Array.isArray(normOrder.portfolioUrls) ? normOrder.portfolioUrls : [];
 
         const box = document.getElementById('modal-box');
         box.classList.remove('modal-box-sm', 'modal-box-lg');
@@ -6421,7 +7252,10 @@
             </div>
           </div>
           <div class="modal-body stack">
-            <img src="${esc(coverSrc)}" alt="${esc(s.name)}" style="width:100%; aspect-ratio:16/10; object-fit:cover; border-radius:16px; background:var(--sand);" onerror="this.style.display='none'" />
+            ${coverSrc
+              ? `<img src="${esc(coverSrc)}" alt="${esc(s.name)}" style="width:100%; aspect-ratio:16/10; object-fit:cover; border-radius:16px; background:var(--sand);" onerror="this.style.display='none'" />`
+              : `<div class="studio-thumb-placeholder" style="width:100%; aspect-ratio:16/10; border-radius:16px;">${esc(s.name)}</div>`
+            }
             <div>
               <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
                 <span class="pill pill-sage">${esc(s.category)}・${esc(s.location)}</span>
@@ -6429,9 +7263,31 @@
                 ${s.certified ? '<span class="pill pill-sage">✓ 優質認證工作室</span>' : ''}
               </div>
               <p class="body-text" style="font-weight:600; margin-top:6px;">${esc(s.tagline)}</p>
-              <p class="body-text" style="color:var(--muted); margin-top:6px;">${esc(s.story)}</p>
-              <p class="sub-text" style="color:var(--muted); margin-top:8px;">📍 ${esc(s.address)}<br>🗓️ ${esc(s.bookingInfo)}</p>
+              ${s.story
+                ? `<p class="body-text" style="color:var(--muted); margin-top:6px;">${esc(s.story)}</p>`
+                : (isSupabaseConfigured() && !s._detailLoaded ? `<p class="sub-text" style="color:var(--muted); margin-top:6px;">正在載入工作室詳細介紹...</p>` : '')
+              }
+              <p class="sub-text" style="color:var(--muted); margin-top:8px;">
+                ${s.address ? `📍 ${esc(s.address)}<br>` : ''}
+                ${s.bookingInfo ? `🗓️ ${esc(s.bookingInfo)}` : ''}
+              </p>
             </div>
+
+            ${portfolioList.length > 0 ? `
+              <div class="card" style="padding:16px;">
+                <div class="service-head-bar" style="justify-content:space-between; margin-bottom:12px;">
+                  <span class="body-text" style="font-weight:700;">🖼️ 作品集展示 (${portfolioList.length})</span>
+                  <span class="sub-text" style="color:var(--muted);">點擊照片可放大檢視細節</span>
+                </div>
+                <div class="portfolio-grid">
+                  ${portfolioList.map((pUrl, idx) => `
+                    <button type="button" class="portfolio-thumb-btn" data-action="open-lightbox" data-studio-id="${esc(s.id)}" data-idx="${idx}" aria-label="放大檢視作品 ${idx + 1}">
+                      <img src="${esc(pUrl)}" alt="${esc(s.name)} 作品 ${idx + 1}" loading="lazy" onerror="var btn=this.closest('.portfolio-thumb-btn'); if(btn) btn.style.display='none';" />
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
 
             <div class="order-status-panel ${orderMeta.panelClass}">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
@@ -6457,7 +7313,7 @@
               </div>
               ${bannerText ? `<div class="service-promo-banner"><span>🎁</span><span>${esc(bannerText)}</span></div>` : ''}
               <div>
-                ${(s.services || []).map((srv) => {
+                ${(s.services && s.services.length > 0) ? (s.services || []).map((srv) => {
                   const dealPrice = calcDiscountPrice(srv.price, rate);
                   return `
                     <div class="service-item-row" data-action="pick-service" data-id="${esc(s.id)}" data-srv="${esc(srv.name)}" data-price="${esc(srv.price)}" data-deal="${esc(dealPrice || '')}" data-rate-label="${esc(discOpt.short)}">
@@ -6472,7 +7328,7 @@
                       </div>
                     </div>
                   `;
-                }).join('')}
+                }).join('') : `<div class="sub-text" style="color:var(--muted); padding:8px 0;">${isSupabaseConfigured() && !s._detailLoaded ? '正在載入服務項目明細...' : '目前尚未建立詳細項目，歡迎直接透過下方社群聯繫諮詢。'}</div>`}
               </div>
             </div>
             ${linkedCollabs.length > 0
@@ -6507,6 +7363,9 @@
                 ${s.ig ? `<button type="button" class="btn btn-ivory btn-sm social-copy-btn" data-action="copy-text" data-label="IG" data-val="${esc(s.ig)}" title="複製 IG 帳號／連結">複製</button>` : ''}
               </div>
             </div>
+            <div style="display:flex; justify-content:flex-end; padding-top:4px;">
+              <button type="button" class="btn btn-ivory btn-sm" style="color:var(--muted); font-size:11px; padding:5px 12px;" data-action="open-studio-portfolio-auth" data-id="${esc(s.id)}">🔧 工作室管理／更新作品</button>
+            </div>
           </div>
         `;
         document.getElementById('modal-backdrop').classList.remove('hidden');
@@ -6520,10 +7379,18 @@
         }
       }
 
-      function openCompareModal() {
+      async function openCompareModal() {
         const items = getCompareStudios();
         if (items.length === 0) { closeModal(false); return; }
         currentStudioId = null; currentCollabId = null;
+
+        const missingIds = items.filter(s => !s._detailLoaded).map(s => s.id);
+        if (isSupabaseConfigured() && missingIds.length > 0) {
+          fetchStudiosDetailsBatch(missingIds).then(() => {
+            if (document.querySelector('.compare-grid')) openCompareModal();
+          });
+        }
+
         const baseCategory = items[0].category, selectedSet = new Set(items.map(x => x.id));
         const suggestions = getApprovedStudios()
           .filter(st => !selectedSet.has(st.id))
@@ -6557,7 +7424,7 @@
                 ${items.map((s) => {
                   const normOrder = normalizeStudioOrderFields(s);
                   const rate = getStudioDiscountRate(s), discOpt = getDiscountOption(rate);
-                  const saveCount = getStudioSaveCount(s), commentCount = getStudioComments(s.id).length;
+                  const saveCount = getStudioSaveCount(s), commentCount = getStudioCommentCount(s.id);
                   return `
                     <div class="compare-col">
                       <div class="compare-col-head">
@@ -6590,7 +7457,7 @@
                         <div class="compare-row-block">
                           <div class="compare-row-label">價格包含的服務明細</div>
                           <div class="compare-srv-list">
-                            ${(s.services || []).map((srv) => {
+                            ${(s.services && s.services.length > 0) ? (s.services || []).map((srv) => {
                               const deal = calcDiscountPrice(srv.price, rate);
                               return `
                                 <div class="compare-srv-item">
@@ -6598,11 +7465,11 @@
                                   <div class="compare-srv-dur">包含：${esc(srv.duration || '依店內說明')}</div>
                                 </div>
                               `;
-                            }).join('')}
+                            }).join('') : `<div class="sub-text" style="color:var(--muted);">${isSupabaseConfigured() && !s._detailLoaded ? '載入服務明細中...' : '依店內報價為準'}</div>`}
                           </div>
                         </div>
-                        <div class="compare-row-block"><div class="compare-row-label">地區與交通位置</div><div class="sub-text" style="font-weight:700;">${esc(s.location)}</div><div class="sub-text" style="color:var(--muted);">${esc(s.address)}</div></div>
-                        <div class="compare-row-block"><div class="compare-row-label">預約前置期與規則</div><div class="sub-text">${esc(s.bookingInfo)}</div></div>
+                        <div class="compare-row-block"><div class="compare-row-label">地區與交通位置</div><div class="sub-text" style="font-weight:700;">${esc(s.location)}</div><div class="sub-text" style="color:var(--muted);">${esc(s.address || '詳見店家詳情')}</div></div>
+                        <div class="compare-row-block"><div class="compare-row-label">預約前置期與規則</div><div class="sub-text">${esc(s.bookingInfo || '採預約制')}</div></div>
                         <div class="compare-row-block"><div class="compare-row-label">作品風格與一句話理念</div><div class="sub-text" style="color:var(--muted);">${esc(s.tagline)}</div></div>
                         <div class="compare-row-block"><div class="compare-row-label">口碑與人氣參考</div><div class="sub-text" style="font-weight:600;">♥ ${saveCount.toLocaleString()} 人收藏 ・ 💬 ${commentCount.toLocaleString()} 則留言</div></div>
                         <div style="margin-top:auto; padding-top:8px;"><button type="button" class="btn btn-forest btn-sm" style="width:100%;" data-action="open-studio" data-id="${esc(s.id)}">查看詳情並預約 →</button></div>
@@ -6678,26 +7545,6 @@
               <button type="button" class="btn btn-forest" style="width:100%;" data-action="pick-collab" data-id="${esc(c.id)}" data-title="${esc(c.title)}" data-partners="${esc(partnerTitle)}" data-price="$${combo.toLocaleString()}">👇 預約詢問此跨店聯名套餐（$${combo.toLocaleString()}）</button>
             </div>
             <div id="collab-inquiry-box" class="hidden card" style="border-color:var(--forest);"></div>
-            ${partners.length > 0
-              ? `<div class="card" style="padding:14px; background:var(--linen);">
-                   <div class="sub-text" style="font-weight:700; color:var(--muted); margin-bottom:8px;">或直接聯繫任一合作工作室窗口：</div>
-                   <div style="display:flex; flex-direction:column; gap:8px;">
-                     ${partners.map(p => {
-                       const lUrl = buildLineUrl(p), iUrl = buildIgUrl(p);
-                       return `
-                         <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding-bottom:6px; border-bottom:1px dashed var(--hairline);">
-                           <strong class="sub-text">${esc(p.name)}</strong>
-                           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                             ${lUrl ? `<a class="btn btn-sage btn-sm" href="${esc(lUrl)}" target="_blank" rel="noopener noreferrer">💬 LINE</a>` : ''}
-                             ${iUrl ? `<a class="btn btn-ivory btn-sm" href="${esc(iUrl)}" target="_blank" rel="noopener noreferrer">📷 IG</a>` : ''}
-                           </div>
-                         </div>
-                       `;
-                     }).join('')}
-                   </div>
-                 </div>`
-              : ''
-            }
           </div>
         `;
         document.getElementById('modal-backdrop').classList.remove('hidden');
@@ -6731,6 +7578,7 @@
         clearAdminLockTimer();
         editingSentAppDraft = null;
         editingSentCollabAppDraft = null;
+        portfolioManagerStudioId = null;
         document.getElementById('modal-backdrop').classList.add('hidden');
         unlockBodyScroll();
         if (currentStudioId || currentCollabId) {
@@ -6779,6 +7627,12 @@
       });
 
       document.addEventListener('keydown', (e) => {
+        const lb = document.getElementById('shiyu-lightbox');
+        if (lb && !lb.classList.contains('hidden')) {
+          if (e.key === 'Escape') { closeLightbox(); return; }
+          if (e.key === 'ArrowLeft') { navigateLightbox(-1); return; }
+          if (e.key === 'ArrowRight') { navigateLightbox(1); return; }
+        }
         if (e.key === 'Escape') {
           const backdrop = document.getElementById('modal-backdrop');
           if (backdrop && !backdrop.classList.contains('hidden')) closeModal(true);
@@ -6796,11 +7650,81 @@
         const el = e.target.closest('[data-action]');
         if (!el) {
           if (e.target.id === 'modal-backdrop' && backdropMouseDownOnSelf) closeModal(true);
+          if (e.target.id === 'shiyu-lightbox') closeLightbox();
           return;
         }
         const act = el.dataset.action;
 
-        if (act === 'go-tab') {
+        if (act === 'open-lightbox') {
+          const sid = el.dataset.studioId;
+          const idx = Number(el.dataset.idx) || 0;
+          const st = getApprovedStudios().find(x => x.id === sid);
+          if (st) {
+            const norm = normalizeStudioOrderFields(st);
+            openLightbox(norm.portfolioUrls, idx);
+          }
+        } else if (act === 'lightbox-prev') {
+          navigateLightbox(-1);
+        } else if (act === 'lightbox-next') {
+          navigateLightbox(1);
+        } else if (act === 'lightbox-close') {
+          closeLightbox();
+        } else if (act === 'open-studio-portfolio-auth') {
+          openStudioPortfolioAuthModal(el.dataset.id);
+        } else if (act === 'pm-enter-as-admin') {
+          if (isAdminAuthed) openPortfolioManagerModal(el.dataset.id);
+        } else if (act === 'pm-back-to-studio') {
+          openStudioModal(el.dataset.id, true, false);
+        } else if (act === 'pm-remove-photo') {
+          if (isPortfolioUploading || !portfolioManagerStudioId) return;
+          const idx = Number(el.dataset.idx);
+          const nextUrls = portfolioManagerItems.filter((_, i) => i !== idx);
+          const statusEl = document.getElementById('pm-upload-status');
+          const errEl = document.getElementById('pm-upload-error');
+          if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+          if (statusEl) statusEl.textContent = '移除並同步雲端中...';
+          try {
+            if (isSupabaseConfigured()) {
+              const { data: rows, error } = await getSupabaseClient()
+                .from('studios')
+                .update({ portfolio_urls: nextUrls })
+                .eq('id', portfolioManagerStudioId)
+                .select('id');
+              if (error || !Array.isArray(rows) || rows.length === 0) {
+                throw new Error(error ? error.message : '雲端更新失敗，請確認 studios 更新權限');
+              }
+            }
+            portfolioManagerItems = nextUrls;
+            state.studios = state.studios.map(s => s.id === portfolioManagerStudioId ? { ...s, portfolioUrls: nextUrls.slice() } : s);
+            state.myApplications = getMyApplications().map(a => a.id === portfolioManagerStudioId ? { ...a, portfolioUrls: nextUrls.slice() } : a);
+            saveState();
+            renderPortfolioManagerGrid();
+            if (statusEl) statusEl.textContent = '✓ 已移除並即時同步至前台！';
+            showToast('已移除作品照片');
+          } catch (err) {
+            if (statusEl) statusEl.textContent = '';
+            if (errEl) { errEl.textContent = err && err.message ? err.message : '移除失敗'; errEl.classList.remove('hidden'); }
+          }
+        } else if (act === 'apply-del-portfolio') {
+          const idx = Number(el.dataset.idx);
+          const item = applyDraftPortfolioItems[idx];
+          if (item && item.previewUrl && item.previewUrl.startsWith('blob:')) {
+            try { URL.revokeObjectURL(item.previewUrl); } catch (ex) {}
+          }
+          applyDraftPortfolioItems.splice(idx, 1);
+          const grid = document.getElementById('apply-portfolio-grid');
+          const cnt = document.getElementById('apply-portfolio-count');
+          if (cnt) cnt.textContent = String(applyDraftPortfolioItems.length);
+          if (grid) {
+            grid.innerHTML = renderApplyPortfolioPreviewsHTML();
+            grid.classList.toggle('hidden', applyDraftPortfolioItems.length === 0);
+          }
+        } else if (act === 'draft-del-portfolio' && draftStudio) {
+          if (Array.isArray(draftStudio.portfolioUrls)) {
+            draftStudio.portfolioUrls.splice(Number(el.dataset.idx), 1);
+            renderAdmin();
+          }
+        } else if (act === 'go-tab') {
           viewMode = 'front';
           if (el.dataset.tab === 'collab') {
             frontTab = 'explore';
@@ -6813,7 +7737,9 @@
           }
           if (frontTab !== 'profile') {
             applySubmittedStudioName = '';
+            applyDraftCoverBlob = null;
             applyDraftCoverImage = '';
+            applyDraftPortfolioItems = [];
             applyDraftServices = [{ name: '', price: '', duration: '' }];
             applyCollabSubmittedTitle = '';
             applyCollabDraftCoverImage = '';
@@ -6898,6 +7824,7 @@
                 showToast('雲端解除通行碼失敗：' + error.message);
                 return;
               }
+              await syncStudioPasscodeToCloudStudios('');
             } catch (err) {
               showToast('雲端連線失敗，請稍後再試');
               return;
@@ -6958,19 +7885,10 @@
           syncHash((frontTab === 'explore' && exploreMode === 'collab') ? '#collab' : '#' + frontTab); renderAll(); showToast('已登出並鎖定管理後台');
         } else if (act === 'open-studio') {
           openStudioModal(el.dataset.id, true, false);
-          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 3000)) {
-            syncFromSupabase(false);
-          }
         } else if (act === 'open-studio-comments') {
           openStudioModal(el.dataset.id, true, true);
-          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 3000)) {
-            syncFromSupabase(false);
-          }
         } else if (act === 'open-collab') {
           openCollabModal(el.dataset.id, true);
-          if (isSupabaseConfigured() && !isCloudSyncing && (Date.now() - lastCloudSyncAt > 3000)) {
-            syncFromSupabase(false);
-          }
         } else if (act === 'open-cert') { openCertModal(); }
         else if (act === 'close-modal') { closeModal(true); }
         else if (act === 'open-order-status-modal') { openOrderStatusModal(el.dataset.id); }
@@ -7210,6 +8128,7 @@
             tagline: targetApp.tagline || '新申請加入之獨立創作者。',
             story: targetApp.story || targetApp.tagline || '歡迎預約體驗。',
             coverImage: safeUrl(targetApp.coverImage, '') || 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
+            portfolioUrls: Array.isArray(targetApp.portfolioUrls) ? targetApp.portfolioUrls : [],
             bookingInfo: targetApp.bookingInfo,
             ig: targetApp.ig || '',
             igUrl: safeHrefUrl(targetApp.igUrl),
@@ -7366,6 +8285,9 @@
           recordVaultTombstone('comments', id);
           state.myComments = getMyComments().filter(c => c.id !== id);
           state.comments = (state.comments || []).filter(c => c.id !== id);
+          if (fromModalStudio && commentCountByStudio[fromModalStudio] > 0) {
+            commentCountByStudio[fromModalStudio] -= 1;
+          }
           saveState();
           await syncPasscodeVaultToCloud(true);
           if (fromModalStudio) {
@@ -7495,6 +8417,10 @@
           renderFront();
           showToast(cloudRes.ok ? '已刪除需求紀錄（已同步至雲端）' : cloudSyncFailMessage(cloudRes, '本機已刪除'));
         } else if (act === 'clear-apply-cover') {
+          if (applyDraftCoverImage && applyDraftCoverImage.startsWith('blob:')) {
+            try { URL.revokeObjectURL(applyDraftCoverImage); } catch (ex) {}
+          }
+          applyDraftCoverBlob = null;
           applyDraftCoverImage = '';
           const inp = document.getElementById('apply-cover-input');
           const prev = document.getElementById('apply-cover-preview');
@@ -7504,7 +8430,7 @@
           if (prevImg) prevImg.src = '';
           if (prev) prev.classList.add('hidden');
           if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
-          showToast('已移除上傳圖片');
+          showToast('已移除上傳代表照');
         } else if (act === 'clear-apply-collab-cover') {
           applyCollabDraftCoverImage = '';
           const inp = document.getElementById('apply-collab-cover-input');
@@ -7549,12 +8475,17 @@
             orderStatus: 'open', orderTypes: ['一般預約'], orderNote: '',
             tagline: '請輸入一句話介紹...', story: '請輸入品牌故事...',
             coverImage: 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
+            portfolioUrls: [],
             bookingInfo: '採預約制', ig: '@your.studio', igUrl: '', line: '@yourstudio', lineUrl: '',
             services: [{ name: '基礎預約項目', price: '$1,200', duration: '90 分鐘' }]
           };
           editingStudioId = newId; renderAdmin();
         } else if (act === 'admin-edit-studio') {
-          const found = state.studios.find(x => x.id === el.dataset.id);
+          const sid = el.dataset.id;
+          if (isSupabaseConfigured()) {
+            await fetchStudioDetailsAndComments(sid, true);
+          }
+          const found = state.studios.find(x => x.id === sid);
           if (found) {
             draftStudio = normalizeStudioListingFields(JSON.parse(JSON.stringify(found)));
             draftStudio.city = normalizeCity(draftStudio.city, draftStudio.location);
@@ -7563,6 +8494,7 @@
             if (draftStudio.igUrl === undefined) draftStudio.igUrl = '';
             if (draftStudio.lineUrl === undefined) draftStudio.lineUrl = '';
             if (!Array.isArray(draftStudio.services)) draftStudio.services = [];
+            if (!Array.isArray(draftStudio.portfolioUrls)) draftStudio.portfolioUrls = [];
             editingStudioId = found.id; renderAdmin();
           }
         } else if (act === 'admin-cancel-edit') { editingStudioId = null; draftStudio = null; renderAdmin(); }
@@ -7856,7 +8788,13 @@
           }
         }
       });
+      
+繼續
+12:07 AM
+### 【第 3 段（結尾）：表單送出、圖片壓縮上傳、`bootstrap()` 至 `</html>`】
+（請直接接續貼在上一則 `click` 監聽器結尾 `});` 之後）
 
+```javascript
       function updateAdminSocialPreview() {
         if (!draftStudio) return;
         const lineLink = document.getElementById('preview-line-link'), lineEmpty = document.getElementById('preview-line-empty');
@@ -7911,6 +8849,7 @@
         }
         if (draftStudio && t.dataset.draft) {
           draftStudio[t.dataset.draft] = t.dataset.draft === 'minPrice' ? Number(t.value) || 0 : t.value;
+          if (t.dataset.draft === 'syncPasscode') draftStudio._syncPasscodeEdited = true;
           if (['ig', 'line', 'igUrl', 'lineUrl'].includes(t.dataset.draft)) updateAdminSocialPreview();
           if (t.dataset.draft === 'listingExpiresAt') {
             const badgeWrap = document.getElementById('admin-draft-listing-badge');
@@ -8078,6 +9017,8 @@
           state.inquiries = state.inquiries.map(i => i.id === inqId ? { ...i, status: nextStatus } : i);
           saveState(); showToast('已更新詢問狀態');
         }
+
+        /* 進駐代表照上傳檢查與 Canvas 壓縮 (maxWidth 1000, quality 0.8, <2MB) */
         if (t.id === 'apply-cover-input') {
           const errEl = document.getElementById('apply-cover-error');
           const prev = document.getElementById('apply-cover-preview');
@@ -8087,12 +9028,17 @@
           if (!file) return;
           isProcessingApplyImage = true;
           try {
-            const dataUrl = await processApplyCoverFile(file);
-            applyDraftCoverImage = dataUrl;
-            if (prevImg) prevImg.src = dataUrl;
+            const res = await compressPhotoToBlob(file, 1000, 0.8);
+            if (applyDraftCoverImage && applyDraftCoverImage.startsWith('blob:')) {
+              try { URL.revokeObjectURL(applyDraftCoverImage); } catch (ex) {}
+            }
+            applyDraftCoverBlob = res.blob;
+            applyDraftCoverImage = res.previewUrl;
+            if (prevImg) prevImg.src = res.previewUrl;
             if (prev) prev.classList.remove('hidden');
-            showToast('已載入工作室圖案預覽');
+            showToast('代表照壓縮完成，送出申請時將自動上傳雲端');
           } catch (err) {
+            applyDraftCoverBlob = null;
             applyDraftCoverImage = '';
             t.value = '';
             if (prevImg) prevImg.src = '';
@@ -8105,6 +9051,142 @@
           }
           return;
         }
+
+        /* 進駐作品集多圖上傳（最多 5 張，單張 < 2MB 並自動壓縮） */
+        if (t.id === 'apply-portfolio-input') {
+          const errEl = document.getElementById('apply-portfolio-error');
+          const grid = document.getElementById('apply-portfolio-grid');
+          const cnt = document.getElementById('apply-portfolio-count');
+          if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+          const files = Array.from(t.files || []);
+          if (files.length === 0) return;
+
+          const remainSlots = MAX_APPLY_PORTFOLIO - applyDraftPortfolioItems.length;
+          if (remainSlots <= 0) {
+            t.value = '';
+            const m = `進駐時最多上傳 ${MAX_APPLY_PORTFOLIO} 張作品集照片（上架後可隨時再補傳）`;
+            if (errEl) { errEl.textContent = m; errEl.classList.remove('hidden'); }
+            showToast(m);
+            return;
+          }
+          if (files.length > remainSlots) {
+            showToast(`最多只能再選 ${remainSlots} 張，將只處理前 ${remainSlots} 張`);
+          }
+          const picked = files.slice(0, remainSlots);
+          isProcessingApplyImage = true;
+          const errs = [];
+          try {
+            for (let i = 0; i < picked.length; i++) {
+              try {
+                const res = await compressPhotoToBlob(picked[i], 1000, 0.8);
+                applyDraftPortfolioItems.push({ blob: res.blob, previewUrl: res.previewUrl });
+              } catch (itemErr) {
+                errs.push(itemErr && itemErr.message ? itemErr.message : '圖片處理失敗');
+              }
+            }
+            if (cnt) cnt.textContent = String(applyDraftPortfolioItems.length);
+            if (grid) {
+              grid.innerHTML = renderApplyPortfolioPreviewsHTML();
+              grid.classList.toggle('hidden', applyDraftPortfolioItems.length === 0);
+            }
+            if (errs.length > 0) {
+              const msg = errs.join('；');
+              if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+              showToast(errs[0]);
+            } else if (picked.length > 0) {
+              showToast(`已加入 ${picked.length} 張作品集照片（已自動壓縮）`);
+            }
+          } finally {
+            t.value = '';
+            isProcessingApplyImage = false;
+          }
+          return;
+        }
+
+        /* 上架後補傳／管理作品照片（即時壓縮並上傳至 studio-photos，寫入 portfolio_urls） */
+        if (t.id === 'pm-add-portfolio-input' && portfolioManagerStudioId) {
+          const errEl = document.getElementById('pm-upload-error');
+          const statusEl = document.getElementById('pm-upload-status');
+          if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+          const files = Array.from(t.files || []);
+          if (files.length === 0) return;
+
+          const remain = MAX_TOTAL_PORTFOLIO - portfolioManagerItems.length;
+          if (remain <= 0) {
+            t.value = '';
+            const m = `作品集最多上傳 ${MAX_TOTAL_PORTFOLIO} 張，請先移除部分舊照片再新增`;
+            if (errEl) { errEl.textContent = m; errEl.classList.remove('hidden'); }
+            showToast(m);
+            return;
+          }
+          if (!isSupabaseConfigured()) {
+            t.value = '';
+            const m = '目前未連接 Supabase 雲端，無法上傳至 studio-photos';
+            if (errEl) { errEl.textContent = m; errEl.classList.remove('hidden'); }
+            showToast(m);
+            return;
+          }
+
+          const toUpload = files.slice(0, remain);
+          isPortfolioUploading = true;
+          t.disabled = true;
+          if (statusEl) statusEl.textContent = `正在壓縮並上傳 ${toUpload.length} 張作品照片中...`;
+
+          const uploadedUrls = [];
+          const errs = [];
+          try {
+            for (let i = 0; i < toUpload.length; i++) {
+              try {
+                const compressed = await compressPhotoToBlob(toUpload[i], 1000, 0.8);
+                if (compressed.previewUrl && compressed.previewUrl.startsWith('blob:')) {
+                  try { URL.revokeObjectURL(compressed.previewUrl); } catch (ex) {}
+                }
+                const pubUrl = await uploadPhotoBlobToStorage(compressed.blob, 'portfolio/' + portfolioManagerStudioId);
+                uploadedUrls.push(pubUrl);
+              } catch (itemErr) {
+                errs.push(itemErr && itemErr.message ? itemErr.message : '圖片上傳失敗');
+              }
+            }
+
+            if (uploadedUrls.length > 0) {
+              const nextUrls = [...portfolioManagerItems, ...uploadedUrls].slice(0, MAX_TOTAL_PORTFOLIO);
+              const { data: rows, error } = await getSupabaseClient()
+                .from('studios')
+                .update({ portfolio_urls: nextUrls })
+                .eq('id', portfolioManagerStudioId)
+                .select('id');
+              if (error || !Array.isArray(rows) || rows.length === 0) {
+                throw new Error(error ? error.message : '雲端更新 portfolio_urls 失敗');
+              }
+              portfolioManagerItems = nextUrls;
+              state.studios = state.studios.map(s => s.id === portfolioManagerStudioId ? { ...s, portfolioUrls: nextUrls.slice(), _detailLoaded: true } : s);
+              state.myApplications = getMyApplications().map(a => a.id === portfolioManagerStudioId ? { ...a, portfolioUrls: nextUrls.slice() } : a);
+              saveState();
+              renderPortfolioManagerGrid();
+              if (statusEl) statusEl.textContent = `✓ 成功補傳 ${uploadedUrls.length} 張作品照片並同步至前台！`;
+              showToast(`已成功上傳 ${uploadedUrls.length} 張作品照片！`);
+            } else if (statusEl) {
+              statusEl.textContent = '';
+            }
+
+            if (errs.length > 0) {
+              const msg = errs.join('；');
+              if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+              showToast(errs[0]);
+            }
+          } catch (upErr) {
+            if (statusEl) statusEl.textContent = '';
+            const msg = upErr && upErr.message ? upErr.message : '補傳作品失敗';
+            if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+            showToast(msg);
+          } finally {
+            t.value = '';
+            t.disabled = false;
+            isPortfolioUploading = false;
+          }
+          return;
+        }
+
         if (t.id === 'sent-app-cover-input' && editingSentAppDraft) {
           const errEl = document.getElementById('sent-app-cover-error');
           const prev = document.getElementById('sent-app-cover-preview');
@@ -8113,11 +9195,12 @@
           const file = t.files && t.files[0];
           if (!file) return;
           try {
-            const dataUrl = await processApplyCoverFile(file);
-            editingSentAppDraft.coverImage = dataUrl;
-            if (prevImg) prevImg.src = dataUrl;
+            const res = await compressPhotoToBlob(file, 1000, 0.8);
+            editingSentAppDraft._newCoverBlob = res.blob;
+            editingSentAppDraft.coverImage = res.previewUrl;
+            if (prevImg) prevImg.src = res.previewUrl;
             if (prev) prev.classList.remove('hidden');
-            showToast('已載入新封面圖片預覽');
+            showToast('已載入新代表照預覽（儲存後將自動上傳雲端）');
           } catch (err) {
             t.value = '';
             const msg = (err && err.message) ? err.message : '圖片載入失敗';
@@ -8126,6 +9209,7 @@
           }
           return;
         }
+
         if (t.id === 'apply-collab-cover-input') {
           const errEl = document.getElementById('apply-collab-cover-error');
           const prev = document.getElementById('apply-collab-cover-preview');
@@ -8153,6 +9237,7 @@
           }
           return;
         }
+
         if (t.id === 'import-json-input' && t.files && t.files[0]) {
           const file = t.files[0];
           if (file.size > MAX_IMPORT_BYTES) { alert('備份檔案過大，大小上限為 2MB'); t.value = ''; return; }
@@ -8176,6 +9261,66 @@
       document.addEventListener('submit', async (e) => {
         e.preventDefault();
         const form = e.target;
+
+        /* 工作室作品管理：即時向 Supabase 查詢最新通行碼比對 */
+        if (form.id === 'portfolio-auth-form') {
+          if (form.dataset.submitting === '1') return;
+          const rlCheck = checkRateLimit('pm_auth', 1500, false);
+          if (!rlCheck.allowed) {
+            showToast(`驗證過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return;
+          }
+          const studioId = form.dataset.studioId;
+          const fd = new FormData(form);
+          const code = cleanText(fd.get('passcode'), 40);
+          const errEl = document.getElementById('pm-auth-error');
+          if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+          setFormSubmitting(form, true, '即時比對通行碼中...');
+          try {
+            checkRateLimit('pm_auth', 1500, true);
+            const res = await verifyStudioPasscodeLive(studioId, code);
+            if (!res.ok) {
+              if (errEl) { errEl.textContent = res.message || '通行碼驗證失敗'; errEl.classList.remove('hidden'); }
+              return;
+            }
+            showToast('通行碼驗證成功！');
+            await openPortfolioManagerModal(studioId);
+          } finally {
+            setFormSubmitting(form, false);
+          }
+          return;
+        }
+
+        if (form.id === 'portfolio-admin-auth-form') {
+          if (form.dataset.submitting === '1') return;
+          const studioId = form.dataset.studioId;
+          const fd = new FormData(form);
+          const errEl = document.getElementById('pm-admin-auth-error');
+          if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+          setFormSubmitting(form, true, '管理員驗證中...');
+          try {
+            let authOk = false;
+            if (isSupabaseConfigured()) {
+              const email = cleanText(fd.get('email'), 120);
+              const password = String(fd.get('password') || '');
+              const { data, error } = await getSupabaseClient().auth.signInWithPassword({ email, password });
+              if (!error && data && data.session) authOk = await verifyAdminAuthSession();
+            } else if (isLocalTestEnv()) {
+              const pwHash = await hashLocalPasscode(String(fd.get('password') || ''));
+              authOk = Boolean(getLocalAdminHash() && pwHash === getLocalAdminHash());
+              if (authOk) setLocalSessionAuth(true);
+            }
+            if (!authOk) {
+              if (errEl) { errEl.textContent = '管理員帳號或密碼錯誤'; errEl.classList.remove('hidden'); }
+              return;
+            }
+            renderHeader();
+            showToast('管理員驗證成功！');
+            await openPortfolioManagerModal(studioId);
+          } finally {
+            setFormSubmitting(form, false);
+          }
+          return;
+        }
 
         if (form.id === 'passcode-create-form') {
           if (form.dataset.submitting === '1') return;
@@ -8233,6 +9378,7 @@
             state.syncPasscode = code;
             state.syncPasscodeHash = hash;
             saveState();
+            await syncStudioPasscodeToCloudStudios(code);
             showSyncPasscode = true;
             passcodeSwitchOpen = false;
             renderAll();
@@ -8301,6 +9447,7 @@
             if (!isSwitching && res.needPushBack) {
               await syncPasscodeVaultToCloud(true);
             }
+            await syncStudioPasscodeToCloudStudios(code);
             await syncFromSupabase(false);
             renderAll();
             showToast('已成功載入通行碼紀錄並完成跨裝置同步！');
@@ -8415,6 +9562,10 @@
           const studioId = form.dataset.studioId;
           const target = state.studios.find(x => x.id === studioId);
           if (!target) return;
+          if (isSupabaseConfigured() && !target._detailLoaded) {
+            await fetchStudioDetailsAndComments(studioId, true);
+          }
+          const latestTarget = state.studios.find(x => x.id === studioId) || target;
           const fd = new FormData(form);
           const plan = cleanText(fd.get('listingPlan'), 30) || 'unset';
           const cfg = getListingPlanConfig(plan);
@@ -8433,7 +9584,7 @@
           }
 
           const updated = normalizeStudioListingFields({
-            ...target,
+            ...latestTarget,
             certified: certified,
             listingPlan: plan,
             paymentStatus: cfg.paymentStatus,
@@ -8455,7 +9606,7 @@
               return;
             }
             try {
-              const { data: upRows, error } = await getSupabaseClient().from('studios').upsert(toSupabaseStudio(updated)).select('id');
+              const { data: upRows, error } = await getSupabaseClient().from('studios').upsert(toSupabaseStudio(updated, false)).select('id');
               if (error || !Array.isArray(upRows) || upRows.length === 0) {
                 showToast('雲端更新失敗：' + (error ? error.message : '資料庫未開放寫入權限'));
                 return;
@@ -8536,42 +9687,47 @@
             cleanedServices.push({ name: sName, price: sPrice, duration: sDuration });
           }
 
-          const city = normalizeCity(rawCity, district);
-          const location = buildStudioLocation(city, district);
-          const priceVal = Math.round(rawPrice);
-          const preservedStatus = orig.status === 'withdrawn'
-            ? 'withdrawn'
-            : ((liveSt && liveSt.status === 'approved') || orig.status === 'approved' ? 'approved' : 'pending');
-
-          const nowMs = Date.now();
-          const updatedApp = normalizeStudioOrderFields({
-            ...orig,
-            name: name,
-            category: rawCategory,
-            city: city,
-            district: district,
-            location: location,
-            address: address,
-            bookingInfo: bookingInfo,
-            minPrice: priceVal,
-            tagline: tagline || '新申請加入之獨立創作者。',
-            story: story || tagline || '歡迎預約體驗。',
-            coverImage: safeUrl(editingSentAppDraft.coverImage, '') || orig.coverImage,
-            line: line,
-            lineUrl: lineUrl,
-            ig: ig,
-            igUrl: igUrl,
-            orderStatus: orderStatus,
-            orderTypes: orderTypes,
-            orderNote: orderNote,
-            services: cleanedServices,
-            status: preservedStatus,
-            updatedAt: new Date().toLocaleDateString('zh-TW'),
-            updatedAtMs: nowMs
-          });
-
           setFormSubmitting(form, true, '儲存同步中...');
           try {
+            let finalCoverUrl = orig.coverImage;
+            if (editingSentAppDraft._newCoverBlob && isSupabaseConfigured()) {
+              finalCoverUrl = await uploadPhotoBlobToStorage(editingSentAppDraft._newCoverBlob, 'covers/' + id);
+            }
+
+            const city = normalizeCity(rawCity, district);
+            const location = buildStudioLocation(city, district);
+            const priceVal = Math.round(rawPrice);
+            const preservedStatus = orig.status === 'withdrawn'
+              ? 'withdrawn'
+              : ((liveSt && liveSt.status === 'approved') || orig.status === 'approved' ? 'approved' : 'pending');
+
+            const nowMs = Date.now();
+            const updatedApp = normalizeStudioOrderFields({
+              ...orig,
+              name: name,
+              category: rawCategory,
+              city: city,
+              district: district,
+              location: location,
+              address: address,
+              bookingInfo: bookingInfo,
+              minPrice: priceVal,
+              tagline: tagline || '新申請加入之獨立創作者。',
+              story: story || tagline || '歡迎預約體驗。',
+              coverImage: safeUrl(finalCoverUrl, ''),
+              line: line,
+              lineUrl: lineUrl,
+              ig: ig,
+              igUrl: igUrl,
+              orderStatus: orderStatus,
+              orderTypes: orderTypes,
+              orderNote: orderNote,
+              services: cleanedServices,
+              status: preservedStatus,
+              updatedAt: new Date().toLocaleDateString('zh-TW'),
+              updatedAtMs: nowMs
+            });
+
             let cloudRes = { ok: true };
             if (updatedApp.status !== 'withdrawn') {
               const baseLive = liveSt || {};
@@ -8588,6 +9744,7 @@
                 tagline: updatedApp.tagline,
                 story: updatedApp.story,
                 coverImage: updatedApp.coverImage,
+                portfolioUrls: updatedApp.portfolioUrls,
                 line: updatedApp.line,
                 lineUrl: updatedApp.lineUrl,
                 ig: updatedApp.ig,
@@ -8596,7 +9753,8 @@
                 orderTypes: updatedApp.orderTypes,
                 orderNote: updatedApp.orderNote,
                 services: updatedApp.services,
-                status: preservedStatus
+                status: preservedStatus,
+                _detailLoaded: true
               });
               cloudRes = await manageClientStudioAppInCloud(id, 'edit', updatedStudio);
               if (isSupabaseConfigured() && !cloudRes.ok) {
@@ -8616,6 +9774,8 @@
             } else {
               showToast(cloudRes.ok ? '已更新店家資料並即時同步至前台！' : cloudSyncFailMessage(cloudRes, '本機已更新'));
             }
+          } catch (err) {
+            showToast(err && err.message ? err.message : '儲存失敗，請稍後再試');
           } finally {
             setFormSubmitting(form, false);
           }
@@ -8890,6 +10050,7 @@
           draftStudio.coverImage = safeUrl(draftStudio.coverImage, '');
           draftStudio.minPrice = Math.min(1000000, Math.max(0, Number(draftStudio.minPrice) || 0));
           draftStudio.status = draftStudio.status === 'pending' ? 'pending' : 'approved';
+          draftStudio._detailLoaded = true;
           draftStudio = normalizeStudioListingFields(draftStudio);
 
           if (draftStudio.status === 'approved') {
@@ -8903,6 +10064,7 @@
           }
 
           const savedItem = JSON.parse(JSON.stringify(draftStudio));
+          const includePasscode = Boolean(draftStudio._syncPasscodeEdited);
           if (Array.isArray(state.site.deletedStudioIds) && state.site.deletedStudioIds.includes(savedItem.id)) {
             state.site.deletedStudioIds = state.site.deletedStudioIds.filter(id => id !== savedItem.id);
           }
@@ -8915,7 +10077,7 @@
               return;
             }
             try {
-              const { data: upRows, error } = await getSupabaseClient().from('studios').upsert(toSupabaseStudio(savedItem)).select('id');
+              const { data: upRows, error } = await getSupabaseClient().from('studios').upsert(toSupabaseStudio(savedItem, includePasscode)).select('id');
               if (error || !Array.isArray(upRows) || upRows.length === 0) {
                 showToast('雲端儲存失敗：' + (error ? error.message : '資料庫未開放寫入權限'));
                 return;
@@ -9116,7 +10278,7 @@
           }
         } else if (form.id === 'apply-form') {
           if (form.dataset.submitting === '1') return;
-          if (isProcessingApplyImage) { showToast('圖片正在處理中，請稍候再送出'); return; }
+          if (isProcessingApplyImage) { showToast('圖片正在壓縮處理中，請稍候再送出'); return; }
           const rlCheck = checkRateLimit('apply', 20000, false);
           if (!rlCheck.allowed) { showToast(`申請送出過於頻繁，請稍候 ${rlCheck.remainSec} 秒後再試`); return; }
           const fd = new FormData(form);
@@ -9184,50 +10346,79 @@
 
           const city = normalizeCity(rawCity, district);
           const priceVal = Math.round(rawPrice);
-          const finalServices = cleanedServices;
           const nowMs = Date.now();
+          const newStudioId = 'studio-' + nowMs + '-' + Math.random().toString(36).slice(2, 6);
+          const hasPhotoToUpload = Boolean(applyDraftCoverBlob || applyDraftPortfolioItems.length > 0);
 
-          const finalTagline = tagline || '新申請加入之獨立創作者。';
-          const newStudio = normalizeStudioOrderFields({
-            id: 'studio-' + nowMs + '-' + Math.random().toString(36).slice(2, 6),
-            name: name,
-            category: rawCategory,
-            city: city,
-            location: buildStudioLocation(city, district),
-            address: address,
-            style: '',
-            minPrice: priceVal,
-            baseSavedCount: 0,
-            certified: false,
-            status: 'pending',
-            discountRate: 'default',
-            listingPlan: 'unset',
-            paymentStatus: 'unpaid',
-            listingExpiresAt: '',
-            listingNote: '',
-            orderStatus: orderStatus,
-            orderTypes: orderTypes,
-            orderNote: orderNote,
-            tagline: finalTagline,
-            story: story || finalTagline || '歡迎預約體驗。',
-            coverImage: safeUrl(applyDraftCoverImage, '') || 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
-            bookingInfo: bookingInfo,
-            ig: ig,
-            igUrl: igUrl,
-            line: line,
-            lineUrl: lineUrl,
-            services: finalServices
-          });
-
-          setFormSubmitting(form, true, '送出申請中...');
+          setFormSubmitting(form, true, hasPhotoToUpload ? '上傳圖片並送出申請中...' : '送出申請中...');
           try {
+            let uploadedCoverUrl = '';
+            let uploadedPortfolioUrls = [];
+
+            if (hasPhotoToUpload) {
+              if (!isSupabaseConfigured()) {
+                showToast('尚未設定 Supabase Storage，無法上傳圖片至 studio-photos');
+                return;
+              }
+              const uploadJobs = [];
+              if (applyDraftCoverBlob) {
+                uploadJobs.push(uploadPhotoBlobToStorage(applyDraftCoverBlob, 'covers/' + newStudioId).then(u => { uploadedCoverUrl = u; }));
+              }
+              applyDraftPortfolioItems.forEach((it) => {
+                uploadJobs.push(uploadPhotoBlobToStorage(it.blob, 'portfolio/' + newStudioId).then(u => { uploadedPortfolioUrls.push(u); }));
+              });
+              await Promise.all(uploadJobs);
+            }
+
+            const finalTagline = tagline || '新申請加入之獨立創作者。';
+            const newStudio = normalizeStudioOrderFields({
+              id: newStudioId,
+              name: name,
+              category: rawCategory,
+              city: city,
+              location: buildStudioLocation(city, district),
+              address: address,
+              style: '',
+              minPrice: priceVal,
+              baseSavedCount: 0,
+              certified: false,
+              status: 'pending',
+              discountRate: 'default',
+              listingPlan: 'unset',
+              paymentStatus: 'unpaid',
+              listingExpiresAt: '',
+              listingNote: '',
+              orderStatus: orderStatus,
+              orderTypes: orderTypes,
+              orderNote: orderNote,
+              tagline: finalTagline,
+              story: story || finalTagline || '歡迎預約體驗。',
+              coverImage: uploadedCoverUrl || 'https://images.unsplash.com/photo-1685963086339-85c3b3ecafe9?auto=format&fit=crop&w=900&q=80',
+              portfolioUrls: uploadedPortfolioUrls,
+              bookingInfo: bookingInfo,
+              ig: ig,
+              igUrl: igUrl,
+              line: line,
+              lineUrl: lineUrl,
+              syncPasscode: (state.isPasscodeProtected && state.syncPasscode) ? state.syncPasscode : '',
+              _detailLoaded: true,
+              services: cleanedServices
+            });
+
             if (isSupabaseConfigured()) {
-              const { error } = await getSupabaseClient().from('studios').insert(toSupabaseStudio(newStudio));
+              const client = getSupabaseClient();
+              const hasPasscode = Boolean(newStudio.syncPasscode);
+              let { error } = await client.from('studios').insert(toSupabaseStudio(newStudio, hasPasscode));
+              if (error && hasPasscode && isSupabaseSchemaOrRlsError(error)) {
+                const retry = await client.from('studios').insert(toSupabaseStudio(newStudio, false));
+                error = retry.error;
+              }
               if (error) {
                 showToast('雲端送出失敗：' + error.message);
                 return;
               }
             }
+
             checkRateLimit('apply', 20000, true);
             state.studios.unshift(newStudio);
             if (!Array.isArray(state.myApplications)) state.myApplications = [];
@@ -9240,14 +10431,26 @@
             });
             saveState();
             await syncPasscodeVaultToCloud(true);
+
+            if (applyDraftCoverImage && applyDraftCoverImage.startsWith('blob:')) {
+              try { URL.revokeObjectURL(applyDraftCoverImage); } catch (ex) {}
+            }
+            applyDraftPortfolioItems.forEach((it) => {
+              if (it && it.previewUrl && it.previewUrl.startsWith('blob:')) {
+                try { URL.revokeObjectURL(it.previewUrl); } catch (ex) {}
+              }
+            });
+
             form.reset();
+            applyDraftCoverBlob = null;
             applyDraftCoverImage = '';
+            applyDraftPortfolioItems = [];
             applyDraftServices = [{ name: '', price: '', duration: '' }];
             applySubmittedStudioName = newStudio.name;
             renderAll();
             showToast(`已送出「${newStudio.name}」進駐申請，等待審核與設定上架方案！`);
           } catch (err) {
-            showToast('雲端連線失敗，請稍後再試');
+            showToast(err && err.message ? err.message : '雲端送出失敗，請稍後再試');
           } finally {
             setFormSubmitting(form, false);
           }
@@ -9416,6 +10619,7 @@
             checkRateLimit('comment', 10000, true);
             if (!Array.isArray(state.comments)) state.comments = [];
             state.comments.unshift(newCmt);
+            commentCountByStudio[studioId] = Math.max(getStudioComments(studioId).length, (commentCountByStudio[studioId] || 0) + 1);
             if (!Array.isArray(state.myComments)) state.myComments = [];
             state.myComments.unshift({
               ...newCmt,
@@ -9627,9 +10831,12 @@
                 syncFromSupabase(false);
               }
             }, 10000);
-            syncFromSupabase(false);
+            await syncFromSupabase(false);
+          } else {
+            finishIntroAnimation();
           }
         } catch (err) {
+          finishIntroAnimation();
           console.error('初始化失敗：', err);
           var msgEl = document.getElementById('boot-error-msg');
           if (msgEl) {
