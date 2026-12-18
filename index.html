@@ -94,7 +94,7 @@
       display: flex; align-items: center; justify-content: center;
       overflow: hidden;
       opacity: 1;
-      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1), transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
       will-change: opacity, transform;
     }
     .shiyu-intro-canvas {
@@ -134,7 +134,7 @@
     .shiyu-intro-label {
       position: relative; z-index: 3;
       color: #F6F2EA;
-      font-size: 13px; font-weight: 600;
+      font-size: 16px; font-weight: 600;
       letter-spacing: 0.26em;
       text-align: center;
       padding-left: 0.26em;
@@ -144,14 +144,14 @@
     }
     .shiyu-intro-sub {
       margin-top: 8px;
-      font-size: 10px; letter-spacing: 0.22em; padding-left: 0.22em;
+      font-size: 11px; letter-spacing: 0.22em; padding-left: 0.22em;
       color: rgba(230, 237, 227, 0.68);
     }
     .shiyu-intro-whiteout {
       position: absolute; inset: 0; z-index: 4;
       background: radial-gradient(circle at 50% 50%, rgba(255, 254, 250, 0.96) 0%, rgba(246, 242, 234, 0.92) 60%, rgba(246, 242, 234, 0.88) 100%);
       opacity: 0; pointer-events: none;
-      transition: opacity 0.38s ease;
+      transition: opacity 0.55s ease;
       will-change: opacity;
     }
     .shiyu-intro-overlay.is-exiting .shiyu-intro-whiteout {
@@ -1300,13 +1300,13 @@
           introSafetyTimer = null;
         }
         const elapsed = performance.now() - introStartTime;
-        const waitMs = Math.max(0, 1500 - elapsed);
+        const waitMs = Math.max(0, 2800 - elapsed);
         setTimeout(() => {
           if (!introOverlayEl) return;
           introOverlayEl.classList.add('is-exiting');
           setTimeout(() => {
             destroyIntroOverlayImmediate();
-          }, 470);
+          }, 680);
         }, waitMs);
       }
 
