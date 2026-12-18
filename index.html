@@ -1300,7 +1300,7 @@
           introSafetyTimer = null;
         }
         const elapsed = performance.now() - introStartTime;
-        const waitMs = Math.max(0, 800 - elapsed);
+        const waitMs = Math.max(0, 1500 - elapsed);
         setTimeout(() => {
           if (!introOverlayEl) return;
           introOverlayEl.classList.add('is-exiting');
@@ -1400,7 +1400,7 @@
 
         introSafetyTimer = setTimeout(() => {
           finishIntroAnimation();
-        }, 4200);
+        }, 5000);
       }
 
       initWarpIntroIfFirstVisit();
