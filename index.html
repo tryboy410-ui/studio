@@ -8202,7 +8202,6 @@
           if (listEl) listEl.innerHTML = renderSentCollabAppIncludesHTML();
         } else if (act === 'edit-sent-app') {
           await openEditSentAppModal(el.dataset.id);
-        }
                 } else if (act === 'withdraw-sent-app') {
           const id = el.dataset.id;
           const targetApp = getMyApplications().find(a => a.id === id);
