@@ -436,7 +436,6 @@
       padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
       background: var(--sage); color: var(--forest);
     }
-
     /* 店家接單狀態亮燈樣式 */
     .order-light-badge {
       display: inline-flex; align-items: center; gap: 6px;
@@ -1301,7 +1300,8 @@
       const LOCAL_ADMIN_HASH_KEY = 'shiyu_local_admin_hash_v1';
       const LOGIN_LOCK_KEY = 'shiyu_admin_lock_v1';
       const STUDIO_PHOTOS_BUCKET = 'studio-photos';
-      const STUDIO_LIST_COLS = 'id, name, category, city, location, style, min_price, base_saved_count, certified, status, cover_image, tagline, order_status, order_types, order_note, discount_rate, created_at';
+      const STUDIO_LIST_COLS = 'id, name, category, city, location, style, min_price, base_saved_count, certified, status, cover_image, tagline, order_status, order_types, order_note, discount_rate, portfolio_urls, created_at';
+      const STUDIO_LIST_COLS_FALLBACK = 'id, name, category, city, location, style, min_price, base_saved_count, certified, status, cover_image, tagline, order_status, order_types, order_note, discount_rate, created_at';
       const STUDIO_DETAIL_COLS = 'id, name, category, city, location, address, style, min_price, base_saved_count, certified, status, discount_rate, tagline, story, cover_image, booking_info, ig, ig_url, line, line_url, order_status, order_types, order_note, services, portfolio_urls';
       const STUDIO_DETAIL_COLS_FALLBACK = 'id, name, category, city, location, address, style, min_price, base_saved_count, certified, status, discount_rate, tagline, story, cover_image, booking_info, ig, ig_url, line, line_url, order_status, order_types, order_note, services';
       const MAX_COMPARE = 6;
@@ -1309,8 +1309,7 @@
       const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
       const MAX_APPLY_PORTFOLIO = 5;
       const MAX_TOTAL_PORTFOLIO = 8;
-
-      /* 輕量化「空間導入中」進場動畫（僅首次開啟新分頁播放 1 次） */
+      /* 輕量化「空間導入中」進場動畫（純 CSS GPU transform/opacity + 極簡 Canvas 40 光束） */
       let introOverlayEl = null;
       let introCanvasEl = null;
       let introRafId = 0;
@@ -1468,7 +1467,7 @@
       }
 
       initWarpIntroIfFirstVisit();
-            function safeUrl(rawUrl, fallback) {
+      function safeUrl(rawUrl, fallback) {
         const fb = (typeof fallback === 'string') ? fallback : '';
         if (rawUrl == null) return fb;
         const s = String(rawUrl).trim();
@@ -2154,8 +2153,7 @@
         savedUpdatedAtMs: 0,
         vaultTombstones: { apps: {}, collabs: {}, requests: {}, comments: {} }
       };
-
-      function createEmptyPersonalState() {
+            function createEmptyPersonalState() {
         return {
           savedIds: [],
           compareIds: [],
@@ -2470,7 +2468,7 @@
             orderStatus: s.orderStatus,
             orderTypes: s.orderTypes,
             orderNote: s.orderNote,
-            _detailLoaded: true,
+            _detailLoaded: false,
             services: Array.isArray(s.services)
               ? s.services.filter(sv => sv && typeof sv === 'object').map(sv => ({
                   name: cleanText(sv.name, 80),
@@ -2654,7 +2652,8 @@
             status: item.status === 'pending' ? 'pending' : 'approved',
             coverImage: safeUrl(item.coverImage, ''),
             igUrl: item.igUrl !== undefined ? safeHrefUrl(item.igUrl) : item.igUrl,
-            lineUrl: item.lineUrl !== undefined ? safeHrefUrl(item.lineUrl) : item.lineUrl
+            lineUrl: item.lineUrl !== undefined ? safeHrefUrl(item.lineUrl) : item.lineUrl,
+            _detailLoaded: false
           }));
       }
 
@@ -2821,6 +2820,7 @@
       let requestSubmittedTitle = '';
       let showSyncPasscode = false;
       let passcodeSwitchOpen = false;
+      let passcodeChangeOpen = false;
       let passcodeStatusError = '';
       let commentCountByStudio = {};
       let detailFetchInFlight = {};
@@ -3272,7 +3272,7 @@
                 tagline: matched.tagline,
                 story: matched._detailLoaded ? matched.story : app.story,
                 coverImage: matched.coverImage,
-                portfolioUrls: matched._detailLoaded ? matched.portfolioUrls : app.portfolioUrls,
+                portfolioUrls: (matched._detailLoaded || (Array.isArray(matched.portfolioUrls) && matched.portfolioUrls.length > 0)) ? matched.portfolioUrls : app.portfolioUrls,
                 line: matched._detailLoaded ? matched.line : app.line,
                 lineUrl: matched._detailLoaded ? matched.lineUrl : app.lineUrl,
                 ig: matched._detailLoaded ? matched.ig : app.ig,
@@ -3410,13 +3410,24 @@
       }
 
       async function syncStudioPasscodeToCloudStudios(passcode) {
-        if (!isSupabaseConfigured()) return;
+        if (!isSupabaseConfigured()) return { ok: true };
         const ids = getMyApplications().map(a => a.id).filter(Boolean);
-        if (ids.length === 0) return;
+        if (ids.length === 0) return { ok: true };
         try {
           const client = getSupabaseClient();
-          await client.from('studios').update({ sync_passcode: cleanText(passcode || '', 40) }).in('id', ids);
-        } catch (e) {}
+          const { error } = await client
+            .from('studios')
+            .update({ sync_passcode: cleanText(passcode || '', 40) })
+            .in('id', ids);
+          if (error) {
+            console.warn('同步 studios.sync_passcode 失敗：', error.message);
+            return { ok: false, error };
+          }
+          return { ok: true };
+        } catch (e) {
+          console.warn('同步 studios.sync_passcode 例外：', e);
+          return { ok: false, error: e };
+        }
       }
 
       async function syncPasscodeVaultToCloud(silent) {
@@ -3471,6 +3482,7 @@
           state.isPasscodeProtected = false;
           state.requests = (state.requests || []).filter(r => !r.localOnly);
           passcodeSwitchOpen = false;
+          passcodeChangeOpen = false;
           showSyncPasscode = false;
           passcodeStatusError = '';
           saveState();
@@ -3481,7 +3493,7 @@
         }
       }
 
-      /* 即時向 Supabase 查詢該工作室最新的「轉移設備通行碼」進行比對（不依賴舊的本機快取） */
+      /* 即時向 Supabase 查詢該工作室最新的「轉移設備通行碼」與通行碼保險庫進行比對 */
       async function verifyStudioPasscodeLive(studioId, inputCode) {
         const code = cleanText(inputCode, 40);
         if (!code || code.length < 4) return { ok: false, message: '請輸入有效的轉移設備通行碼' };
@@ -3497,32 +3509,34 @@
 
         const client = getSupabaseClient();
         try {
-          const [studioRes, codeHash] = await Promise.all([
+          const codeHash = await hashSyncPasscode(code);
+          const [studioRes, vaultRes] = await Promise.all([
             client.from('studios').select('id, sync_passcode').eq('id', studioId).maybeSingle(),
-            hashSyncPasscode(code)
+            client.from('passcode_vaults').select('passcode_hash, payload').eq('passcode_hash', codeHash).maybeSingle()
           ]);
 
-          if (studioRes && !studioRes.error && studioRes.data) {
-            const livePasscode = cleanText(studioRes.data.sync_passcode || '', 40);
-            if (livePasscode) {
-              if (livePasscode === code) return { ok: true, via: 'studio_passcode' };
-              return { ok: false, message: '轉移設備通行碼不正確（已比對雲端最新通行碼）' };
+          const livePasscode = (studioRes && !studioRes.error && studioRes.data)
+            ? cleanText(studioRes.data.sync_passcode || '', 40)
+            : '';
+
+          if (livePasscode && livePasscode === code) {
+            return { ok: true, via: 'studio_passcode' };
+          }
+
+          const vaultRow = vaultRes ? vaultRes.data : null;
+          const vErr = vaultRes ? vaultRes.error : null;
+          if (!vErr && vaultRow && vaultRow.payload && Array.isArray(vaultRow.payload.myApplications)) {
+            const ownsStudio = vaultRow.payload.myApplications.some(a => a && a.id === studioId);
+            if (ownsStudio) {
+              return { ok: true, via: 'passcode_vault' };
             }
           }
 
-          /* 若該工作室尚未在 studios.sync_passcode 欄位設定獨立碼，改即時查詢雲端 passcode_vaults 是否包含此工作室 */
-          const { data: vaultRow, error: vErr } = await client
-            .from('passcode_vaults')
-            .select('passcode_hash, payload')
-            .eq('passcode_hash', codeHash)
-            .maybeSingle();
-
-          if (!vErr && vaultRow && vaultRow.payload && Array.isArray(vaultRow.payload.myApplications)) {
-            const ownsStudio = vaultRow.payload.myApplications.some(a => a && a.id === studioId);
-            if (ownsStudio) return { ok: true, via: 'passcode_vault' };
+          if (livePasscode) {
+            return { ok: false, message: '轉移設備通行碼不正確（已比對雲端最新通行碼）' };
           }
 
-          if (studioRes && studioRes.error && isSupabaseSchemaOrRlsError(studioRes.error)) {
+          if (studioRes && studioRes.error && isSupabaseSchemaOrRlsError(studioRes.error) && vErr) {
             return { ok: false, message: '通行碼驗證失敗，請確認已設定通行碼或改用管理員身分登入' };
           }
           return { ok: false, message: '通行碼不正確或此工作室尚未綁定該通行碼' };
@@ -3575,7 +3589,7 @@
       function normalizeSupabaseStudio(row, existingLocal) {
         if (!row || typeof row !== 'object') return null;
         if (row.status === 'deleted' || row.status === 'withdrawn') return null;
-        const hasDetail = Boolean(row._detailLoaded || row.story !== undefined || row.services !== undefined || row.portfolio_urls !== undefined || row.address !== undefined);
+        const hasFullDetail = Boolean(row._detailLoaded || row.story !== undefined || row.services !== undefined || row.address !== undefined);
         let parsedServices = row.services !== undefined ? row.services : (existingLocal && existingLocal.services ? existingLocal.services : []);
         if (typeof parsedServices === 'string') {
           try { parsedServices = JSON.parse(parsedServices); } catch (e) { parsedServices = []; }
@@ -3622,7 +3636,7 @@
           orderStatus: cleanText(row.order_status || row.orderStatus || 'open', 20) || 'open',
           orderTypes: Array.isArray(parsedOrderTypes) ? parsedOrderTypes : ['一般預約'],
           orderNote: cleanText(row.order_note !== undefined ? row.order_note : (row.orderNote || ''), 150),
-          _detailLoaded: Boolean(hasDetail || (existingLocal && existingLocal._detailLoaded)),
+          _detailLoaded: Boolean(hasFullDetail),
           services: parsedServices.map((srv) => ({
             name: cleanText(srv && srv.name, 80),
             price: cleanText(srv && srv.price, 40),
@@ -4053,6 +4067,14 @@
         return res;
       }
 
+      async function fetchStudiosListWithFallback(client) {
+        let res = await fetchTableColumns(client, 'studios', STUDIO_LIST_COLS);
+        if (res && res.error && isSupabaseSchemaOrRlsError(res.error)) {
+          res = await fetchTableColumns(client, 'studios', STUDIO_LIST_COLS_FALLBACK);
+        }
+        return res;
+      }
+
       async function fetchOrIncrementSiteViews(client) {
         let cloudViews = null;
         let sbCounted = false;
@@ -4251,7 +4273,7 @@
           /* 使用 Promise.all() 平行向 Supabase 請求網站設定、輕量工作室列表、瀏覽人次統計等，避免排隊延遲 */
           const [siteRes, studiosRes, viewsResult, collabsRes, requestsRes, commentsRes, inquiriesRes] = await Promise.all([
             client.from('site_settings').select('id, site, font_scale, font_sizes, updated_at').eq('id', 1).maybeSingle(),
-            fetchTableColumns(client, 'studios', STUDIO_LIST_COLS),
+            fetchStudiosListWithFallback(client),
             fetchOrIncrementSiteViews(client),
             fetchTableColumns(client, 'collaborations', 'id, title, tag, city, location, studio_ids, orig_price, combo_price, certified, status, cover_image, tagline, description, booking_info, includes, created_at'),
             fetchTableColumns(client, 'requests', 'id, title, category, city, location, budget, needed_date, description, customer_name, contact, status, created_at'),
@@ -4296,6 +4318,9 @@
                 .filter(Boolean)
                 .filter(s => !deletedStudioSet.has(s.id));
               state.studios = applyListingMetaToStudios(mapped, state.site && state.site.studioListings);
+              Object.keys(detailFetchInFlight).forEach((sid) => {
+                if (sid !== currentStudioId) delete detailFetchInFlight[sid];
+              });
             } else if (authed && !hasCloudSite && state.studios.length > 0) {
               await pushAllStateToSupabase(false);
             } else {
@@ -4426,8 +4451,8 @@
           const isTypingInForm = Boolean(
             activeEl && (
               (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName) &&
-                (activeEl.closest('#apply-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('#passcode-create-form') || activeEl.closest('#passcode-load-form') || activeEl.closest('#portfolio-auth-form') || activeEl.closest('#portfolio-manager-modal') || activeEl.closest('.filter-bar'))) ||
-              activeEl.closest('#apply-form, #apply-collab-form, #request-form, #passcode-create-form, #passcode-load-form')
+                (activeEl.closest('#apply-form') || activeEl.closest('#apply-collab-form') || activeEl.closest('#request-form') || activeEl.closest('#edit-sent-request-form') || activeEl.closest('#inquiry-form') || activeEl.closest('#collab-inquiry-form') || activeEl.closest('#studio-comment-form') || activeEl.closest('#admin-login-form') || activeEl.closest('#listing-plan-form') || activeEl.closest('#order-status-form') || activeEl.closest('#site-edit-form') || activeEl.closest('#edit-sent-app-form') || activeEl.closest('#edit-sent-collab-app-form') || activeEl.closest('#edit-sent-comment-form') || activeEl.closest('#passcode-create-form') || activeEl.closest('#passcode-load-form') || activeEl.closest('#passcode-change-form') || activeEl.closest('#portfolio-auth-form') || activeEl.closest('#portfolio-manager-modal') || activeEl.closest('.filter-bar'))) ||
+              activeEl.closest('#apply-form, #apply-collab-form, #request-form, #passcode-create-form, #passcode-load-form, #passcode-change-form')
             )
           );
 
@@ -4476,8 +4501,7 @@
           }
         }
       }
-
-      function buildLineUrl(studio) {
+    function buildLineUrl(studio) {
         const custom = studio && studio.lineUrl ? String(studio.lineUrl).trim() : '';
         if (custom) return safeHrefUrl(/^https?:\/\//i.test(custom) ? custom : 'https://' + custom);
         const raw = studio && studio.line ? String(studio.line).trim() : '';
@@ -5016,16 +5040,28 @@
                     <button type="button" class="btn btn-ivory btn-sm" id="passcode-toggle-show-btn" data-action="passcode-toggle-show">${showSyncPasscode ? '🙈 隱藏' : '👁️ 顯示'}</button>
                     <button type="button" class="btn btn-sage btn-sm" data-action="passcode-copy">📋 複製通行碼</button>
                     <button type="button" class="btn btn-forest btn-sm" data-action="passcode-sync-now">↻ 立即同步</button>
+                    <button type="button" class="btn btn-sage btn-sm" data-action="passcode-toggle-change">✏️ 更換通行碼</button>
                     <button type="button" class="btn btn-ivory btn-sm" data-action="passcode-toggle-switch">🔄 切換通行碼</button>
                     <button type="button" class="btn btn-peach btn-sm" data-action="passcode-lock-logout">🔒 鎖定並離開（登出）</button>
                     <button type="button" class="btn btn-danger btn-sm" data-action="passcode-unprotect">🔓 解除通行碼保護</button>
                   </div>
                 </div>
+                ${passcodeChangeOpen ? `
+                  <form id="passcode-change-form" class="comment-form-box stack" style="gap:10px; background:var(--ivory);">
+                    <div class="sub-text" style="font-weight:700; color:var(--forest);">設定新的通行碼（會將目前全部紀錄與已進駐工作室同步轉移至新通行碼，舊通行碼將立即作廢）：</div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                      <input class="input" id="passcode-change-input" name="newPasscode" required minlength="6" maxlength="40" placeholder="請輸入新通行碼（至少 6 碼，區分大小寫）" style="flex:1; min-width:200px;" />
+                      <button type="button" class="btn btn-ivory btn-sm" data-action="passcode-generate-change">🎲 隨機產生</button>
+                      <button type="submit" class="btn btn-forest btn-sm">確認更換並同步</button>
+                      <button type="button" class="btn btn-ivory btn-sm" data-action="passcode-toggle-change">取消</button>
+                    </div>
+                  </form>
+                ` : ''}
                 ${passcodeSwitchOpen ? `
                   <form id="passcode-load-form" class="comment-form-box stack" style="gap:10px; background:var(--ivory);">
-                    <div class="sub-text" style="font-weight:700; color:var(--forest);">輸入其他通行碼以切換同步帳號（原通行碼資料仍安全保留於雲端）：</div>
+                    <div class="sub-text" style="font-weight:700; color:var(--forest);">輸入其他已存在的通行碼以切換同步帳號（原通行碼資料仍安全保留於雲端）：</div>
                     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                      <input class="input" id="passcode-load-input" name="passcode" required minlength="6" maxlength="40" placeholder="請輸入要切換的通行碼（區分大小寫）" style="flex:1; min-width:200px;" />
+                      <input class="input" id="passcode-load-input" name="passcode" required minlength="6" maxlength="40" placeholder="請輸入要切換的既有通行碼（區分大小寫）" style="flex:1; min-width:200px;" />
                       <button type="submit" class="btn btn-forest btn-sm">載入並切換</button>
                       <button type="button" class="btn btn-ivory btn-sm" data-action="passcode-toggle-switch">取消</button>
                     </div>
@@ -5918,7 +5954,7 @@
           </div>
         `;
       }
-      function renderAdmin() {
+            function renderAdmin() {
         const main = document.getElementById('main-content');
         if (!main) return;
         const pendingCount = state.studios.filter(s => s.status === 'pending').length;
@@ -6522,6 +6558,7 @@
           }
         }
       }
+
       function applyListingTimeAction(target, forcedPlan, forcedMonths) {
         const months = Number(forcedMonths) || 0;
         if (target === 'modal') {
@@ -6980,9 +7017,13 @@
         lightboxIndex = (lightboxIndex + delta + lightboxImages.length) % lightboxImages.length;
         renderLightboxContent();
       }
-      function openEditSentAppModal(id) {
+
+      async function openEditSentAppModal(id) {
         const app = getMyApplications().find(x => x.id === id);
         if (!app) return;
+        if (isSupabaseConfigured()) {
+          await fetchStudioDetailsAndComments(id, true);
+        }
         const liveSt = state.studios.find(x => x.id === id);
         const source = (liveSt && app.status !== 'withdrawn') ? { ...app, ...liveSt } : app;
         currentStudioId = null;
@@ -7444,6 +7485,7 @@
           }, 60);
         }
       }
+
       async function openCompareModal() {
         const items = getCompareStudios();
         if (items.length === 0) { closeModal(false); return; }
@@ -7760,9 +7802,10 @@
               }
             }
             portfolioManagerItems = nextUrls;
-            state.studios = state.studios.map(s => s.id === portfolioManagerStudioId ? { ...s, portfolioUrls: nextUrls.slice() } : s);
-            state.myApplications = getMyApplications().map(a => a.id === portfolioManagerStudioId ? { ...a, portfolioUrls: nextUrls.slice() } : a);
+            state.studios = state.studios.map(s => s.id === portfolioManagerStudioId ? { ...s, portfolioUrls: nextUrls.slice(), _detailLoaded: true } : s);
+            state.myApplications = getMyApplications().map(a => a.id === portfolioManagerStudioId ? { ...a, portfolioUrls: nextUrls.slice(), updatedAtMs: Date.now() } : a);
             saveState();
+            await syncPasscodeVaultToCloud(true);
             renderPortfolioManagerGrid();
             if (statusEl) statusEl.textContent = '✓ 已移除並即時同步至前台！';
             showToast('已移除作品照片');
@@ -7815,6 +7858,8 @@
           }
           if (frontTab !== 'history') {
             passcodeStatusError = '';
+            passcodeChangeOpen = false;
+            passcodeSwitchOpen = false;
           }
           currentStudioId = null; currentCollabId = null;
           closeModal(false);
@@ -7830,6 +7875,13 @@
             inp.value = generateRandomPasscode();
             passcodeStatusError = '';
             showToast('已產生建議通行碼，請點擊「設定通行碼並同步至雲端」');
+          }
+        } else if (act === 'passcode-generate-change') {
+          const inp = document.getElementById('passcode-change-input');
+          if (inp) {
+            inp.value = generateRandomPasscode();
+            passcodeStatusError = '';
+            showToast('已產生建議新通行碼，請點擊「確認更換並同步」');
           }
         } else if (act === 'passcode-toggle-show') {
           showSyncPasscode = !showSyncPasscode;
@@ -7854,13 +7906,20 @@
           try {
             await syncFromSupabase(false);
             const ok = await syncPasscodeVaultToCloud(false);
+            await syncStudioPasscodeToCloudStudios(state.syncPasscode);
             renderAll();
             if (ok) showToast('已完成跨裝置雲端雙向同步！');
           } finally {
             el.disabled = false;
           }
+        } else if (act === 'passcode-toggle-change') {
+          passcodeChangeOpen = !passcodeChangeOpen;
+          if (passcodeChangeOpen) passcodeSwitchOpen = false;
+          passcodeStatusError = '';
+          renderFront();
         } else if (act === 'passcode-toggle-switch') {
           passcodeSwitchOpen = !passcodeSwitchOpen;
+          if (passcodeSwitchOpen) passcodeChangeOpen = false;
           passcodeStatusError = '';
           renderFront();
         } else if (act === 'passcode-lock-logout') {
@@ -7869,6 +7928,7 @@
           state.isPasscodeProtected = true;
           state.requests = (state.requests || []).filter(r => !r.localOnly);
           passcodeSwitchOpen = false;
+          passcodeChangeOpen = false;
           showSyncPasscode = false;
           passcodeStatusError = '';
           saveState();
@@ -7901,6 +7961,7 @@
           state.syncPasscode = '';
           state.syncPasscodeHash = '';
           passcodeSwitchOpen = false;
+          passcodeChangeOpen = false;
           showSyncPasscode = false;
           passcodeStatusError = '';
           saveState();
@@ -8140,8 +8201,9 @@
           const listEl = document.getElementById('sent-collab-app-includes-list');
           if (listEl) listEl.innerHTML = renderSentCollabAppIncludesHTML();
         } else if (act === 'edit-sent-app') {
-          openEditSentAppModal(el.dataset.id);
-        } else if (act === 'withdraw-sent-app') {
+          await openEditSentAppModal(el.dataset.id);
+        }
+                } else if (act === 'withdraw-sent-app') {
           const id = el.dataset.id;
           const targetApp = getMyApplications().find(a => a.id === id);
           if (!targetApp || !confirm(`確定要收回「${targetApp.name}」的進駐申請嗎？`)) return;
@@ -8510,7 +8572,7 @@
         } else if (act === 'reset-filters') { filters = { q: '', city: '全部', district: '全部', category: '全部', budget: '全部', orderStatus: '全部' }; renderFront(); }
         else if (act === 'reset-collab-filters') { collabFilters = { q: '', city: '全部', tag: '全部' }; renderFront(); }
         else if (act === 'reset-request-filters') { requestFilters = { q: '', city: '全部', category: '全部', status: 'open' }; renderFront(); }
-    else if (act === 'admin-tab') {
+        else if (act === 'admin-tab') {
           adminTab = el.dataset.tab; editingStudioId = null; editingCollabId = null; renderAdmin();
           if (isSupabaseConfigured() && isAdminAuthed && ['studios', 'collabs', 'requests', 'comments', 'inquiries'].includes(adminTab)) {
             syncFromSupabase(false);
@@ -8864,7 +8926,7 @@
           else { lineLink.href = '#'; lineLink.classList.add('hidden'); lineEmpty.classList.remove('hidden'); }
         }
         if (igLink && igEmpty) {
-          if (iUrl) { igLink.href = iUrl; igLink.classList.remove('hidden'); igEmpty.classList.add('hidden'); }
+          if (iUrl) { igLink.href = iUrl; igLink.classList.remove('hidden'); igEmpty.classList.remove('hidden'); igEmpty.classList.add('hidden'); }
           else { igLink.href = '#'; igLink.classList.add('hidden'); igEmpty.classList.remove('hidden'); }
         }
       }
@@ -9215,12 +9277,13 @@
                 .eq('id', portfolioManagerStudioId)
                 .select('id');
               if (error || !Array.isArray(rows) || rows.length === 0) {
-                throw new Error(error ? error.message : '雲端更新 portfolio_urls 失敗');
+                throw new Error(error ? error.message : '雲端更新 portfolio_urls 失敗（請確認資料表欄位與權限）');
               }
               portfolioManagerItems = nextUrls;
               state.studios = state.studios.map(s => s.id === portfolioManagerStudioId ? { ...s, portfolioUrls: nextUrls.slice(), _detailLoaded: true } : s);
-              state.myApplications = getMyApplications().map(a => a.id === portfolioManagerStudioId ? { ...a, portfolioUrls: nextUrls.slice() } : a);
+              state.myApplications = getMyApplications().map(a => a.id === portfolioManagerStudioId ? { ...a, portfolioUrls: nextUrls.slice(), updatedAtMs: Date.now() } : a);
               saveState();
+              await syncPasscodeVaultToCloud(true);
               renderPortfolioManagerGrid();
               if (statusEl) statusEl.textContent = `✓ 成功補傳 ${uploadedUrls.length} 張作品照片並同步至前台！`;
               showToast(`已成功上傳 ${uploadedUrls.length} 張作品照片！`);
@@ -9316,11 +9379,12 @@
           reader.readAsText(file);
         }
       });
+
       document.addEventListener('submit', async (e) => {
         e.preventDefault();
         const form = e.target;
 
-        /* 工作室作品管理：即時向 Supabase 查詢最新通行碼比對 */
+        /* 工作室作品管理：即時向 Supabase 查詢最新通行碼與保險庫比對 */
         if (form.id === 'portfolio-auth-form') {
           if (form.dataset.submitting === '1') return;
           const rlCheck = checkRateLimit('pm_auth', 1500, false);
@@ -9380,7 +9444,80 @@
           return;
         }
 
-        if (form.id === 'passcode-create-form') {
+        if (form.id === 'passcode-change-form') {
+          if (form.dataset.submitting === '1') return;
+          if (!isSupabaseConfigured()) {
+            passcodeStatusError = '目前未連線至 Supabase 雲端資料庫，無法更換通行碼。';
+            renderFront();
+            return;
+          }
+          const fd = new FormData(form);
+          const newCode = cleanText(fd.get('newPasscode'), 40);
+          if (newCode.length < 6) {
+            passcodeStatusError = '新通行碼長度至少需 6 個字元（建議英數混合）。';
+            renderFront();
+            return;
+          }
+          if (newCode === state.syncPasscode) {
+            passcodeStatusError = '新通行碼與目前使用的通行碼相同，請輸入不同的通行碼。';
+            renderFront();
+            return;
+          }
+          passcodeStatusError = '';
+          setFormSubmitting(form, true, '更換並同步中...');
+          try {
+            const client = getSupabaseClient();
+            const oldHash = state.syncPasscodeHash;
+            const newHash = await hashSyncPasscode(newCode);
+            const { data: existing, error: checkErr } = await client
+              .from('passcode_vaults')
+              .select('passcode_hash')
+              .eq('passcode_hash', newHash)
+              .maybeSingle();
+            if (checkErr) {
+              passcodeStatusError = '連線檢查失敗：' + checkErr.message;
+              renderFront();
+              return;
+            }
+            if (existing) {
+              passcodeStatusError = '此新通行碼在雲端已有其他紀錄！請更換另一組通行碼，或改用「🔄 切換通行碼」。';
+              renderFront();
+              return;
+            }
+
+            const payload = buildVaultPayload();
+            const { error: upErr } = await client.from('passcode_vaults').upsert({
+              passcode_hash: newHash,
+              payload: payload,
+              updated_at: new Date().toISOString()
+            });
+            if (upErr) {
+              passcodeStatusError = '雲端建立新通行碼失敗：' + upErr.message;
+              renderFront();
+              return;
+            }
+            if (oldHash && oldHash !== newHash) {
+              await client.from('passcode_vaults').delete().eq('passcode_hash', oldHash);
+            }
+
+            state.vaultUpdatedAtMs = payload.updatedAtMs;
+            state.isPasscodeProtected = true;
+            state.syncPasscode = newCode;
+            state.syncPasscodeHash = newHash;
+            passcodeChangeOpen = false;
+            passcodeSwitchOpen = false;
+            showSyncPasscode = true;
+            saveState();
+            await syncStudioPasscodeToCloudStudios(newCode);
+            renderAll();
+            showToast('已成功更換通行碼並同步至雲端，舊通行碼已作廢！');
+          } catch (err) {
+            passcodeStatusError = '更換通行碼失敗，請檢查網路連線後再試。';
+            renderFront();
+          } finally {
+            setFormSubmitting(form, false);
+          }
+        } else if (form.id === 'passcode-create-form') {
           if (form.dataset.submitting === '1') return;
           if (!isSupabaseConfigured()) {
             passcodeStatusError = '目前未連線至 Supabase 雲端資料庫，無法啟用跨裝置通行碼同步。';
@@ -9439,6 +9576,7 @@
             await syncStudioPasscodeToCloudStudios(code);
             showSyncPasscode = true;
             passcodeSwitchOpen = false;
+            passcodeChangeOpen = false;
             renderAll();
             showToast('已設定跨裝置通行碼並同步至雲端！換設備輸入此通行碼即可轉移紀錄。');
           } catch (err) {
@@ -9486,29 +9624,79 @@
               renderFront();
               return;
             }
-            if (!data || !data.payload) {
+
+            if (data && data.payload) {
+              const isSwitching = Boolean(state.syncPasscodeHash && state.syncPasscodeHash !== hash);
+              if (isSwitching && !confirm('目前裝置已綁定其他通行碼，切換後將改為顯示新通行碼的紀錄（原通行碼紀錄仍安全保留於雲端），確定切換嗎？')) {
+                return;
+              }
+              state.isPasscodeProtected = true;
+              state.syncPasscode = code;
+              state.syncPasscodeHash = hash;
+              passcodeSwitchOpen = false;
+              passcodeChangeOpen = false;
+              showSyncPasscode = false;
+              passcodeStatusError = '';
+              const res = mergeCloudVaultIntoState(data.payload, isSwitching);
+              if (!isSwitching && res.needPushBack) {
+                await syncPasscodeVaultToCloud(true);
+              }
+              await syncStudioPasscodeToCloudStudios(code);
+              await syncFromSupabase(false);
+              renderAll();
+              showToast('已成功載入通行碼紀錄並完成跨裝置同步！');
+              return;
+            }
+
+            /* 若該通行碼是由後台直接設定於 studios.sync_passcode，嘗試自動連結並建立同步保險庫 */
+            let stRes = await client.from('studios').select(STUDIO_DETAIL_COLS).eq('sync_passcode', code);
+            if (stRes && stRes.error && isSupabaseSchemaOrRlsError(stRes.error)) {
+              stRes = await client.from('studios').select(STUDIO_DETAIL_COLS_FALLBACK).eq('sync_passcode', code);
+            }
+            const matchedRows = (stRes && !stRes.error && Array.isArray(stRes.data)) ? stRes.data : [];
+            if (matchedRows.length === 0) {
               passcodeStatusError = '找不到此通行碼的雲端紀錄，請確認是否輸入正確（注意英文字母大小寫）。';
               renderFront();
               return;
             }
+
             const isSwitching = Boolean(state.syncPasscodeHash && state.syncPasscodeHash !== hash);
             if (isSwitching && !confirm('目前裝置已綁定其他通行碼，切換後將改為顯示新通行碼的紀錄（原通行碼紀錄仍安全保留於雲端），確定切換嗎？')) {
               return;
             }
+            const nowMs = Date.now();
+            const boundApps = matchedRows.map(r => {
+              const norm = normalizeSupabaseStudio({ ...r, _detailLoaded: true }, null);
+              if (!norm) return null;
+              return {
+                ...norm,
+                district: extractDistrictFromLocation(norm.city, norm.location),
+                createdAt: '',
+                updatedAt: '',
+                updatedAtMs: nowMs
+              };
+            }).filter(Boolean);
+
+            if (isSwitching) {
+              Object.assign(state, createEmptyPersonalState());
+            }
+            boundApps.forEach((ba) => {
+              if (!getMyApplications().some(x => x.id === ba.id)) {
+                state.myApplications.unshift(ba);
+              }
+            });
             state.isPasscodeProtected = true;
             state.syncPasscode = code;
             state.syncPasscodeHash = hash;
             passcodeSwitchOpen = false;
+            passcodeChangeOpen = false;
             showSyncPasscode = false;
             passcodeStatusError = '';
-            const res = mergeCloudVaultIntoState(data.payload, isSwitching);
-            if (!isSwitching && res.needPushBack) {
-              await syncPasscodeVaultToCloud(true);
-            }
-            await syncStudioPasscodeToCloudStudios(code);
+            saveState();
+            await syncPasscodeVaultToCloud(true);
             await syncFromSupabase(false);
             renderAll();
-            showToast('已成功載入通行碼紀錄並完成跨裝置同步！');
+            showToast('已透過工作室通行碼成功載入並綁定跨裝置同步！');
           } catch (err) {
             passcodeStatusError = '載入通行碼失敗，請稍後再試。';
             renderFront();
@@ -9758,6 +9946,11 @@
             const preservedStatus = orig.status === 'withdrawn'
               ? 'withdrawn'
               : ((liveSt && liveSt.status === 'approved') || orig.status === 'approved' ? 'approved' : 'pending');
+            const preservedPortfolio = (liveSt && Array.isArray(liveSt.portfolioUrls) && liveSt.portfolioUrls.length > 0)
+              ? liveSt.portfolioUrls
+              : (Array.isArray(editingSentAppDraft.portfolioUrls) && editingSentAppDraft.portfolioUrls.length > 0
+                ? editingSentAppDraft.portfolioUrls
+                : (Array.isArray(orig.portfolioUrls) ? orig.portfolioUrls : []));
 
             const nowMs = Date.now();
             const updatedApp = normalizeStudioOrderFields({
@@ -9773,6 +9966,7 @@
               tagline: tagline || '新申請加入之獨立創作者。',
               story: story || tagline || '歡迎預約體驗。',
               coverImage: safeUrl(finalCoverUrl, ''),
+              portfolioUrls: preservedPortfolio,
               line: line,
               lineUrl: lineUrl,
               ig: ig,
@@ -9802,7 +9996,7 @@
                 tagline: updatedApp.tagline,
                 story: updatedApp.story,
                 coverImage: updatedApp.coverImage,
-                portfolioUrls: updatedApp.portfolioUrls,
+                portfolioUrls: preservedPortfolio,
                 line: updatedApp.line,
                 lineUrl: updatedApp.lineUrl,
                 ig: updatedApp.ig,
