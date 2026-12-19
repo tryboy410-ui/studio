@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://mkpqgqswvfocwtfrqmwk.supabase.co wss://mkpqgqswvfocwtfrqmwk.supabase.co; object-src 'none'; base-uri 'self';" />
   <title>室嶼 SHIYU｜陪你找尋契合的獨立工作室</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --linen: #F6F2EA;
@@ -1159,6 +1158,36 @@
   </style>
 </head>
 <body>
+  <!-- 首訪即時進場動畫遮罩（置於 body 最頂端，防止先閃出載入中畫面） -->
+  <div id="shiyu-intro-overlay" class="shiyu-intro-overlay">
+    <canvas class="shiyu-intro-canvas" id="shiyu-intro-canvas"></canvas>
+    <div class="shiyu-intro-core">
+      <div class="shiyu-intro-ring r1"></div>
+      <div class="shiyu-intro-ring r2"></div>
+      <div class="shiyu-intro-ring r3"></div>
+      <div class="shiyu-intro-label">室嶼 SHIYU · 空間導入中</div>
+      <div class="shiyu-intro-sub">ISLANDS OF INDEPENDENT STUDIOS</div>
+    </div>
+    <div class="shiyu-intro-whiteout"></div>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById('shiyu-intro-overlay');
+      var played = false;
+      try {
+        played = sessionStorage.getItem('shiyu_intro_played_v1') === '1';
+        if (!played) sessionStorage.setItem('shiyu_intro_played_v1', '1');
+      } catch (e) {
+        played = true;
+      }
+      window.__SHIYU_INTRO_START__ = (window.performance && typeof performance.now === 'function') ? performance.now() : Date.now();
+      window.__SHIYU_INTRO_ACTIVE__ = !played;
+      if (played && el && el.parentNode) {
+        el.parentNode.removeChild(el);
+      }
+    })();
+  </script>
+
   <header class="topbar">
     <div class="topbar-inner">
       <button class="brand" data-action="go-tab" data-tab="home" aria-label="室嶼 SHIYU 首頁">
@@ -1196,11 +1225,21 @@
 
   <!-- 主畫面內容容器 -->
   <main class="container stack" id="main-content">
-    <div class="card" style="text-align:center; padding:32px;">
+    <div class="card" id="boot-fallback-card" style="text-align:center; padding:32px;">
       <p style="font-weight:700;">正在載入「室嶼 SHIYU」畫面...</p>
       <p id="boot-error-msg" style="font-size:13px; color:#787166; margin-top:8px;">若未出現畫面，請確認副檔名為 .html，並使用 Chrome / Safari / Edge 瀏覽器開啟（勿使用 iPhone 檔案 App 內建預覽）。</p>
     </div>
   </main>
+  <script>
+    (function () {
+      var fb = document.getElementById('boot-fallback-card');
+      if (fb) fb.classList.add('hidden');
+      window.__SHIYU_BOOT_TIMER__ = setTimeout(function () {
+        var el = document.getElementById('boot-fallback-card');
+        if (el) el.classList.remove('hidden');
+      }, 2500);
+    })();
+  </script>
 
   <!-- 頁面底部極簡統計與版權宣告 -->
   <footer class="site-footer" id="site-footer">
@@ -1231,11 +1270,19 @@
 
   <!-- 提示訊息 -->
   <div class="toast hidden" id="toast"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     const SUPABASE_URL = 'https://mkpqgqswvfocwtfrqmwk.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_TuML5B1VYW8KfXWmZqsnxg_gn1t0hiZ';
 
     window.onerror = function (msg) {
+      if (window.__SHIYU_BOOT_TIMER__) {
+        clearTimeout(window.__SHIYU_BOOT_TIMER__);
+        window.__SHIYU_BOOT_TIMER__ = null;
+      }
+      var card = document.getElementById('boot-fallback-card');
+      if (card) card.classList.remove('hidden');
       var el = document.getElementById('boot-error-msg');
       if (el) {
         el.style.color = '#B91C1C';
@@ -1311,31 +1358,48 @@
       }
 
       function initWarpIntroIfFirstVisit() {
-        let alreadyPlayed = false;
-        try {
-          alreadyPlayed = sessionStorage.getItem(SESSION_INTRO_KEY) === '1';
-          if (!alreadyPlayed) sessionStorage.setItem(SESSION_INTRO_KEY, '1');
-        } catch (e) {
-          alreadyPlayed = true;
+        const existingOverlay = document.getElementById('shiyu-intro-overlay');
+        let shouldPlay = false;
+        if (typeof window.__SHIYU_INTRO_ACTIVE__ === 'boolean') {
+          shouldPlay = window.__SHIYU_INTRO_ACTIVE__;
+        } else {
+          try {
+            shouldPlay = sessionStorage.getItem(SESSION_INTRO_KEY) !== '1';
+            if (shouldPlay) sessionStorage.setItem(SESSION_INTRO_KEY, '1');
+          } catch (e) {
+            shouldPlay = false;
+          }
         }
-        if (alreadyPlayed || !document.body) return;
+        if (!shouldPlay || !document.body) {
+          if (existingOverlay && existingOverlay.parentNode) {
+            existingOverlay.parentNode.removeChild(existingOverlay);
+          }
+          introFinished = true;
+          return;
+        }
 
-        introStartTime = performance.now();
-        introOverlayEl = document.createElement('div');
-        introOverlayEl.id = 'shiyu-intro-overlay';
-        introOverlayEl.className = 'shiyu-intro-overlay';
-        introOverlayEl.innerHTML = `
-          <canvas class="shiyu-intro-canvas" id="shiyu-intro-canvas"></canvas>
-          <div class="shiyu-intro-core">
-            <div class="shiyu-intro-ring r1"></div>
-            <div class="shiyu-intro-ring r2"></div>
-            <div class="shiyu-intro-ring r3"></div>
-            <div class="shiyu-intro-label">室嶼 SHIYU · 空間導入中</div>
-            <div class="shiyu-intro-sub">ISLANDS OF INDEPENDENT STUDIOS</div>
-          </div>
-          <div class="shiyu-intro-whiteout"></div>
-        `;
-        document.body.appendChild(introOverlayEl);
+        introStartTime = (typeof window.__SHIYU_INTRO_START__ === 'number' && window.__SHIYU_INTRO_START__ > 0)
+          ? window.__SHIYU_INTRO_START__
+          : performance.now();
+        if (existingOverlay) {
+          introOverlayEl = existingOverlay;
+        } else {
+          introOverlayEl = document.createElement('div');
+          introOverlayEl.id = 'shiyu-intro-overlay';
+          introOverlayEl.className = 'shiyu-intro-overlay';
+          introOverlayEl.innerHTML = `
+            <canvas class="shiyu-intro-canvas" id="shiyu-intro-canvas"></canvas>
+            <div class="shiyu-intro-core">
+              <div class="shiyu-intro-ring r1"></div>
+              <div class="shiyu-intro-ring r2"></div>
+              <div class="shiyu-intro-ring r3"></div>
+              <div class="shiyu-intro-label">室嶼 SHIYU · 空間導入中</div>
+              <div class="shiyu-intro-sub">ISLANDS OF INDEPENDENT STUDIOS</div>
+            </div>
+            <div class="shiyu-intro-whiteout"></div>
+          `;
+          document.body.appendChild(introOverlayEl);
+        }
         introCanvasEl = introOverlayEl.querySelector('#shiyu-intro-canvas');
 
         const ctx = introCanvasEl && introCanvasEl.getContext ? introCanvasEl.getContext('2d') : null;
@@ -1404,8 +1468,7 @@
       }
 
       initWarpIntroIfFirstVisit();
-
-      function safeUrl(rawUrl, fallback) {
+            function safeUrl(rawUrl, fallback) {
         const fb = (typeof fallback === 'string') ? fallback : '';
         if (rawUrl == null) return fb;
         const s = String(rawUrl).trim();
@@ -1599,7 +1662,8 @@
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg1}"/><stop offset="100%" stop-color="${bg2}"/></linearGradient></defs><rect width="800" height="600" fill="url(#g)"/><circle cx="640" cy="140" r="130" fill="${accent}" fill-opacity="0.16"/><circle cx="170" cy="470" r="160" fill="${accent}" fill-opacity="0.12"/><rect x="70" y="70" width="660" height="460" rx="28" fill="none" stroke="${accent}" stroke-opacity="0.28" stroke-width="2"/><text x="400" y="285" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="40" font-weight="700" fill="#282623">${escXml(title)}</text><text x="400" y="340" text-anchor="middle" font-family="Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif" font-size="21" fill="${accent}">${escXml(sub)}</text></svg>`;
         return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
       }
-            const ORDER_TYPES = ['一般預約', '客製化設計', '急件', '團體／企業', '外縣市服務'];
+
+      const ORDER_TYPES = ['一般預約', '客製化設計', '急件', '團體／企業', '外縣市服務'];
       const ORDER_STATUS_MAP = {
         open: { value: 'open', label: '開放接單', lightClass: 'order-light-open', panelClass: 'is-open', emoji: '🟢' },
         selective: { value: 'selective', label: '選擇性接單', lightClass: 'order-light-selective', panelClass: 'is-selective', emoji: '🟡' },
@@ -5854,7 +5918,6 @@
           </div>
         `;
       }
-
       function renderAdmin() {
         const main = document.getElementById('main-content');
         if (!main) return;
@@ -6408,6 +6471,10 @@
       }
 
       function renderAll() {
+        if (window.__SHIYU_BOOT_TIMER__) {
+          clearTimeout(window.__SHIYU_BOOT_TIMER__);
+          window.__SHIYU_BOOT_TIMER__ = null;
+        }
         applyFontSettings();
         renderHeader();
         renderFooter();
@@ -6419,7 +6486,8 @@
           renderFront();
         }
       }
-            function updateExpireCountdowns() {
+
+      function updateExpireCountdowns() {
         const els = document.querySelectorAll('[data-expire-countdown]');
         if (els && els.length > 0) {
           let needAdminRefresh = false;
@@ -6454,7 +6522,6 @@
           }
         }
       }
-
       function applyListingTimeAction(target, forcedPlan, forcedMonths) {
         const months = Number(forcedMonths) || 0;
         if (target === 'modal') {
@@ -6913,7 +6980,6 @@
         lightboxIndex = (lightboxIndex + delta + lightboxImages.length) % lightboxImages.length;
         renderLightboxContent();
       }
-
       function openEditSentAppModal(id) {
         const app = getMyApplications().find(x => x.id === id);
         if (!app) return;
@@ -7378,7 +7444,6 @@
           }, 60);
         }
       }
-
       async function openCompareModal() {
         const items = getCompareStudios();
         if (items.length === 0) { closeModal(false); return; }
@@ -8445,7 +8510,7 @@
         } else if (act === 'reset-filters') { filters = { q: '', city: '全部', district: '全部', category: '全部', budget: '全部', orderStatus: '全部' }; renderFront(); }
         else if (act === 'reset-collab-filters') { collabFilters = { q: '', city: '全部', tag: '全部' }; renderFront(); }
         else if (act === 'reset-request-filters') { requestFilters = { q: '', city: '全部', category: '全部', status: 'open' }; renderFront(); }
-        else if (act === 'admin-tab') {
+    else if (act === 'admin-tab') {
           adminTab = el.dataset.tab; editingStudioId = null; editingCollabId = null; renderAdmin();
           if (isSupabaseConfigured() && isAdminAuthed && ['studios', 'collabs', 'requests', 'comments', 'inquiries'].includes(adminTab)) {
             syncFromSupabase(false);
@@ -9251,7 +9316,6 @@
           reader.readAsText(file);
         }
       });
-
       document.addEventListener('submit', async (e) => {
         e.preventDefault();
         const form = e.target;
@@ -10021,7 +10085,8 @@
           } finally {
             setFormSubmitting(form, false);
           }
-        } else if (form.id === 'change-pw-form') {
+        }
+        else if (form.id === 'change-pw-form') {
           if (!isLocalTestEnv() || isSupabaseConfigured()) return;
           const fd = new FormData(form), newPw = String(fd.get('newPassword') || '').trim();
           if (newPw.length < 6) { showToast('新密碼長度至少需 6 字元'); return; }
@@ -10832,6 +10897,12 @@
         } catch (err) {
           finishIntroAnimation();
           console.error('初始化失敗：', err);
+          if (window.__SHIYU_BOOT_TIMER__) {
+            clearTimeout(window.__SHIYU_BOOT_TIMER__);
+            window.__SHIYU_BOOT_TIMER__ = null;
+          }
+          var cardEl = document.getElementById('boot-fallback-card');
+          if (cardEl) cardEl.classList.remove('hidden');
           var msgEl = document.getElementById('boot-error-msg');
           if (msgEl) {
             msgEl.style.color = '#B91C1C';
