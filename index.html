@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://mkpqgqswvfocwtfrqmwk.supabase.co wss://mkpqgqswvfocwtfrqmwk.supabase.co; object-src 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://mkpqgqswvfocwtfrqmwk.supabase.co wss://mkpqgqswvfocwtfrqmwk.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests;" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>室嶼 SHIYU｜陪你找尋契合的獨立工作室</title>
   <style>
     :root {
@@ -1270,7 +1271,7 @@
   <!-- 提示訊息 -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" crossorigin="anonymous"></script>
   <script>
     const SUPABASE_URL = 'https://mkpqgqswvfocwtfrqmwk.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_TuML5B1VYW8KfXWmZqsnxg_gn1t0hiZ';
@@ -1827,8 +1828,7 @@
         const styleAttr = remMs <= 7 * 86400000 ? 'background:#FEF3C7; color:var(--bronze);' : '';
         return `<span class="pill pill-sage" style="${styleAttr}" data-expire-countdown="${esc(s.listingExpiresAt)}" data-expire-type="${esc(s.paymentStatus)}" data-expire-state="active">${typeLabel} ・ 到期 ${esc(formatDateTimeDisplay(s.listingExpiresAt))}（剩 ${formatCountdownParts(remMs)}）</span>`;
       }
-
-      const DISCOUNT_OPTIONS = [
+    const DISCOUNT_OPTIONS = [
         { rate: 1, label: '原價（不打折）', short: '' },
         { rate: 0.95, label: '9.5 折', short: '9.5折' },
         { rate: 0.9, label: '9 折', short: '9折' },
@@ -5120,7 +5120,7 @@
           </div>
         `;
       }
-    function renderFront() {
+        function renderFront() {
         const main = document.getElementById('main-content');
         if (!main) return;
         const st = state.site;
@@ -7728,7 +7728,7 @@
         else if (frontTab === 'saved') renderFront();
         return true;
       }
-      window.addEventListener('hashchange', async () => {
+          window.addEventListener('hashchange', async () => {
         if (window.location.hash === lastHandledHash) return;
         lastHandledHash = window.location.hash;
         if (window.location.hash === '#admin') await verifyAdminAuthSession();
