@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant-TW">
+<html lang="zh-Hant-TW" data-theme="night">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -1155,9 +1155,252 @@
       z-index: 99; box-shadow: 0 6px 18px rgba(0,0,0,0.2);
     }
     .hidden { display: none !important; }
+    /* === 室嶼 SHIYU：星夜森林全透明＋智慧避讓主題 === */
+    #shiyu-bg-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .container, .site-footer {
+      position: relative;
+      z-index: 2;
+    }
+
+    .theme-switch-btn {
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--peach);
+      border: 1px solid var(--hairline);
+      color: var(--bronze);
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    .theme-switch-btn:active { transform: scale(0.98); }
+
+    html[data-theme="night"] {
+      --linen: #0B1410;
+      --ivory: #111D18;
+      --sand: #16251F;
+      --sage: rgba(34, 73, 55, 0.48);
+      --peach: rgba(200, 158, 76, 0.18);
+      --olive: #15221C;
+      --ink: #F6F2EA;
+      --muted: #B6C2BA;
+      --hairline: rgba(229, 193, 123, 0.24);
+    }
+
+    html[data-theme="night"] body {
+      background: radial-gradient(circle at 50% 20%, #14221C 0%, #0B1410 68%, #070D0A 100%);
+      background-color: #0B1410;
+      color: var(--ink);
+    }
+
+    /* 開頭進場動畫結束改為平滑融入深色（不閃白光） */
+    html[data-theme="night"] .shiyu-intro-whiteout {
+      background: radial-gradient(circle at 50% 50%, rgba(11, 20, 16, 0.96) 0%, rgba(7, 13, 10, 0.92) 100%);
+    }
+
+    /* 導覽列與底部導覽列使用微透深色玻璃，避免捲動時文字重疊 */
+    html[data-theme="night"] .topbar {
+      background: rgba(11, 20, 16, 0.82);
+      border-bottom-color: var(--hairline);
+    }
+    html[data-theme="night"] .bottom-nav {
+      background: rgba(11, 20, 16, 0.9);
+      border-top-color: var(--hairline);
+    }
+
+    /* Logo 自動轉為深色背景可讀配色（若 logo.png 為白底圖片可移除下方 filter 這行） */
+    html[data-theme="night"] .brand-logo-img {
+      filter: brightness(0) invert(0.95);
+    }
+    html[data-theme="night"] .brand-logo-svg path[fill="#232220"],
+    html[data-theme="night"] .brand-logo-svg text[fill="#232220"] {
+      fill: #F6F2EA;
+    }
+    html[data-theme="night"] .brand-logo-svg path[fill="#B6864E"] {
+      fill: #C89E4C;
+    }
+
+    /* 核心：前台所有卡片與文字框設為全透明，讓背景極光與粒子穿透 */
+    html[data-theme="night"] .card,
+    html[data-theme="night"] .origin-card,
+    html[data-theme="night"] .help-card,
+    html[data-theme="night"] .help-card-head,
+    html[data-theme="night"] .studio-card,
+    html[data-theme="night"] .collab-card {
+      background: transparent;
+      border-color: rgba(229, 193, 123, 0.24);
+      text-shadow: 0 1px 10px rgba(5, 9, 8, 0.96);
+      box-shadow: none;
+    }
+    html[data-theme="night"] .card:hover,
+    html[data-theme="night"] .studio-card:hover,
+    html[data-theme="night"] .collab-card:hover {
+      border-color: rgba(229, 193, 123, 0.48);
+    }
+    html[data-theme="night"] .help-item,
+    html[data-theme="night"] .studio-saved-row,
+    html[data-theme="night"] .collab-footer {
+      border-color: rgba(246, 242, 234, 0.12);
+    }
+    html[data-theme="night"] .collab-includes-preview,
+    html[data-theme="night"] .comment-item,
+    html[data-theme="night"] .comment-form-box,
+    html[data-theme="night"] .compare-suggest-box,
+    html[data-theme="night"] .collab-include-card-row {
+      background: rgba(11, 20, 16, 0.35);
+      border-color: rgba(229, 193, 123, 0.2);
+    }
+    html[data-theme="night"] .collab-linked-mini {
+      background: rgba(200, 158, 76, 0.1);
+      border-color: rgba(229, 193, 123, 0.28);
+    }
+    html[data-theme="night"] .collab-linked-mini:hover {
+      background: rgba(200, 158, 76, 0.18);
+    }
+
+    /* 彈窗與懸浮比較列維持深色微透底，防止背後頁面文字疊字 */
+    html[data-theme="night"] .modal-box,
+    html[data-theme="night"] .modal-head {
+      background: rgba(11, 20, 16, 0.94);
+      backdrop-filter: blur(12px);
+    }
+    @media (min-width: 768px) {
+      html[data-theme="night"] .compare-dock {
+        background: rgba(11, 20, 16, 0.94);
+        border-color: rgba(229, 193, 123, 0.5);
+        color: var(--ink);
+      }
+    }
+
+    /* 深色模式文字、標籤與按鈕對比修正（保留原本 forest 按鈕深綠底＋白字） */
+    html[data-theme="night"] .nav-btn.active {
+      color: #E5C17B;
+      border-bottom-color: #E5C17B;
+    }
+    html[data-theme="night"] .bottom-nav button.active,
+    html[data-theme="night"] .footer-stats,
+    html[data-theme="night"] .studio-price,
+    html[data-theme="night"] .price-regular,
+    html[data-theme="night"] .help-card-title,
+    html[data-theme="night"] .help-num,
+    html[data-theme="night"] .comment-author,
+    html[data-theme="night"] .studio-comment-btn,
+    html[data-theme="night"] .collab-partner-chip,
+    html[data-theme="night"] .service-action-hint,
+    html[data-theme="night"] .compare-notice,
+    html[data-theme="night"] .compare-dock-title,
+    html[data-theme="night"] .compare-dock-chip,
+    html[data-theme="night"] .admin-badge,
+    html[data-theme="night"] .admin-site-group-title,
+    html[data-theme="night"] .preview-pane-label,
+    html[data-theme="night"] .pill-sage,
+    html[data-theme="night"] .btn-sage,
+    html[data-theme="night"] [style*="color:var(--forest)"] {
+      color: #A8D8BE !important;
+    }
+    html[data-theme="night"] .pill-peach,
+    html[data-theme="night"] .btn-peach,
+    html[data-theme="night"] .theme-switch-btn,
+    html[data-theme="night"] .price-deal,
+    html[data-theme="night"] .promo-tag,
+    html[data-theme="night"] .collab-save-badge,
+    html[data-theme="night"] .studio-saved-row.is-saved .studio-saved-count {
+      color: #E5C17B !important;
+    }
+    html[data-theme="night"] .btn-forest {
+      border: 1px solid rgba(229, 193, 123, 0.42);
+    }
+    html[data-theme="night"] .help-dot { background: #E5C17B; }
+    html[data-theme="night"] .studio-cert-tag,
+    html[data-theme="night"] .studio-compare-btn {
+      background: rgba(11, 20, 16, 0.82);
+      color: #E5C17B;
+      border-color: rgba(229, 193, 123, 0.38);
+    }
+    html[data-theme="night"] .studio-compare-btn.active {
+      background: var(--forest);
+      color: #fff;
+    }
+    html[data-theme="night"] .service-item-row:hover {
+      background: rgba(229, 193, 123, 0.08);
+    }
+    html[data-theme="night"] .service-promo-banner {
+      background: rgba(200, 158, 76, 0.14);
+      border-color: rgba(229, 193, 123, 0.35);
+      color: #F3D999;
+    }
+    html[data-theme="night"] .promo-tag {
+      background: rgba(200, 158, 76, 0.16);
+      border-color: rgba(229, 193, 123, 0.38);
+    }
+    html[data-theme="night"] .collab-save-badge {
+      background: rgba(11, 20, 16, 0.86);
+      border-color: rgba(229, 193, 123, 0.4);
+    }
+
+    /* 接單燈號在暗色模式的清楚配色 */
+    html[data-theme="night"] .order-light-open {
+      background: rgba(22, 163, 74, 0.18);
+      color: #86EFAC;
+      border-color: rgba(74, 222, 128, 0.35);
+    }
+    html[data-theme="night"] .order-light-selective {
+      background: rgba(217, 119, 6, 0.18);
+      color: #FDE68A;
+      border-color: rgba(251, 191, 36, 0.35);
+    }
+    html[data-theme="night"] .order-light-paused {
+      background: rgba(220, 38, 38, 0.18);
+      color: #FCA5A5;
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+    html[data-theme="night"] .order-status-panel.is-open { background: rgba(22, 163, 74, 0.12); border-color: rgba(74, 222, 128, 0.28); }
+    html[data-theme="night"] .order-status-panel.is-selective { background: rgba(217, 119, 6, 0.12); border-color: rgba(251, 191, 36, 0.28); }
+    html[data-theme="night"] .order-status-panel.is-paused { background: rgba(220, 38, 38, 0.12); border-color: rgba(248, 113, 113, 0.28); }
+
+    /* 輸入框與後台暗色修正 */
+    html[data-theme="night"] .input,
+    html[data-theme="night"] .select,
+    html[data-theme="night"] .textarea,
+    html[data-theme="night"] .filter-scroll-row .select,
+    html[data-theme="night"] .filter-search-wrap .input {
+      background: rgba(11, 20, 16, 0.72);
+      border-color: rgba(229, 193, 123, 0.26);
+      color: #F6F2EA;
+    }
+    html[data-theme="night"] .select option,
+    html[data-theme="night"] .font-select option {
+      background: #0B1410;
+      color: #F6F2EA;
+    }
+    html[data-theme="night"] input[type="date"],
+    html[data-theme="night"] input[type="datetime-local"] {
+      color-scheme: dark;
+    }
+    html[data-theme="night"] .card[style*="#FFF9F2"],
+    html[data-theme="night"] .card[style*="#FFF9F9"],
+    html[data-theme="night"] .card[style*="#F5F9F4"] {
+      background: rgba(17, 29, 24, 0.75) !important;
+    }
+    html[data-theme="night"] .pill[style*="background:rgba(255,254,250,0.75)"] {
+      background: rgba(34, 73, 55, 0.48) !important;
+    }
+    html[data-theme="night"] .btn-danger {
+      background: rgba(185, 28, 28, 0.24);
+      color: #FCA5A5;
+      border: 1px solid rgba(248, 113, 113, 0.35);
+    }
   </style>
 </head>
 <body>
+  <canvas id="shiyu-bg-canvas" aria-hidden="true"></canvas>
   <!-- 首訪即時進場動畫遮罩（置於 body 最頂端，防止先閃出載入中畫面） -->
   <div id="shiyu-intro-overlay" class="shiyu-intro-overlay">
     <canvas class="shiyu-intro-canvas" id="shiyu-intro-canvas"></canvas>
@@ -1211,6 +1454,7 @@
       </nav>
 
       <div class="top-actions">
+        <button type="button" class="theme-switch-btn" id="theme-toggle-btn" title="切換星夜森林 / 日光亞麻模式">🌙 星夜</button>
         <select class="font-select" id="font-size-select" data-font-scale-select title="調整整體閱讀字體大小" aria-label="調整字體大小">
           <option value="0.9">字體：較小</option>
           <option value="1" selected>字體：標準</option>
@@ -11184,6 +11428,277 @@
             msgEl.textContent = '初始化發生錯誤：' + (err && err.message ? err.message : err);
           }
         }
+      })();
+      /* === 室嶼 SHIYU：極光光暈 × 共鳴粒子 × 互動漣漪 × 文字區智慧避讓 === */
+      (function initShiyuAmbientCanvas() {
+        const THEME_KEY = 'shiyu_theme_v1';
+        const rootEl = document.documentElement;
+        const themeBtn = document.getElementById('theme-toggle-btn');
+
+        let savedTheme = 'night';
+        try {
+          const t = localStorage.getItem(THEME_KEY);
+          if (t === 'day' || t === 'night') savedTheme = t;
+        } catch (e) {}
+
+        function applyTheme(t) {
+          rootEl.setAttribute('data-theme', t);
+          if (themeBtn) themeBtn.textContent = t === 'night' ? '🌙 星夜' : '☀️ 日光';
+          try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+        }
+        applyTheme(savedTheme);
+
+        if (themeBtn) {
+          themeBtn.addEventListener('click', () => {
+            const next = rootEl.getAttribute('data-theme') === 'day' ? 'night' : 'day';
+            applyTheme(next);
+          });
+        }
+
+        const bgCanvas = document.getElementById('shiyu-bg-canvas');
+        if (!bgCanvas || !bgCanvas.getContext) return;
+        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduceMotion) return;
+
+        const ctx = bgCanvas.getContext('2d');
+        let w = 0, h = 0, dpr = 1;
+        let pointer = { x: -999, y: -999 };
+        const ripples = [];
+        let particles = [];
+        let protectedRects = [];
+
+        function isDayTheme() {
+          return rootEl.getAttribute('data-theme') === 'day';
+        }
+
+        function updateProtectedRects() {
+          const els = document.querySelectorAll('.card, .help-card, .studio-card, .collab-card');
+          const next = [];
+          for (let i = 0; i < els.length; i++) {
+            const r = els[i].getBoundingClientRect();
+            if (r.width > 0 && r.height > 0 && r.bottom >= 0 && r.top <= h) {
+              next.push(r);
+            }
+          }
+          protectedRects = next;
+        }
+
+        function getReadDimFactor(x, y) {
+          for (let i = 0; i < protectedRects.length; i++) {
+            const r = protectedRects[i];
+            if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+              return 0.22;
+            }
+          }
+          return 1;
+        }
+
+        function initParticles() {
+          const count = w < 640 ? 30 : 54;
+          particles = Array.from({ length: count }, (_, i) => {
+            const z = 0.45 + Math.random() * 0.85;
+            return {
+              x: Math.random() * w,
+              y: Math.random() * h,
+              vx: (Math.random() - 0.5) * 0.36 * z,
+              vy: (Math.random() - 0.5) * 0.36 * z,
+              r: (1.1 + Math.random() * 1.8) * z,
+              gold: i % 3 === 0,
+              ivory: i % 3 === 1,
+              energy: 0
+            };
+          });
+        }
+
+        function resizeBg() {
+          dpr = Math.min(2, window.devicePixelRatio || 1);
+          w = window.innerWidth;
+          h = window.innerHeight;
+          bgCanvas.width = Math.round(w * dpr);
+          bgCanvas.height = Math.round(h * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          initParticles();
+          updateProtectedRects();
+        }
+
+        let lastMove = 0;
+        function spawnRipple(x, y, strong) {
+          ripples.push({
+            x, y,
+            r: strong ? 10 : 6,
+            maxR: strong ? 230 : 120,
+            speed: strong ? 2.5 : 1.6,
+            alpha: strong ? 0.48 : 0.22,
+            strong
+          });
+          if (ripples.length > 10) ripples.shift();
+        }
+
+        window.addEventListener('pointermove', (e) => {
+          pointer.x = e.clientX;
+          pointer.y = e.clientY;
+          const now = performance.now();
+          if (now - lastMove > 145) {
+            lastMove = now;
+            spawnRipple(e.clientX, e.clientY, false);
+          }
+        }, { passive: true });
+
+        window.addEventListener('pointerdown', (e) => {
+          if (e.target && e.target.closest('button, a, select, input, textarea, label')) return;
+          spawnRipple(e.clientX, e.clientY, true);
+        }, { passive: true });
+
+        function drawGlowOrb(x, y, radius, inner, outer) {
+          const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
+          g.addColorStop(0, inner);
+          g.addColorStop(0.5, outer);
+          g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x, y, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        let frameTick = 0;
+        function renderBg(time) {
+          if (document.hidden) {
+            requestAnimationFrame(renderBg);
+            return;
+          }
+          frameTick++;
+          if (frameTick % 6 === 0) updateProtectedRects();
+
+          ctx.clearRect(0, 0, w, h);
+          const t = time * 0.00045;
+          const day = isDayTheme();
+
+          ctx.save();
+          if (!day) ctx.globalCompositeOperation = 'lighter';
+          drawGlowOrb(
+            w * (0.28 + Math.sin(t) * 0.12),
+            h * (0.32 + Math.cos(t * 0.8) * 0.1),
+            Math.max(w, h) * 0.46,
+            day ? 'rgba(230, 237, 227, 0.7)' : 'rgba(45, 106, 79, 0.24)',
+            day ? 'rgba(230, 237, 227, 0.2)' : 'rgba(34, 73, 55, 0.06)'
+          );
+          drawGlowOrb(
+            w * (0.74 + Math.cos(t * 0.9) * 0.12),
+            h * (0.68 + Math.sin(t * 0.7) * 0.12),
+            Math.max(w, h) * 0.42,
+            day ? 'rgba(243, 230, 216, 0.65)' : 'rgba(200, 158, 76, 0.18)',
+            day ? 'rgba(243, 230, 216, 0.15)' : 'rgba(200, 158, 76, 0.04)'
+          );
+          drawGlowOrb(
+            w * (0.50 + Math.sin(t * 1.1 + 1.5) * 0.14),
+            h * (0.22 + Math.cos(t * 0.6) * 0.1),
+            Math.max(w, h) * 0.34,
+            day ? 'rgba(200, 158, 76, 0.12)' : 'rgba(243, 230, 216, 0.10)',
+            'rgba(200, 158, 76, 0.02)'
+          );
+          ctx.restore();
+
+          for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            if (p.x < -15) p.x = w + 15;
+            if (p.x > w + 15) p.x = -15;
+            if (p.y < -15) p.y = h + 15;
+            if (p.y > h + 15) p.y = -15;
+
+            p.energy *= 0.94;
+            for (let r = 0; r < ripples.length; r++) {
+              const rp = ripples[r];
+              if (Math.abs(Math.hypot(p.x - rp.x, p.y - rp.y) - rp.r) < 18) {
+                p.energy = Math.max(p.energy, rp.strong ? 1 : 0.6);
+              }
+            }
+
+            const dim = getReadDimFactor(p.x, p.y);
+            const dMouse = Math.hypot(p.x - pointer.x, p.y - pointer.y);
+            if (dMouse < 140) {
+              const la = (1 - dMouse / 140) * (day ? 0.14 : 0.22) * dim;
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(pointer.x, pointer.y);
+              ctx.strokeStyle = day
+                ? `rgba(154, 91, 44, ${la.toFixed(3)})`
+                : `rgba(229, 193, 123, ${la.toFixed(3)})`;
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            }
+
+            for (let j = i + 1; j < particles.length; j++) {
+              const q = particles[j];
+              const dist = Math.hypot(p.x - q.x, p.y - q.y);
+              if (dist < 110) {
+                const midDim = Math.min(dim, getReadDimFactor(q.x, q.y));
+                const alpha = (1 - dist / 110) * ((day ? 0.06 : 0.085) + (p.energy + q.energy) * 0.11) * midDim;
+                ctx.beginPath();
+                ctx.moveTo(p.x, p.y);
+                ctx.lineTo(q.x, q.y);
+                ctx.strokeStyle = day
+                  ? `rgba(34, 73, 55, ${alpha.toFixed(3)})`
+                  : `rgba(168, 216, 190, ${alpha.toFixed(3)})`;
+                ctx.lineWidth = 0.85;
+                ctx.stroke();
+              }
+            }
+
+            const radius = p.r + p.energy * 2;
+            const haloAlpha = ((day ? 0.08 : 0.13) + p.energy * 0.3) * dim;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, radius * 3.1, 0, Math.PI * 2);
+            ctx.fillStyle = day
+              ? `rgba(200, 158, 76, ${haloAlpha.toFixed(3)})`
+              : p.gold
+                ? `rgba(229, 193, 123, ${(haloAlpha * 0.85).toFixed(3)})`
+                : `rgba(168, 216, 190, ${haloAlpha.toFixed(3)})`;
+            ctx.fill();
+
+            const coreAlpha = (day ? 0.42 : 0.85) * dim;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+            if (day) {
+              ctx.fillStyle = p.gold
+                ? `rgba(154, 91, 44, ${coreAlpha.toFixed(3)})`
+                : `rgba(34, 73, 55, ${(coreAlpha * 0.8).toFixed(3)})`;
+            } else {
+              ctx.fillStyle = p.energy > 0.35
+                ? `rgba(255, 245, 214, ${Math.min(1, coreAlpha + 0.15).toFixed(3)})`
+                : p.gold
+                  ? `rgba(229, 193, 123, ${coreAlpha.toFixed(3)})`
+                  : p.ivory
+                    ? `rgba(246, 242, 234, ${(coreAlpha * 0.9).toFixed(3)})`
+                    : `rgba(168, 216, 190, ${coreAlpha.toFixed(3)})`;
+            }
+            ctx.fill();
+          }
+
+          for (let i = ripples.length - 1; i >= 0; i--) {
+            const rp = ripples[i];
+            rp.r += rp.speed;
+            const a = Math.max(0, rp.alpha * (1 - rp.r / rp.maxR) * (day ? 0.6 : 0.85));
+            ctx.beginPath();
+            ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+            if (day) {
+              ctx.strokeStyle = rp.strong ? `rgba(154, 91, 44, ${a.toFixed(3)})` : `rgba(34, 73, 55, ${a.toFixed(3)})`;
+            } else {
+              ctx.strokeStyle = rp.strong ? `rgba(229, 193, 123, ${a.toFixed(3)})` : `rgba(168, 216, 190, ${a.toFixed(3)})`;
+            }
+            ctx.lineWidth = rp.strong ? 1.5 : 1;
+            ctx.stroke();
+            if (rp.r >= rp.maxR) ripples.splice(i, 1);
+          }
+
+          requestAnimationFrame(renderBg);
+        }
+
+        window.addEventListener('resize', resizeBg);
+        window.addEventListener('scroll', updateProtectedRects, { passive: true });
+        resizeBg();
+        requestAnimationFrame(renderBg);
       })();
     })();
   </script>
