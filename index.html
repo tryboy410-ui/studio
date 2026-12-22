@@ -1578,6 +1578,8 @@
     })();
   </script>
 
+  <canvas id="shiyu-bg-canvas"></canvas>
+  <header class="topbar">
   <header class="topbar">
     <div class="topbar-inner">
       <button class="brand" data-action="go-tab" data-tab="home" aria-label="室嶼 SHIYU 首頁">
@@ -11654,8 +11656,6 @@
       applyTheme(next);
     });
   }
-})();
-        }
 
         const bgCanvas = document.getElementById('shiyu-bg-canvas');
         if (!bgCanvas || !bgCanvas.getContext) return;
