@@ -207,10 +207,6 @@
       display: block;
       border-radius: 6px;
     }
-    .brand-title {
-      font-size: calc(var(--fs-brand) * var(--font-scale));
-      font-weight: 700; letter-spacing: 0.08em; line-height: 1.2;
-    }
 
     .nav-links { display: none; gap: 16px; align-items: center; }
     @media (min-width: 768px) { .nav-links { display: flex; } }
@@ -1128,11 +1124,6 @@
       font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; justify-content: center;
     }
     .fs-step-btn:hover { border-color: var(--forest); color: var(--forest); }
-    .fs-tag-badge {
-      display: inline-flex; align-items: center; justify-content: center;
-      padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700;
-      background: var(--forest); color: #fff; margin-right: 4px;
-    }
     .preview-pane-label {
       font-size: 11px; font-weight: 700; color: var(--forest);
       margin-bottom: 8px; display: flex; align-items: center; gap: 6px;
@@ -1155,248 +1146,7 @@
       z-index: 99; box-shadow: 0 6px 18px rgba(0,0,0,0.2);
     }
     .hidden { display: none !important; }
-    /* === 室嶼 SHIYU：星夜森林全透明＋智慧避讓主題 === */
-    #shiyu-bg-canvas {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 0;
-      pointer-events: none;
-    }
-    .container, .site-footer {
-      position: relative;
-      z-index: 2;
-    }
 
-    .theme-switch-btn {
-      padding: 6px 11px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-      background: var(--peach);
-      border: 1px solid var(--hairline);
-      color: var(--bronze);
-      cursor: pointer;
-      transition: opacity 0.15s, transform 0.1s;
-    }
-    .theme-switch-btn:active { transform: scale(0.98); }
-
-    html[data-theme="night"] {
-      --linen: #0B1410;
-      --ivory: #111D18;
-      --sand: #16251F;
-      --sage: rgba(34, 73, 55, 0.48);
-      --peach: rgba(200, 158, 76, 0.18);
-      --olive: #15221C;
-      --ink: #F6F2EA;
-      --muted: #B6C2BA;
-      --hairline: rgba(229, 193, 123, 0.24);
-    }
-
-    html[data-theme="night"] body {
-      background: radial-gradient(circle at 50% 20%, #14221C 0%, #0B1410 68%, #070D0A 100%);
-      background-color: #0B1410;
-      color: var(--ink);
-    }
-
-    /* 開頭進場動畫結束改為平滑融入深色（不閃白光） */
-    html[data-theme="night"] .shiyu-intro-whiteout {
-      background: radial-gradient(circle at 50% 50%, rgba(11, 20, 16, 0.96) 0%, rgba(7, 13, 10, 0.92) 100%);
-    }
-
-    /* 導覽列與底部導覽列使用微透深色玻璃，避免捲動時文字重疊 */
-    html[data-theme="night"] .topbar {
-      background: rgba(11, 20, 16, 0.82);
-      border-bottom-color: var(--hairline);
-    }
-    html[data-theme="night"] .bottom-nav {
-      background: rgba(11, 20, 16, 0.9);
-      border-top-color: var(--hairline);
-    }
-
-    /* Logo 自動轉為深色背景可讀配色（若 logo.png 為白底圖片可移除下方 filter 這行） */
-    html[data-theme="night"] .brand-logo-img {
-      filter: brightness(0) invert(0.95);
-    }
-    html[data-theme="night"] .brand-logo-svg path[fill="#232220"],
-    html[data-theme="night"] .brand-logo-svg text[fill="#232220"] {
-      fill: #F6F2EA;
-    }
-    html[data-theme="night"] .brand-logo-svg path[fill="#B6864E"] {
-      fill: #C89E4C;
-    }
-
-    /* 核心：前台所有卡片與文字框設為全透明，讓背景極光與粒子穿透 */
-    html[data-theme="night"] .card,
-    html[data-theme="night"] .origin-card,
-    html[data-theme="night"] .help-card,
-    html[data-theme="night"] .help-card-head,
-    html[data-theme="night"] .studio-card,
-    html[data-theme="night"] .collab-card {
-      background: transparent;
-      border-color: rgba(229, 193, 123, 0.24);
-      text-shadow: 0 1px 10px rgba(5, 9, 8, 0.96);
-      box-shadow: none;
-    }
-    html[data-theme="night"] .card:hover,
-    html[data-theme="night"] .studio-card:hover,
-    html[data-theme="night"] .collab-card:hover {
-      border-color: rgba(229, 193, 123, 0.48);
-    }
-    html[data-theme="night"] .help-item,
-    html[data-theme="night"] .studio-saved-row,
-    html[data-theme="night"] .collab-footer {
-      border-color: rgba(246, 242, 234, 0.12);
-    }
-    html[data-theme="night"] .collab-includes-preview,
-    html[data-theme="night"] .comment-item,
-    html[data-theme="night"] .comment-form-box,
-    html[data-theme="night"] .compare-suggest-box,
-    html[data-theme="night"] .collab-include-card-row {
-      background: rgba(11, 20, 16, 0.35);
-      border-color: rgba(229, 193, 123, 0.2);
-    }
-    html[data-theme="night"] .collab-linked-mini {
-      background: rgba(200, 158, 76, 0.1);
-      border-color: rgba(229, 193, 123, 0.28);
-    }
-    html[data-theme="night"] .collab-linked-mini:hover {
-      background: rgba(200, 158, 76, 0.18);
-    }
-
-    /* 彈窗與懸浮比較列維持深色微透底，防止背後頁面文字疊字 */
-    html[data-theme="night"] .modal-box,
-    html[data-theme="night"] .modal-head {
-      background: rgba(11, 20, 16, 0.94);
-      backdrop-filter: blur(12px);
-    }
-    @media (min-width: 768px) {
-      html[data-theme="night"] .compare-dock {
-        background: rgba(11, 20, 16, 0.94);
-        border-color: rgba(229, 193, 123, 0.5);
-        color: var(--ink);
-      }
-    }
-
-    /* 深色模式文字、標籤與按鈕對比修正（保留原本 forest 按鈕深綠底＋白字） */
-    html[data-theme="night"] .nav-btn.active {
-      color: #E5C17B;
-      border-bottom-color: #E5C17B;
-    }
-    html[data-theme="night"] .bottom-nav button.active,
-    html[data-theme="night"] .footer-stats,
-    html[data-theme="night"] .studio-price,
-    html[data-theme="night"] .price-regular,
-    html[data-theme="night"] .help-card-title,
-    html[data-theme="night"] .help-num,
-    html[data-theme="night"] .comment-author,
-    html[data-theme="night"] .studio-comment-btn,
-    html[data-theme="night"] .collab-partner-chip,
-    html[data-theme="night"] .service-action-hint,
-    html[data-theme="night"] .compare-notice,
-    html[data-theme="night"] .compare-dock-title,
-    html[data-theme="night"] .compare-dock-chip,
-    html[data-theme="night"] .admin-badge,
-    html[data-theme="night"] .admin-site-group-title,
-    html[data-theme="night"] .preview-pane-label,
-    html[data-theme="night"] .pill-sage,
-    html[data-theme="night"] .btn-sage,
-    html[data-theme="night"] [style*="color:var(--forest)"] {
-      color: #A8D8BE !important;
-    }
-    html[data-theme="night"] .pill-peach,
-    html[data-theme="night"] .btn-peach,
-    html[data-theme="night"] .theme-switch-btn,
-    html[data-theme="night"] .price-deal,
-    html[data-theme="night"] .promo-tag,
-    html[data-theme="night"] .collab-save-badge,
-    html[data-theme="night"] .studio-saved-row.is-saved .studio-saved-count {
-      color: #E5C17B !important;
-    }
-    html[data-theme="night"] .btn-forest {
-      border: 1px solid rgba(229, 193, 123, 0.42);
-    }
-    html[data-theme="night"] .help-dot { background: #E5C17B; }
-    html[data-theme="night"] .studio-cert-tag,
-    html[data-theme="night"] .studio-compare-btn {
-      background: rgba(11, 20, 16, 0.82);
-      color: #E5C17B;
-      border-color: rgba(229, 193, 123, 0.38);
-    }
-    html[data-theme="night"] .studio-compare-btn.active {
-      background: var(--forest);
-      color: #fff;
-    }
-    html[data-theme="night"] .service-item-row:hover {
-      background: rgba(229, 193, 123, 0.08);
-    }
-    html[data-theme="night"] .service-promo-banner {
-      background: rgba(200, 158, 76, 0.14);
-      border-color: rgba(229, 193, 123, 0.35);
-      color: #F3D999;
-    }
-    html[data-theme="night"] .promo-tag {
-      background: rgba(200, 158, 76, 0.16);
-      border-color: rgba(229, 193, 123, 0.38);
-    }
-    html[data-theme="night"] .collab-save-badge {
-      background: rgba(11, 20, 16, 0.86);
-      border-color: rgba(229, 193, 123, 0.4);
-    }
-
-    /* 接單燈號在暗色模式的清楚配色 */
-    html[data-theme="night"] .order-light-open {
-      background: rgba(22, 163, 74, 0.18);
-      color: #86EFAC;
-      border-color: rgba(74, 222, 128, 0.35);
-    }
-    html[data-theme="night"] .order-light-selective {
-      background: rgba(217, 119, 6, 0.18);
-      color: #FDE68A;
-      border-color: rgba(251, 191, 36, 0.35);
-    }
-    html[data-theme="night"] .order-light-paused {
-      background: rgba(220, 38, 38, 0.18);
-      color: #FCA5A5;
-      border-color: rgba(248, 113, 113, 0.35);
-    }
-    html[data-theme="night"] .order-status-panel.is-open { background: rgba(22, 163, 74, 0.12); border-color: rgba(74, 222, 128, 0.28); }
-    html[data-theme="night"] .order-status-panel.is-selective { background: rgba(217, 119, 6, 0.12); border-color: rgba(251, 191, 36, 0.28); }
-    html[data-theme="night"] .order-status-panel.is-paused { background: rgba(220, 38, 38, 0.12); border-color: rgba(248, 113, 113, 0.28); }
-
-    /* 輸入框與後台暗色修正 */
-    html[data-theme="night"] .input,
-    html[data-theme="night"] .select,
-    html[data-theme="night"] .textarea,
-    html[data-theme="night"] .filter-scroll-row .select,
-    html[data-theme="night"] .filter-search-wrap .input {
-      background: rgba(11, 20, 16, 0.72);
-      border-color: rgba(229, 193, 123, 0.26);
-      color: #F6F2EA;
-    }
-    html[data-theme="night"] .select option,
-    html[data-theme="night"] .font-select option {
-      background: #0B1410;
-      color: #F6F2EA;
-    }
-    html[data-theme="night"] input[type="date"],
-    html[data-theme="night"] input[type="datetime-local"] {
-      color-scheme: dark;
-    }
-    html[data-theme="night"] .card[style*="#FFF9F2"],
-    html[data-theme="night"] .card[style*="#FFF9F9"],
-    html[data-theme="night"] .card[style*="#F5F9F4"] {
-      background: rgba(17, 29, 24, 0.75) !important;
-    }
-    html[data-theme="night"] .pill[style*="background:rgba(255,254,250,0.75)"] {
-      background: rgba(34, 73, 55, 0.48) !important;
-    }
-    html[data-theme="night"] .btn-danger {
-      background: rgba(185, 28, 28, 0.24);
-      color: #FCA5A5;
-      border: 1px solid rgba(248, 113, 113, 0.35);
-    }
     /* === X1 雙層懸空流金框（55% 平衡光澤 ＋ 照片反光開） === */
     :root {
       --x1-card: #FFFEFA;
@@ -1407,38 +1157,12 @@
       --x1-moat-sage: rgba(220, 234, 216, 0.66);
       --x1-moat-peach: rgba(244, 225, 202, 0.66);
     }
-    html[data-theme="night"] {
-      --x1-card: #101F19;
-      --x1-rim-base: rgba(229, 193, 123, 0.28);
-      --x1-inner-line: rgba(229, 193, 123, 0.26);
-      --x1-shadow: rgba(0, 0, 0, 0.72);
-      --x1-moat-bg: rgba(20, 38, 30, 0.54);
-      --x1-moat-sage: rgba(26, 62, 46, 0.50);
-      --x1-moat-peach: rgba(98, 70, 28, 0.36);
-    }
-    html[data-theme="night"] .card,
-    html[data-theme="night"] .origin-card,
-    html[data-theme="night"] .help-card,
-    html[data-theme="night"] .studio-card,
-    html[data-theme="night"] .collab-card {
-      background: var(--x1-card);
-      border-color: var(--x1-inner-line);
-    }
-    html[data-theme="night"] .help-card-head {
-      background: rgba(22, 38, 31, 0.72);
-    }
 
     /* 背景柔光 */
     body {
       background-image:
         radial-gradient(circle at 18% 12%, rgba(226, 236, 222, 0.65) 0%, transparent 45%),
         radial-gradient(circle at 84% 82%, rgba(242, 222, 196, 0.65) 0%, transparent 45%);
-    }
-    html[data-theme="night"] body {
-      background-image:
-        radial-gradient(circle at 18% 12%, rgba(34, 73, 55, 0.34) 0%, transparent 48%),
-        radial-gradient(circle at 84% 82%, rgba(212, 155, 56, 0.14) 0%, transparent 48%),
-        radial-gradient(circle at 50% 20%, #14221C 0%, #0B1410 68%, #070D0A 100%);
     }
 
     @keyframes shineSweepLR { 0% { transform: translateX(-100%); } 100% { transform: translateX(220%); } }
@@ -1484,9 +1208,6 @@
       background: linear-gradient(248deg, transparent 18%, rgba(46,108,78,0.65) 36%, #D4A446 46%, #FFF9E8 50%, #8EDBB3 55%, rgba(46,108,78,0.60) 65%, transparent 82%);
       animation: shineSweepRL 6.2s ease-in-out infinite;
     }
-    html[data-theme="night"] .sweep-lr::before {
-      background: linear-gradient(112deg, transparent 18%, rgba(212,155,56,0.50) 36%, #EED086 46%, #FFFBF0 50%, #EED086 54%, rgba(212,155,56,0.45) 64%, transparent 82%);
-    }
 
     .glass-spacer {
       position: relative; z-index: 2; height: 100%;
@@ -1498,9 +1219,6 @@
     @media (min-width: 640px) { .glass-spacer { padding: 7px; } }
     .glass-spacer.moat-sage { background: var(--x1-moat-sage); }
     .glass-spacer.moat-peach { background: var(--x1-moat-peach); }
-    html[data-theme="night"] .glass-spacer {
-      box-shadow: inset 0 1px 1px rgba(255,248,220,0.20), inset 0 -1px 2px rgba(0,0,0,0.52);
-    }
 
     .glass-spacer::after {
       content: ""; position: absolute; inset: 0; width: 95%; z-index: 1; pointer-events: none; opacity: 0.48;
@@ -1527,12 +1245,6 @@
       border-radius: 13px;
       border: 1px solid var(--x1-inner-line);
       box-shadow: 0 8px 20px -4px var(--x1-shadow), 0 2px 5px rgba(0,0,0,0.05), inset 0 1px 0 rgba(255,255,255,0.95);
-    }
-    html[data-theme="night"] .glass-spacer > .card,
-    html[data-theme="night"] .glass-spacer > .help-card,
-    html[data-theme="night"] .glass-spacer > .studio-card,
-    html[data-theme="night"] .glass-spacer > .collab-card {
-      box-shadow: 0 12px 26px -4px rgba(0,0,0,0.80), inset 0 1px 0 rgba(255,248,220,0.14);
     }
     .glass-spacer > .studio-card:hover,
     .glass-spacer > .collab-card:hover { transform: none; box-shadow: 0 8px 20px -4px var(--x1-shadow); }
@@ -1578,8 +1290,6 @@
     })();
   </script>
 
-  <canvas id="shiyu-bg-canvas"></canvas>
-  <header class="topbar">
   <header class="topbar">
     <div class="topbar-inner">
       <button class="brand" data-action="go-tab" data-tab="home" aria-label="室嶼 SHIYU 首頁">
@@ -1603,7 +1313,7 @@
       </nav>
 
       <div class="top-actions">
-          <select class="font-select" id="font-size-select" data-font-scale-select title="調整整體閱讀字體大小" aria-label="調整字體大小">
+        <select class="font-select" id="font-size-select" data-font-scale-select title="調整整體閱讀字體大小" aria-label="調整字體大小">
           <option value="0.9">字體：較小</option>
           <option value="1" selected>字體：標準</option>
           <option value="1.15">字體：偏大</option>
@@ -2220,7 +1930,8 @@
         const styleAttr = remMs <= 7 * 86400000 ? 'background:#FEF3C7; color:var(--bronze);' : '';
         return `<span class="pill pill-sage" style="${styleAttr}" data-expire-countdown="${esc(s.listingExpiresAt)}" data-expire-type="${esc(s.paymentStatus)}" data-expire-state="active">${typeLabel} ・ 到期 ${esc(formatDateTimeDisplay(s.listingExpiresAt))}（剩 ${formatCountdownParts(remMs)}）</span>`;
       }
-    const DISCOUNT_OPTIONS = [
+
+      const DISCOUNT_OPTIONS = [
         { rate: 1, label: '原價（不打折）', short: '' },
         { rate: 0.95, label: '9.5 折', short: '9.5折' },
         { rate: 0.9, label: '9 折', short: '9折' },
@@ -2334,7 +2045,6 @@
         '連江': ['南竿鄉', '北竿鄉', '莒光鄉', '東引鄉']
       };
 
-      const STYLES = ['法式簡約', '森系自然', '韓系簡約', '極簡侘寂'];
       const COLLAB_TAGS = ['雙店聯名', '節慶限定', '婚禮聯名', '限量企劃'];
 
       function cityLabel(c) { return CITY_LABELS[c] || c; }
@@ -2445,7 +2155,6 @@
         stats: { totalViews: 0, todayViews: 0, todayDate: '', showPublic: true },
         site: {
           brandName: '室嶼 SHIYU',
-          brandSub: '',
           navHome: '首頁',
           navExplore: '探索',
           navCollab: '合作',
@@ -2466,7 +2175,6 @@
           requestsSub: '在探索工作室找不到完全符合需求的嗎？把你想找的作品或客製需求寫下來，讓合適的獨立工作室主動聯繫您。',
           historyTitle: '歷史紀錄',
           historySub: '集中管理您在本站送出的紀錄（進駐申請與管理、跨店合作與客製需求）。',
-          inquiriesTitle: '我的預約詢問紀錄',
           defaultDiscountRate: 0.9,
           promoBannerText: '透過「室嶼 SHIYU」完成預約並消費，結帳即享 9 折專屬優惠',
           heroLine1: '好作品值得被看見，',
@@ -2536,7 +2244,6 @@
         myCollabApplications: [],
         myComments: [],
         myRequests: [],
-        localHiddenCommentIds: [],
         localHiddenRequestIds: [],
         isPasscodeProtected: false,
         syncPasscode: '',
@@ -2545,7 +2252,7 @@
         savedUpdatedAtMs: 0,
         vaultTombstones: { apps: {}, collabs: {}, requests: {}, comments: {} }
       };
-    function createEmptyPersonalState() {
+            function createEmptyPersonalState() {
         return {
           savedIds: [],
           compareIds: [],
@@ -2553,7 +2260,6 @@
           myCollabApplications: [],
           myComments: [],
           myRequests: [],
-          localHiddenCommentIds: [],
           localHiddenRequestIds: [],
           syncPasscode: '',
           syncPasscodeHash: '',
@@ -2576,7 +2282,6 @@
             myCollabApplications: sanitizeSentCollabApplications(p.myCollabApplications),
             myComments: sanitizeSentComments(p.myComments),
             myRequests: sanitizeRequestsList(p.myRequests, true),
-            localHiddenCommentIds: rawArrClean(p.localHiddenCommentIds),
             localHiddenRequestIds: rawArrClean(p.localHiddenRequestIds),
             syncPasscode: cleanText(p.syncPasscode || '', 40),
             syncPasscodeHash: cleanText(p.syncPasscodeHash || '', 120),
@@ -2599,7 +2304,6 @@
               myCollabApplications: Array.isArray(state.myCollabApplications) ? state.myCollabApplications : [],
               myComments: Array.isArray(state.myComments) ? state.myComments : [],
               myRequests: Array.isArray(state.myRequests) ? state.myRequests : [],
-              localHiddenCommentIds: Array.isArray(state.localHiddenCommentIds) ? state.localHiddenCommentIds : [],
               localHiddenRequestIds: Array.isArray(state.localHiddenRequestIds) ? state.localHiddenRequestIds : [],
               syncPasscode: state.syncPasscode || '',
               syncPasscodeHash: state.syncPasscodeHash || '',
@@ -2959,7 +2663,6 @@
           myCollabApplications: sanitizeSentCollabApplications(raw.myCollabApplications),
           myComments: sanitizeSentComments(raw.myComments),
           myRequests: sanitizeRequestsList(raw.myRequests, true),
-          localHiddenCommentIds: rawArrClean(raw.localHiddenCommentIds),
           localHiddenRequestIds: rawArrClean(raw.localHiddenRequestIds),
           isPasscodeProtected: Boolean(raw.isPasscodeProtected),
           syncPasscode: cleanText(raw.syncPasscode || '', 40),
@@ -3104,7 +2807,6 @@
               myCollabApplications: sanitizeSentCollabApplications(parsed.myCollabApplications),
               myComments: sanitizeSentComments(parsed.myComments),
               myRequests: sanitizeRequestsList(parsed.myRequests, true),
-              localHiddenCommentIds: rawArrClean(parsed.localHiddenCommentIds),
               localHiddenRequestIds: rawArrClean(parsed.localHiddenRequestIds),
               syncPasscode: '',
               syncPasscodeHash: '',
@@ -3226,7 +2928,6 @@
       let portfolioManagerItems = [];
       let isPortfolioUploading = false;
       let isUnprotectingVault = false;
-      const MAX_APPLY_IMG_BYTES = MAX_PHOTO_BYTES;
       let adminLockTimer = null;
       let toastTimer = null;
       let supabaseClientCache = null;
@@ -3946,6 +3647,7 @@
           return { ok: false, message: '雲端驗證連線失敗，請稍後再試' };
         }
       }
+
       function getLocalAdminHash() { try { return localStorage.getItem(LOCAL_ADMIN_HASH_KEY) || ''; } catch (e) { return ''; } }
       function setLocalAdminHash(h) { try { localStorage.setItem(LOCAL_ADMIN_HASH_KEY, String(h || '')); } catch (e) {} }
       function getLocalSessionAuth() {
@@ -4902,8 +4604,7 @@
           }
         }
       }
-
-      function buildLineUrl(studio) {
+          function buildLineUrl(studio) {
         const custom = studio && studio.lineUrl ? String(studio.lineUrl).trim() : '';
         if (custom) return safeHrefUrl(/^https?:\/\//i.test(custom) ? custom : 'https://' + custom);
         const raw = studio && studio.line ? String(studio.line).trim() : '';
@@ -5514,7 +5215,8 @@
           </div>
         `;
       }
-        function renderFront() {
+
+      function renderFront() {
         const main = document.getElementById('main-content');
         if (!main) return;
         const st = state.site;
@@ -6127,7 +5829,7 @@
             </section>
           `;
         }
-          applyX1Frames();
+        applyX1Frames();
       }
 
       function renderAdminStudioForm() {
@@ -6358,6 +6060,7 @@
           </div>
         `;
       }
+
       function renderAdmin() {
         const main = document.getElementById('main-content');
         if (!main) return;
@@ -6763,10 +6466,9 @@
                   <div><label class="label"><span data-site-nav-label="navSaved">${lblSaved}</span>頁標題</label><input class="input" name="savedTitle" value="${esc(s.savedTitle)}" /></div>
                   <div><label class="label"><span data-site-nav-label="navSaved">${lblSaved}</span>頁副標</label><input class="input" name="savedSub" value="${esc(s.savedSub)}" /></div>
                 </div>
-                <div class="grid-3">
+                <div class="grid-2">
                   <div><label class="label"><span data-site-nav-label="navHistory">${lblHistory}</span>頁標題</label><input class="input" name="historyTitle" value="${esc(s.historyTitle || '歷史紀錄')}" /></div>
                   <div><label class="label"><span data-site-nav-label="navHistory">${lblHistory}</span>頁副標</label><input class="input" name="historySub" value="${esc(s.historySub || '')}" /></div>
-                  <div><label class="label">預約紀錄標題</label><input class="input" name="inquiriesTitle" value="${esc(s.inquiriesTitle)}" /></div>
                 </div>
               </div>
 
@@ -6909,8 +6611,7 @@
           ${bodyHTML}
         `;
       }
-
-      function applyX1Frames() {
+          function applyX1Frames() {
         if (viewMode !== 'front') return;
         const selector = [
           '#main-content > section.card',
@@ -6954,6 +6655,7 @@
           }
         });
       }
+
       function renderAll() {
         if (window.__SHIYU_BOOT_TIMER__) {
           clearTimeout(window.__SHIYU_BOOT_TIMER__);
@@ -6966,10 +6668,10 @@
         if (viewMode === 'admin' && isAdminAuthed) {
           renderAdmin();
         } else {
-       viewMode = 'front';
-       renderFront();
-       applyX1Frames();
-     }
+          viewMode = 'front';
+          renderFront();
+          applyX1Frames();
+        }
       }
 
       function updateExpireCountdowns() {
@@ -7466,6 +7168,7 @@
         lightboxIndex = (lightboxIndex + delta + lightboxImages.length) % lightboxImages.length;
         renderLightboxContent();
       }
+
       async function openEditSentAppModal(id) {
         const app = getMyApplications().find(x => x.id === id);
         if (!app) return;
@@ -8168,7 +7871,8 @@
         else if (frontTab === 'saved') renderFront();
         return true;
       }
-          window.addEventListener('hashchange', async () => {
+
+      window.addEventListener('hashchange', async () => {
         if (window.location.hash === lastHandledHash) return;
         lastHandledHash = window.location.hash;
         if (window.location.hash === '#admin') await verifyAdminAuthSession();
@@ -9389,6 +9093,7 @@
           }
         }
       });
+
       function updateAdminSocialPreview() {
         if (!draftStudio) return;
         const lineLink = document.getElementById('preview-line-link'), lineEmpty = document.getElementById('preview-line-empty');
@@ -9399,7 +9104,7 @@
           else { lineLink.href = '#'; lineLink.classList.add('hidden'); lineEmpty.classList.remove('hidden'); }
         }
         if (igLink && igEmpty) {
-          if (iUrl) { igLink.href = iUrl; igLink.classList.remove('hidden'); igEmpty.classList.remove('hidden'); igEmpty.classList.add('hidden'); }
+          if (iUrl) { igLink.href = iUrl; igLink.classList.remove('hidden'); igEmpty.classList.add('hidden'); }
           else { igLink.href = '#'; igLink.classList.add('hidden'); igEmpty.classList.remove('hidden'); }
         }
       }
@@ -9852,6 +9557,7 @@
           reader.readAsText(file);
         }
       });
+
       document.addEventListener('submit', async (e) => {
         e.preventDefault();
         const form = e.target;
@@ -10912,7 +10618,7 @@
             'brandName', 'navHome', 'navExplore', 'navCollab', 'navRequests', 'navProfile', 'navSaved', 'navHistory',
             'exploreTitle', 'exploreSub', 'collabTitle', 'collabSub',
             'requestsTitle', 'requestsSub', 'profileBadge', 'profileTitle', 'profileSub',
-            'savedTitle', 'savedSub', 'historyTitle', 'historySub', 'inquiriesTitle',
+            'savedTitle', 'savedSub', 'historyTitle', 'historySub',
             'promoBannerText', 'heroLine1', 'heroLine2', 'heroBadge', 'heroImg1', 'heroImg2', 'heroImg3',
             'nameOriginBadge', 'nameOriginTitle', 'nameOriginDesc',
             'whyBadge', 'whyTitle', 'whyDesc1', 'whyDesc2',
