@@ -1397,10 +1397,157 @@
       color: #FCA5A5;
       border: 1px solid rgba(248, 113, 113, 0.35);
     }
+    /* === X1 雙層懸空流金框（55% 平衡光澤 ＋ 照片反光開） === */
+    :root {
+      --x1-card: #FFFEFA;
+      --x1-rim-base: rgba(182, 134, 70, 0.30);
+      --x1-inner-line: rgba(182, 134, 70, 0.28);
+      --x1-shadow: rgba(58, 40, 18, 0.16);
+      --x1-moat-bg: rgba(242, 234, 220, 0.60);
+      --x1-moat-sage: rgba(220, 234, 216, 0.66);
+      --x1-moat-peach: rgba(244, 225, 202, 0.66);
+    }
+    html[data-theme="night"] {
+      --x1-card: #101F19;
+      --x1-rim-base: rgba(229, 193, 123, 0.28);
+      --x1-inner-line: rgba(229, 193, 123, 0.26);
+      --x1-shadow: rgba(0, 0, 0, 0.72);
+      --x1-moat-bg: rgba(20, 38, 30, 0.54);
+      --x1-moat-sage: rgba(26, 62, 46, 0.50);
+      --x1-moat-peach: rgba(98, 70, 28, 0.36);
+    }
+    html[data-theme="night"] .card,
+    html[data-theme="night"] .origin-card,
+    html[data-theme="night"] .help-card,
+    html[data-theme="night"] .studio-card,
+    html[data-theme="night"] .collab-card {
+      background: var(--x1-card);
+      border-color: var(--x1-inner-line);
+    }
+    html[data-theme="night"] .help-card-head {
+      background: rgba(22, 38, 31, 0.72);
+    }
+
+    /* 背景柔光 */
+    body {
+      background-image:
+        radial-gradient(circle at 18% 12%, rgba(226, 236, 222, 0.65) 0%, transparent 45%),
+        radial-gradient(circle at 84% 82%, rgba(242, 222, 196, 0.65) 0%, transparent 45%);
+    }
+    html[data-theme="night"] body {
+      background-image:
+        radial-gradient(circle at 18% 12%, rgba(34, 73, 55, 0.34) 0%, transparent 48%),
+        radial-gradient(circle at 84% 82%, rgba(212, 155, 56, 0.14) 0%, transparent 48%),
+        radial-gradient(circle at 50% 20%, #14221C 0%, #0B1410 68%, #070D0A 100%);
+    }
+
+    @keyframes shineSweepLR { 0% { transform: translateX(-100%); } 100% { transform: translateX(220%); } }
+    @keyframes shineSweepRL { 0% { transform: translateX(100%); } 100% { transform: translateX(-220%); } }
+
+    .x1-wrap {
+      position: relative;
+      min-width: 0;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @media (max-width: 767px) {
+      .x1-wrap.help-mobile-hidden,
+      .x1-wrap:has(.help-mobile-hidden) { display: none; }
+    }
+    @media (hover: hover) {
+      .x1-wrap:hover { transform: translateY(-4px); }
+    }
+
+    .gold-rim {
+      position: relative;
+      border-radius: 22px;
+      padding: 2.5px;
+      overflow: hidden;
+      background: var(--x1-rim-base);
+      box-shadow: 0 18px 40px -10px var(--x1-shadow), 0 5px 12px -4px rgba(0, 0, 0, 0.06);
+      transition: box-shadow 0.35s ease;
+      height: 100%;
+    }
+    @media (hover: hover) {
+      .x1-wrap:hover .gold-rim {
+        box-shadow: 0 24px 48px -10px var(--x1-shadow), 0 0 20px rgba(200, 146, 56, 0.22);
+      }
+    }
+
+    .gold-rim::before {
+      content: ""; position: absolute; inset: 0; width: 95%; z-index: 1; pointer-events: none; opacity: 0.62;
+    }
+    .sweep-lr::before {
+      background: linear-gradient(112deg, transparent 18%, rgba(176,118,38,0.72) 36%, #E2B04A 46%, #FFF9E8 50%, #E2B04A 54%, rgba(176,118,38,0.65) 64%, transparent 82%);
+      animation: shineSweepLR 5.8s ease-in-out infinite;
+    }
+    .sweep-rl::before {
+      background: linear-gradient(248deg, transparent 18%, rgba(46,108,78,0.65) 36%, #D4A446 46%, #FFF9E8 50%, #8EDBB3 55%, rgba(46,108,78,0.60) 65%, transparent 82%);
+      animation: shineSweepRL 6.2s ease-in-out infinite;
+    }
+    html[data-theme="night"] .sweep-lr::before {
+      background: linear-gradient(112deg, transparent 18%, rgba(212,155,56,0.50) 36%, #EED086 46%, #FFFBF0 50%, #EED086 54%, rgba(212,155,56,0.45) 64%, transparent 82%);
+    }
+
+    .glass-spacer {
+      position: relative; z-index: 2; height: 100%;
+      border-radius: 19.5px; padding: 6px; overflow: hidden;
+      background: var(--x1-moat-bg);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      box-shadow: inset 0 1px 1px rgba(255,255,255,0.85), inset 0 -1px 2px rgba(140,96,36,0.14);
+    }
+    @media (min-width: 640px) { .glass-spacer { padding: 7px; } }
+    .glass-spacer.moat-sage { background: var(--x1-moat-sage); }
+    .glass-spacer.moat-peach { background: var(--x1-moat-peach); }
+    html[data-theme="night"] .glass-spacer {
+      box-shadow: inset 0 1px 1px rgba(255,248,220,0.20), inset 0 -1px 2px rgba(0,0,0,0.52);
+    }
+
+    .glass-spacer::after {
+      content: ""; position: absolute; inset: 0; width: 95%; z-index: 1; pointer-events: none; opacity: 0.48;
+    }
+    .sweep-lr .glass-spacer::after {
+      background: linear-gradient(112deg, transparent 24%, rgba(212,155,56,0.34) 40%, rgba(255,250,234,0.90) 50%, rgba(226,176,74,0.38) 60%, transparent 76%);
+      animation: shineSweepLR 5.8s ease-in-out infinite;
+    }
+    .sweep-rl .glass-spacer::after {
+      background: linear-gradient(248deg, transparent 24%, rgba(124,208,164,0.36) 40%, rgba(255,250,234,0.90) 50%, rgba(226,176,74,0.38) 60%, transparent 76%);
+      animation: shineSweepRL 6.2s ease-in-out infinite;
+    }
+
+    .x1-d1::before, .x1-d1 .glass-spacer::after, .x1-d1 .thumb-shine { animation-delay: -0.9s; }
+    .x1-d2::before, .x1-d2 .glass-spacer::after, .x1-d2 .thumb-shine { animation-delay: -2.7s; }
+    .x1-d3::before, .x1-d3 .glass-spacer::after, .x1-d3 .thumb-shine { animation-delay: -4.2s; }
+
+    .glass-spacer > .card,
+    .glass-spacer > .help-card,
+    .glass-spacer > .studio-card,
+    .glass-spacer > .collab-card {
+      position: relative; z-index: 2; height: 100%;
+      background: var(--x1-card);
+      border-radius: 13px;
+      border: 1px solid var(--x1-inner-line);
+      box-shadow: 0 8px 20px -4px var(--x1-shadow), 0 2px 5px rgba(0,0,0,0.05), inset 0 1px 0 rgba(255,255,255,0.95);
+    }
+    html[data-theme="night"] .glass-spacer > .card,
+    html[data-theme="night"] .glass-spacer > .help-card,
+    html[data-theme="night"] .glass-spacer > .studio-card,
+    html[data-theme="night"] .glass-spacer > .collab-card {
+      box-shadow: 0 12px 26px -4px rgba(0,0,0,0.80), inset 0 1px 0 rgba(255,248,220,0.14);
+    }
+    .glass-spacer > .studio-card:hover,
+    .glass-spacer > .collab-card:hover { transform: none; box-shadow: 0 8px 20px -4px var(--x1-shadow); }
+
+    /* 照片反光開 */
+    .thumb-shine {
+      position: absolute; inset: 0; width: 95%; z-index: 1; pointer-events: none;
+      opacity: 0.18;
+      background: linear-gradient(112deg, transparent 35%, rgba(255, 255, 255, 0.85) 50%, transparent 65%);
+    }
+    .sweep-lr .thumb-shine { animation: shineSweepLR 5.8s ease-in-out infinite; }
+    .sweep-rl .thumb-shine { animation: shineSweepRL 6.2s ease-in-out infinite; }
   </style>
 </head>
 <body>
-  <canvas id="shiyu-bg-canvas" aria-hidden="true"></canvas>
   <!-- 首訪即時進場動畫遮罩（置於 body 最頂端，防止先閃出載入中畫面） -->
   <div id="shiyu-intro-overlay" class="shiyu-intro-overlay">
     <canvas class="shiyu-intro-canvas" id="shiyu-intro-canvas"></canvas>
@@ -5126,6 +5273,7 @@
           <div class="sub-text" style="color:var(--muted); margin-bottom:10px;">共找到 <strong>${list.length}</strong> 間符合條件的獨立工作室（點擊卡片「+ 比較」可並排對照最多 ${MAX_COMPARE} 間）</div>
           <div class="studio-grid">${list.map(renderStudioCardHTML).join('')}</div>
         `;
+        applyX1Frames();
       }
 
       function renderCollabResults() {
@@ -5196,6 +5344,7 @@
             }).join('')}
           </div>
         `;
+        applyX1Frames();
       }
 
       function renderRequestBoardResults() {
@@ -5977,6 +6126,7 @@
             </section>
           `;
         }
+          applyX1Frames();
       }
 
       function renderAdminStudioForm() {
@@ -6759,6 +6909,50 @@
         `;
       }
 
+      function applyX1Frames() {
+        if (viewMode !== 'front') return;
+        const selector = [
+          '#main-content > section.card',
+          '#main-content > section.grid-2 > .card',
+          '#main-content > section.stack > .card',
+          '#main-content > section.stack > .stack > .card',
+          '#help-compare-section .help-card',
+          '.studio-grid > .studio-card',
+          '.collab-grid > .collab-card'
+        ].join(', ');
+
+        document.querySelectorAll(selector).forEach((cardEl, idx) => {
+          if (!cardEl || !cardEl.parentNode || cardEl.closest('.x1-wrap')) return;
+
+          const sweepCls = idx % 2 === 0 ? 'sweep-lr' : 'sweep-rl';
+          const delayCls = ['x1-d1', 'x1-d2', 'x1-d3'][idx % 3];
+          const moatCls = ['moat-peach', 'moat-sage', ''][idx % 3];
+
+          const wrap = document.createElement('div');
+          wrap.className = 'x1-wrap';
+          if (cardEl.classList.contains('help-mobile-hidden')) {
+            wrap.classList.add('help-mobile-hidden');
+          }
+
+          const rim = document.createElement('div');
+          rim.className = `gold-rim ${sweepCls} ${delayCls}`;
+
+          const spacer = document.createElement('div');
+          spacer.className = `glass-spacer ${moatCls}`.trim();
+
+          cardEl.parentNode.insertBefore(wrap, cardEl);
+          spacer.appendChild(cardEl);
+          rim.appendChild(spacer);
+          wrap.appendChild(rim);
+
+          const thumb = cardEl.querySelector('.studio-thumb, .collab-thumb');
+          if (thumb && !thumb.querySelector('.thumb-shine')) {
+            const shine = document.createElement('div');
+            shine.className = 'thumb-shine';
+            thumb.appendChild(shine);
+          }
+        });
+      }
       function renderAll() {
         if (window.__SHIYU_BOOT_TIMER__) {
           clearTimeout(window.__SHIYU_BOOT_TIMER__);
@@ -6771,9 +6965,10 @@
         if (viewMode === 'admin' && isAdminAuthed) {
           renderAdmin();
         } else {
-          viewMode = 'front';
-          renderFront();
-        }
+       viewMode = 'front';
+       renderFront();
+       applyX1Frames();
+     }
       }
 
       function updateExpireCountdowns() {
@@ -8243,7 +8438,12 @@
           const sec = document.getElementById('help-compare-section');
           if (sec) {
             sec.querySelectorAll('[data-action="switch-help-role"]').forEach((btn) => btn.classList.toggle('active', btn.dataset.role === homeHelpRole));
-            sec.querySelectorAll('[data-help-card]').forEach((card) => card.classList.toggle('help-mobile-hidden', card.dataset.helpCard !== homeHelpRole));
+            sec.querySelectorAll('[data-help-card]').forEach((card) => {
+              const hide = card.dataset.helpCard !== homeHelpRole;
+              card.classList.toggle('help-mobile-hidden', hide);
+              const wrap = card.closest('.x1-wrap');
+              if (wrap) wrap.classList.toggle('help-mobile-hidden', hide);
+            });
           } else renderFront();
         } else if (act === 'toggle-admin') {
           if (viewMode === 'admin') {
@@ -11429,30 +11629,32 @@
           }
         }
       })();
-      /* === 室嶼 SHIYU：極光光暈 × 共鳴粒子 × 互動漣漪 × 文字區智慧避讓 === */
-      (function initShiyuAmbientCanvas() {
-        const THEME_KEY = 'shiyu_theme_v1';
-        const rootEl = document.documentElement;
-        const themeBtn = document.getElementById('theme-toggle-btn');
+/* === 室嶼 SHIYU：日光亞麻 / 星夜森林 主題切換 === */
+(function initShiyuThemeSwitch() {
+  const THEME_KEY = 'shiyu_theme_v1';
+  const rootEl = document.documentElement;
+  const themeBtn = document.getElementById('theme-toggle-btn');
 
-        let savedTheme = 'night';
-        try {
-          const t = localStorage.getItem(THEME_KEY);
-          if (t === 'day' || t === 'night') savedTheme = t;
-        } catch (e) {}
+  let savedTheme = 'day'; // 若希望進站預設星夜，可改回 'night'
+  try {
+    const t = localStorage.getItem(THEME_KEY);
+    if (t === 'day' || t === 'night') savedTheme = t;
+  } catch (e) {}
 
-        function applyTheme(t) {
-          rootEl.setAttribute('data-theme', t);
-          if (themeBtn) themeBtn.textContent = t === 'night' ? '🌙 星夜' : '☀️ 日光';
-          try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
-        }
-        applyTheme(savedTheme);
+  function applyTheme(t) {
+    rootEl.setAttribute('data-theme', t);
+    if (themeBtn) themeBtn.textContent = t === 'night' ? '🌙 星夜' : '☀️ 日光';
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+  }
+  applyTheme(savedTheme);
 
-        if (themeBtn) {
-          themeBtn.addEventListener('click', () => {
-            const next = rootEl.getAttribute('data-theme') === 'day' ? 'night' : 'day';
-            applyTheme(next);
-          });
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      const next = rootEl.getAttribute('data-theme') === 'day' ? 'night' : 'day';
+      applyTheme(next);
+    });
+  }
+})();
         }
 
         const bgCanvas = document.getElementById('shiyu-bg-canvas');
