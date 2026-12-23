@@ -8243,7 +8243,7 @@
         } else if (act === 'open-cert') { openCertModal(); }
         else if (act === 'close-modal') { closeModal(true); }
         else if (act === 'open-order-status-modal') { openOrderStatusModal(el.dataset.id); }
-        } else if (act === 'forget-local-app') {
+        else if (act === 'forget-local-app') {
           const id = el.dataset.id;
           const targetApp = getMyApplications().find(a => a.id === id);
           const promptMsg = targetApp && targetApp.status === 'deleted'
