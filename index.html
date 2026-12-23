@@ -2377,7 +2377,7 @@
                   duration: cleanText(sv.duration, 120)
                 })).filter(sv => sv.name)
               : [],
-            status: ['pending', 'approved', 'withdrawn'].includes(a.status) ? a.status : 'pending',
+            status: ['pending', 'approved', 'withdrawn', 'deleted'].includes(a.status) ? a.status : 'pending',
             createdAt: cleanText(a.createdAt || '', 30),
             updatedAt: cleanText(a.updatedAt || '', 30),
             updatedAtMs: Math.max(0, Number(a.updatedAtMs) || 0)
@@ -3370,7 +3370,71 @@
         };
       }
 
-      function reconcilePersonalRecordsWithPublicLists() {
+      function reconcilePersonalRecordsWithPublicLists(hasAuthoritativeStudios) {
+        const deletedStudioSet = new Set(Array.isArray(state.site && state.site.deletedStudioIds) ? state.site.deletedStudioIds : []);
+        const canDetectDeleted = Boolean(hasAuthoritativeStudios || !isSupabaseConfigured());
+        if (Array.isArray(state.myApplications)) {
+          state.myApplications = state.myApplications.map((app) => {
+            const matched = (state.studios || []).find(x => x.id === app.id);
+            if (matched && app.status !== 'withdrawn') {
+              return {
+                ...app,
+                name: matched.name,
+                category: matched.category,
+                city: matched.city,
+                location: matched.location,
+                address: matched._detailLoaded ? matched.address : app.address,
+                bookingInfo: matched._detailLoaded ? matched.bookingInfo : app.bookingInfo,
+                minPrice: matched.minPrice,
+                tagline: matched.tagline,
+                story: matched._detailLoaded ? matched.story : app.story,
+                coverImage: matched.coverImage,
+                portfolioUrls: (matched._detailLoaded || (Array.isArray(matched.portfolioUrls) && matched.portfolioUrls.length > 0)) ? matched.portfolioUrls : app.portfolioUrls,
+                line: matched._detailLoaded ? matched.line : app.line,
+                lineUrl: matched._detailLoaded ? matched.lineUrl : app.lineUrl,
+                ig: matched._detailLoaded ? matched.ig : app.ig,
+                igUrl: matched._detailLoaded ? matched.igUrl : app.igUrl,
+                services: (matched._detailLoaded && Array.isArray(matched.services)) ? matched.services : app.services,
+                orderStatus: matched.orderStatus,
+                orderTypes: Array.isArray(matched.orderTypes) ? matched.orderTypes : app.orderTypes,
+                orderNote: matched.orderNote,
+                status: matched.status
+              };
+            }
+            if (!matched && app.status !== 'withdrawn' && (deletedStudioSet.has(app.id) || canDetectDeleted)) {
+              if (app.status !== 'deleted') {
+                return { ...app, status: 'deleted', updatedAtMs: Date.now() };
+              }
+            }
+            return app;
+          });
+        }
+        if (Array.isArray(state.myCollabApplications)) {
+          state.myCollabApplications = state.myCollabApplications.map((app) => {
+            const matched = (state.collaborations || []).find(x => x.id === app.id);
+            if (matched && app.status !== 'withdrawn') {
+              return { ...app, status: matched.status, localOnly: app.localOnly && matched.status === 'pending' };
+            }
+            return app;
+          });
+        }
+        if (Array.isArray(state.myRequests)) {
+          state.myRequests = state.myRequests.map((mr) => {
+            const matched = (state.requests || []).find(x => x.id === mr.id);
+            if (matched && mr.status !== 'withdrawn') {
+              return { ...mr, status: matched.status, localOnly: false };
+            }
+            return mr;
+          });
+        }
+        if (Array.isArray(state.myComments) && Array.isArray(state.comments)) {
+          const cloudCmtMap = new Map(state.comments.map(c => [c.id, c]));
+          state.myComments = state.myComments.map((mc) => {
+            const latest = cloudCmtMap.get(mc.id);
+            return latest ? { ...mc, author: latest.author, text: latest.text, status: 'active' } : mc;
+          });
+        }
+      }
         if (Array.isArray(state.myApplications)) {
           state.myApplications = state.myApplications.map((app) => {
             const matched = (state.studios || []).find(x => x.id === app.id);
@@ -4529,7 +4593,13 @@
           if (!isUnprotectingVault && state.isPasscodeProtected && state.syncPasscodeHash) {
             await pullAndMergePasscodeVault();
           }
-          reconcilePersonalRecordsWithPublicLists();
+          const studiosSyncedOk = Boolean(!stErr && Array.isArray(sbStudios));
+          const prevAppStatusMap = new Map(getMyApplications().map(a => [a.id, a.status]));
+          reconcilePersonalRecordsWithPublicLists(studiosSyncedOk);
+          if (getMyApplications().some(a => a.status === 'deleted' && prevAppStatusMap.get(a.id) !== 'deleted')) {
+            saveState();
+            await syncPasscodeVaultToCloud(true);
+          }
 
           if (Array.isArray(sbCollabs) && (sbCollabs.length > 0 || !authed || hasCloudSite || state.collaborations.length === 0)) {
             const localPendingCollabs = getMyCollabApplications()
@@ -5732,22 +5802,26 @@
                   ? `<p class="sub-text" style="color:var(--muted);">尚無工作室進駐申請紀錄（可於「${esc(st.navProfile || '進駐')}」提案申請，或於上方輸入通行碼載入同步）。</p>`
                   : `<div style="display:flex; flex-direction:column; gap:10px;">
                        ${myApps.map(app => {
-                         const liveSt = state.studios.find(s => s.id === app.id);
+                         const isDeletedByAdmin = app.status === 'deleted';
+                         const liveSt = isDeletedByAdmin ? null : state.studios.find(s => s.id === app.id);
                          const displaySt = normalizeStudioOrderFields(liveSt && app.status !== 'withdrawn' ? { ...app, ...liveSt } : app);
-                         const statusLabel = displaySt.status === 'approved' ? '已核准上架' : (app.status === 'withdrawn' ? '已收回' : '待審核');
+                         const statusLabel = isDeletedByAdmin ? '🗑️ 已被平台刪除／下架' : (displaySt.status === 'approved' ? '已核准上架' : (app.status === 'withdrawn' ? '已收回' : '待審核'));
                          const statusCls = displaySt.status === 'approved' ? 'pill-sage' : 'pill-peach';
-                         const isApproved = displaySt.status === 'approved' && app.status !== 'withdrawn';
+                         const statusStyle = isDeletedByAdmin ? ' style="background:#FEE2E2; color:var(--danger);"' : '';
+                         const isApproved = displaySt.status === 'approved' && app.status !== 'withdrawn' && !isDeletedByAdmin;
                          return `
                            <div class="comment-item">
                              <div class="comment-item-head" style="flex-wrap:wrap;">
                                <strong class="body-text">${esc(displaySt.name)}</strong>
                                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                                 ${app.status !== 'withdrawn' ? renderOrderStatusBadgeHTML(displaySt) : ''}
-                                 <span class="pill ${statusCls}">${statusLabel}</span>
+                                 ${app.status !== 'withdrawn' && !isDeletedByAdmin ? renderOrderStatusBadgeHTML(displaySt) : ''}
+                                 <span class="pill ${statusCls}"${statusStyle}>${statusLabel}</span>
                                </div>
                              </div>
                              <div class="sub-text" style="font-weight:600;">${esc(displaySt.category)} ・ ${esc(displaySt.location)} ・ $${Number(displaySt.minPrice || 0).toLocaleString()}起</div>
-                             ${app.status !== 'withdrawn' ? `
+                             ${isDeletedByAdmin ? `
+                               <div class="sub-text" style="color:var(--danger); margin-top:4px; font-weight:600;">此工作室已由平台管理員刪除／下架；如有疑問請聯繫官方客服。</div>
+                             ` : app.status !== 'withdrawn' ? `
                                <div class="sub-text" style="color:var(--forest); margin-top:4px;">
                                  ${displaySt.orderStatus === 'paused'
                                    ? `接單說明：目前暫停接單${displaySt.orderNote ? `（${esc(displaySt.orderNote)}）` : ''}`
@@ -5759,16 +5833,21 @@
                              <div class="sub-text" style="color:var(--muted); margin-top:2px;">規則：${esc(displaySt.bookingInfo)}</div>
                              <div class="sub-text" style="color:var(--muted); margin-top:2px;">${app.createdAt ? `送出日期：${esc(app.createdAt)}` : ''}${app.updatedAt ? `（已編輯 ${esc(app.updatedAt)}）` : ''}</div>
                              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
-                               ${app.status !== 'withdrawn' ? `<button type="button" class="btn btn-forest btn-sm" data-action="open-order-status-modal" data-id="${esc(app.id)}">⚡ 接單狀態設定</button>` : ''}
-                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-app" data-id="${esc(app.id)}">編輯店家資料</button>
-                               ${isApproved
-                                 ? `<button type="button" class="btn btn-peach btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">移除管理捷徑</button>`
+                               ${isDeletedByAdmin
+                                 ? `<button type="button" class="btn btn-danger btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">移除此紀錄</button>`
                                  : `
-                                   ${app.status === 'withdrawn'
-                                     ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-app" data-id="${esc(app.id)}">重新送出</button>`
-                                     : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-app" data-id="${esc(app.id)}">收回</button>`
+                                   ${app.status !== 'withdrawn' ? `<button type="button" class="btn btn-forest btn-sm" data-action="open-order-status-modal" data-id="${esc(app.id)}">⚡ 接單狀態設定</button>` : ''}
+                                   <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-app" data-id="${esc(app.id)}">編輯店家資料</button>
+                                   ${isApproved
+                                     ? `<button type="button" class="btn btn-peach btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">移除管理捷徑</button>`
+                                     : `
+                                       ${app.status === 'withdrawn'
+                                         ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-app" data-id="${esc(app.id)}">重新送出</button>`
+                                         : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-app" data-id="${esc(app.id)}">收回</button>`
+                                       }
+                                       <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-app" data-id="${esc(app.id)}">刪除</button>
+                                     `
                                    }
-                                   <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-app" data-id="${esc(app.id)}">刪除</button>
                                  `
                                }
                              </div>
@@ -8221,16 +8300,19 @@
         } else if (act === 'open-cert') { openCertModal(); }
         else if (act === 'close-modal') { closeModal(true); }
         else if (act === 'open-order-status-modal') { openOrderStatusModal(el.dataset.id); }
-        else if (act === 'forget-local-app') {
+        } else if (act === 'forget-local-app') {
           const id = el.dataset.id;
           const targetApp = getMyApplications().find(a => a.id === id);
-          if (!targetApp || !confirm(`確定要移除「${targetApp.name}」的管理捷徑嗎？\n（不會影響前台已上架的資料）`)) return;
+          const promptMsg = targetApp && targetApp.status === 'deleted'
+            ? `確定要移除「${targetApp.name}」的紀錄嗎？`
+            : `確定要移除「${targetApp ? targetApp.name : ''}」的管理捷徑嗎？\n（不會影響前台已上架的資料）`;
+          if (!targetApp || !confirm(promptMsg)) return;
           recordVaultTombstone('apps', id);
           state.myApplications = getMyApplications().filter(a => a.id !== id);
           saveState();
           await syncPasscodeVaultToCloud(true);
           renderFront();
-          showToast('已移除管理捷徑');
+          showToast(targetApp.status === 'deleted' ? '已移除此紀錄' : '已移除管理捷徑');
         } else if (act === 'toggle-compare') {
           const id = el.dataset.id;
           toggleCompareStudio(id);
@@ -8901,13 +8983,15 @@
             state.savedIds = state.savedIds.filter(id => id !== delId);
             state.compareIds = (state.compareIds || []).filter(id => id !== delId);
             state.comments = (state.comments || []).filter(c => c.studioId !== delId);
-            state.myApplications = getMyApplications().filter(a => a.id !== delId);
+            reconcilePersonalRecordsWithPublicLists(true);
             state.collaborations = state.collaborations.map(c => ({ ...c, studioIds: (c.studioIds || []).filter(sid => sid !== delId) }));
             if (state.site.studioListings && state.site.studioListings[delId]) {
               delete state.site.studioListings[delId];
               if (isSupabaseConfigured() && isAdminAuthed) await syncSiteSettingsToSupabase();
             }
-            saveState(); renderAdmin(); renderFooter(); showToast('已刪除工作室');
+            saveState();
+            await syncPasscodeVaultToCloud(true);
+            renderAdmin(); renderFooter(); showToast('已刪除工作室');
           }
         } else if (act === 'draft-add-service' && draftStudio) {
           if (!Array.isArray(draftStudio.services)) draftStudio.services = [];
