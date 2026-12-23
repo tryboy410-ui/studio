@@ -3435,63 +3435,6 @@
           });
         }
       }
-        if (Array.isArray(state.myApplications)) {
-          state.myApplications = state.myApplications.map((app) => {
-            const matched = (state.studios || []).find(x => x.id === app.id);
-            if (matched && app.status !== 'withdrawn') {
-              return {
-                ...app,
-                name: matched.name,
-                category: matched.category,
-                city: matched.city,
-                location: matched.location,
-                address: matched._detailLoaded ? matched.address : app.address,
-                bookingInfo: matched._detailLoaded ? matched.bookingInfo : app.bookingInfo,
-                minPrice: matched.minPrice,
-                tagline: matched.tagline,
-                story: matched._detailLoaded ? matched.story : app.story,
-                coverImage: matched.coverImage,
-                portfolioUrls: (matched._detailLoaded || (Array.isArray(matched.portfolioUrls) && matched.portfolioUrls.length > 0)) ? matched.portfolioUrls : app.portfolioUrls,
-                line: matched._detailLoaded ? matched.line : app.line,
-                lineUrl: matched._detailLoaded ? matched.lineUrl : app.lineUrl,
-                ig: matched._detailLoaded ? matched.ig : app.ig,
-                igUrl: matched._detailLoaded ? matched.igUrl : app.igUrl,
-                services: (matched._detailLoaded && Array.isArray(matched.services)) ? matched.services : app.services,
-                orderStatus: matched.orderStatus,
-                orderTypes: Array.isArray(matched.orderTypes) ? matched.orderTypes : app.orderTypes,
-                orderNote: matched.orderNote,
-                status: matched.status
-              };
-            }
-            return app;
-          });
-        }
-        if (Array.isArray(state.myCollabApplications)) {
-          state.myCollabApplications = state.myCollabApplications.map((app) => {
-            const matched = (state.collaborations || []).find(x => x.id === app.id);
-            if (matched && app.status !== 'withdrawn') {
-              return { ...app, status: matched.status, localOnly: app.localOnly && matched.status === 'pending' };
-            }
-            return app;
-          });
-        }
-        if (Array.isArray(state.myRequests)) {
-          state.myRequests = state.myRequests.map((mr) => {
-            const matched = (state.requests || []).find(x => x.id === mr.id);
-            if (matched && mr.status !== 'withdrawn') {
-              return { ...mr, status: matched.status, localOnly: false };
-            }
-            return mr;
-          });
-        }
-        if (Array.isArray(state.myComments) && Array.isArray(state.comments)) {
-          const cloudCmtMap = new Map(state.comments.map(c => [c.id, c]));
-          state.myComments = state.myComments.map((mc) => {
-            const latest = cloudCmtMap.get(mc.id);
-            return latest ? { ...mc, author: latest.author, text: latest.text, status: 'active' } : mc;
-          });
-        }
-      }
 
       function mergeCloudVaultIntoState(cloudVault, replaceMode) {
         if (!cloudVault || typeof cloudVault !== 'object') return { needPushBack: false };
