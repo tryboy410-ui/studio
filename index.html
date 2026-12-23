@@ -9966,10 +9966,7 @@
               viewMode = 'admin'; editingStudioId = null; editingCollabId = null;
               syncHash('#admin');
               renderAll();
-              if (isCloudSyncing) { pendingCloudSync = true; } else { await syncFromSupabase(false); }
-              if (viewMode === 'admin' && isAdminAuthed) renderAll();
-              showToast('驗證成功，已同步雲端最新資料');
-            }
+              showToast('驗證成功，正在載入後台資料...');
               if (isCloudSyncing) {
                 pendingCloudSync = true;
               } else {
@@ -9987,7 +9984,6 @@
                 if (errEl) { errEl.textContent = `帳號或密碼錯誤（剩餘 ${5 - failRes.fails} 次嘗試機會）`; errEl.classList.remove('hidden'); }
               }
             }
-          }
           } else if (mode === 'local-setup' && isLocalTestEnv()) {
             const pw = String(fd.get('password') || ''), cpw = String(fd.get('confirmPassword') || '');
             if (pw.length < 6) { if (errEl) { errEl.textContent = '密碼長度至少需 6 字元'; errEl.classList.remove('hidden'); } return; }
