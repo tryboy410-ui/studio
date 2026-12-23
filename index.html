@@ -1147,7 +1147,7 @@
     }
     .hidden { display: none !important; }
 
-    /* === X1 雙層懸空流金框（方案 B 順滑定案版：ease-in-out 柔和慢滑 ＋ 防掉幀） === */
+    /* === X1 雙層懸空流金框（方案 B 順滑高頻定案版：-88%~102% + 3.6s/3.8s） === */
     :root {
       --x1-card: #FFFEFA;
       --x1-rim-base: rgba(212, 152, 46, 0.75);
@@ -1166,12 +1166,12 @@
     }
 
     @keyframes shineSweepLR {
-      0% { transform: translate3d(-100%, 0, 0); }
-      100% { transform: translate3d(150%, 0, 0); }
+      0% { transform: translate3d(-88%, 0, 0); }
+      100% { transform: translate3d(102%, 0, 0); }
     }
     @keyframes shineSweepRL {
-      0% { transform: translate3d(150%, 0, 0); }
-      100% { transform: translate3d(-100%, 0, 0); }
+      0% { transform: translate3d(102%, 0, 0); }
+      100% { transform: translate3d(-88%, 0, 0); }
     }
 
     .x1-wrap {
@@ -1215,11 +1215,11 @@
     }
     .sweep-lr::before {
       background: linear-gradient(112deg, transparent 14%, rgba(196,128,24,0.92) 34%, #F0C052 44%, #FFFFFF 50%, #F0C052 56%, rgba(196,128,24,0.88) 66%, transparent 86%);
-      animation: shineSweepLR 4.6s ease-in-out infinite;
+      animation: shineSweepLR 3.6s ease-in-out infinite;
     }
     .sweep-rl::before {
       background: linear-gradient(248deg, transparent 14%, rgba(44,126,86,0.85) 34%, #E8B848 44%, #FFFFFF 50%, #A4ECC4 56%, rgba(44,126,86,0.82) 66%, transparent 86%);
-      animation: shineSweepRL 4.9s ease-in-out infinite;
+      animation: shineSweepRL 3.8s ease-in-out infinite;
     }
 
     .glass-spacer {
@@ -1240,16 +1240,16 @@
     }
     .sweep-lr .glass-spacer::after {
       background: linear-gradient(112deg, transparent 20%, rgba(226,170,56,0.55) 38%, rgba(255,255,255,0.98) 50%, rgba(240,192,82,0.58) 62%, transparent 80%);
-      animation: shineSweepLR 4.6s ease-in-out infinite;
+      animation: shineSweepLR 3.6s ease-in-out infinite;
     }
     .sweep-rl .glass-spacer::after {
       background: linear-gradient(248deg, transparent 20%, rgba(132,220,174,0.55) 38%, rgba(255,255,255,0.98) 50%, rgba(240,192,82,0.58) 62%, transparent 80%);
-      animation: shineSweepRL 4.9s ease-in-out infinite;
+      animation: shineSweepRL 3.8s ease-in-out infinite;
     }
 
-    .x1-d1::before, .x1-d1 .glass-spacer::after, .x1-d1 .thumb-shine { animation-delay: -1.4s; }
-    .x1-d2::before, .x1-d2 .glass-spacer::after, .x1-d2 .thumb-shine { animation-delay: -2.9s; }
-    .x1-d3::before, .x1-d3 .glass-spacer::after, .x1-d3 .thumb-shine { animation-delay: -4.1s; }
+    .x1-d1::before, .x1-d1 .glass-spacer::after, .x1-d1 .thumb-shine { animation-delay: -1.2s; }
+    .x1-d2::before, .x1-d2 .glass-spacer::after, .x1-d2 .thumb-shine { animation-delay: -2.4s; }
+    .x1-d3::before, .x1-d3 .glass-spacer::after, .x1-d3 .thumb-shine { animation-delay: -3.2s; }
 
     .glass-spacer > .card,
     .glass-spacer > .help-card,
@@ -1272,8 +1272,8 @@
       backface-visibility: hidden;
       background: linear-gradient(112deg, transparent 35%, rgba(255, 255, 255, 0.85) 50%, transparent 65%);
     }
-    .sweep-lr .thumb-shine { animation: shineSweepLR 4.6s ease-in-out infinite; }
-    .sweep-rl .thumb-shine { animation: shineSweepRL 4.9s ease-in-out infinite; }
+    .sweep-lr .thumb-shine { animation: shineSweepLR 3.6s ease-in-out infinite; }
+    .sweep-rl .thumb-shine { animation: shineSweepRL 3.8s ease-in-out infinite; }
   </style>
 </head>
 <body>
