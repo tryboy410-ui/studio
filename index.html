@@ -9966,7 +9966,10 @@
               viewMode = 'admin'; editingStudioId = null; editingCollabId = null;
               syncHash('#admin');
               renderAll();
-              showToast('驗證成功，正在載入後台資料...');
+              if (isCloudSyncing) { pendingCloudSync = true; } else { await syncFromSupabase(false); }
+              if (viewMode === 'admin' && isAdminAuthed) renderAll();
+              showToast('驗證成功，已同步雲端最新資料');
+            }
               if (isCloudSyncing) {
                 pendingCloudSync = true;
               } else {
