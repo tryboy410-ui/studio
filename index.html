@@ -8195,7 +8195,7 @@
             const authed = await verifyAdminAuthSession();
             if (authed) {
               viewMode = 'admin'; editingStudioId = null; editingCollabId = null; currentStudioId = null; currentCollabId = null;
-              syncHash('#admin'); renderAll(); await syncFromSupabase(false); window.scrollTo({ top: 0, behavior: 'smooth' });
+              syncHash('#admin'); renderAll(); await syncFromSupabase(false); if (viewMode === 'admin' && isAdminAuthed) renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' });
             } else openAdminLoginModal();
           }
         } else if (act === 'admin-refresh-cloud') {
@@ -9955,13 +9955,25 @@
             let authOk = false;
             try {
               const { data, error } = await client.auth.signInWithPassword({ email, password });
-              if (!error && data && data.session) authOk = await verifyAdminAuthSession();
+              if (!error && data && data.session) {
+                isAdminAuthed = true;
+                authOk = true;
+              }
             } catch (err) { authOk = false; }
 
             if (authOk) {
               resetLoginFailures(); clearAdminLockTimer(); closeModal(false);
               viewMode = 'admin'; editingStudioId = null; editingCollabId = null;
-              syncHash('#admin'); renderAll(); await syncFromSupabase(false); showToast('驗證成功，已同步雲端最新資料');
+              syncHash('#admin');
+              renderAll();
+              showToast('驗證成功，正在載入後台資料...');
+              if (isCloudSyncing) {
+                pendingCloudSync = true;
+              } else {
+                await syncFromSupabase(false);
+              }
+              if (viewMode === 'admin' && isAdminAuthed) renderAll();
+              showToast('已同步雲端最新資料');
             } else {
               const failRes = registerLoginFailure();
               if (failRes.locked) {
@@ -9972,6 +9984,7 @@
                 if (errEl) { errEl.textContent = `帳號或密碼錯誤（剩餘 ${5 - failRes.fails} 次嘗試機會）`; errEl.classList.remove('hidden'); }
               }
             }
+          }
           } else if (mode === 'local-setup' && isLocalTestEnv()) {
             const pw = String(fd.get('password') || ''), cpw = String(fd.get('confirmPassword') || '');
             if (pw.length < 6) { if (errEl) { errEl.textContent = '密碼長度至少需 6 字元'; errEl.classList.remove('hidden'); } return; }
