@@ -4592,7 +4592,8 @@
             )
           );
 
-          const dataChanged = showDoneToast || makeRenderSig() !== prevRenderSig;
+          const domMismatch = (viewMode === 'admin') !== Boolean(document.querySelector('#main-content .admin-banner'));
+          const dataChanged = showDoneToast || domMismatch || viewMode === 'admin' || makeRenderSig() !== prevRenderSig;
           if (!dataChanged) {
             renderFooter();
           } else if (!isEditingAdmin && (!isTypingInForm || showDoneToast)) {
