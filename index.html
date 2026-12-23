@@ -8195,7 +8195,7 @@
             const authed = await verifyAdminAuthSession();
             if (authed) {
               viewMode = 'admin'; editingStudioId = null; editingCollabId = null; currentStudioId = null; currentCollabId = null;
-              syncHash('#admin'); await syncFromSupabase(false); window.scrollTo({ top: 0, behavior: 'smooth' });
+              syncHash('#admin'); renderAll(); await syncFromSupabase(false); window.scrollTo({ top: 0, behavior: 'smooth' });
             } else openAdminLoginModal();
           }
         } else if (act === 'admin-refresh-cloud') {
@@ -9961,7 +9961,7 @@
             if (authOk) {
               resetLoginFailures(); clearAdminLockTimer(); closeModal(false);
               viewMode = 'admin'; editingStudioId = null; editingCollabId = null;
-              syncHash('#admin'); await syncFromSupabase(false); showToast('驗證成功，已同步雲端最新資料');
+              syncHash('#admin'); renderAll(); await syncFromSupabase(false); showToast('驗證成功，已同步雲端最新資料');
             } else {
               const failRes = registerLoginFailure();
               if (failRes.locked) {
