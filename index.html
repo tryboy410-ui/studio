@@ -207,10 +207,6 @@
       display: block;
       border-radius: 6px;
     }
-    .brand-title {
-      font-size: calc(var(--fs-brand) * var(--font-scale));
-      font-weight: 700; letter-spacing: 0.08em; line-height: 1.2;
-    }
 
     .nav-links { display: none; gap: 16px; align-items: center; }
     @media (min-width: 768px) { .nav-links { display: flex; } }
@@ -1128,11 +1124,6 @@
       font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; justify-content: center;
     }
     .fs-step-btn:hover { border-color: var(--forest); color: var(--forest); }
-    .fs-tag-badge {
-      display: inline-flex; align-items: center; justify-content: center;
-      padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700;
-      background: var(--forest); color: #fff; margin-right: 4px;
-    }
     .preview-pane-label {
       font-size: 11px; font-weight: 700; color: var(--forest);
       margin-bottom: 8px; display: flex; align-items: center; gap: 6px;
@@ -1155,6 +1146,134 @@
       z-index: 99; box-shadow: 0 6px 18px rgba(0,0,0,0.2);
     }
     .hidden { display: none !important; }
+
+    /* === X1 雙層懸空流金框（方案 B 順滑高頻定案版：-88%~102% + 3.6s/3.8s） === */
+    :root {
+      --x1-card: #FFFEFA;
+      --x1-rim-base: rgba(212, 152, 46, 0.75);
+      --x1-inner-line: rgba(212, 152, 46, 0.62);
+      --x1-shadow: rgba(58, 40, 18, 0.22);
+      --x1-moat-bg: rgba(242, 234, 220, 0.76);
+      --x1-moat-sage: rgba(220, 234, 216, 0.80);
+      --x1-moat-peach: rgba(244, 225, 202, 0.80);
+    }
+
+    /* 背景柔光 */
+    body {
+      background-image:
+        radial-gradient(circle at 18% 12%, rgba(226, 236, 222, 0.65) 0%, transparent 45%),
+        radial-gradient(circle at 84% 82%, rgba(242, 222, 196, 0.65) 0%, transparent 45%);
+    }
+
+    @keyframes shineSweepLR {
+      0% { transform: translate3d(-88%, 0, 0); }
+      100% { transform: translate3d(102%, 0, 0); }
+    }
+    @keyframes shineSweepRL {
+      0% { transform: translate3d(102%, 0, 0); }
+      100% { transform: translate3d(-88%, 0, 0); }
+    }
+
+    .x1-wrap {
+      position: relative;
+      min-width: 0;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @media (max-width: 767px) {
+      .x1-wrap.help-mobile-hidden,
+      .x1-wrap:has(.help-mobile-hidden) { display: none; }
+    }
+    @media (hover: hover) {
+      .x1-wrap:hover { transform: translateY(-4px); }
+    }
+
+    .gold-rim {
+      position: relative;
+      border-radius: 22px;
+      padding: 3.5px;
+      overflow: hidden;
+      background: var(--x1-rim-base);
+      box-shadow:
+        0 20px 44px -10px var(--x1-shadow),
+        0 6px 14px -4px rgba(0, 0, 0, 0.08),
+        0 0 20px rgba(226, 170, 56, 0.34);
+      transition: box-shadow 0.35s ease;
+      height: 100%;
+    }
+    @media (hover: hover) {
+      .x1-wrap:hover .gold-rim {
+        box-shadow:
+          0 26px 52px -10px var(--x1-shadow),
+          0 0 32px rgba(226, 170, 56, 0.48);
+      }
+    }
+
+    .gold-rim::before {
+      content: ""; position: absolute; inset: 0; width: 95%; z-index: 1; pointer-events: none; opacity: 1;
+      will-change: transform;
+      backface-visibility: hidden;
+    }
+    .sweep-lr::before {
+      background: linear-gradient(112deg, transparent 14%, rgba(196,128,24,0.92) 34%, #F0C052 44%, #FFFFFF 50%, #F0C052 56%, rgba(196,128,24,0.88) 66%, transparent 86%);
+      animation: shineSweepLR 3.6s ease-in-out infinite;
+    }
+    .sweep-rl::before {
+      background: linear-gradient(248deg, transparent 14%, rgba(44,126,86,0.85) 34%, #E8B848 44%, #FFFFFF 50%, #A4ECC4 56%, rgba(44,126,86,0.82) 66%, transparent 86%);
+      animation: shineSweepRL 3.8s ease-in-out infinite;
+    }
+
+    .glass-spacer {
+      position: relative; z-index: 2; height: 100%;
+      border-radius: 19.5px; padding: 6px; overflow: hidden;
+      background: var(--x1-moat-bg);
+      transform: translateZ(0);
+      box-shadow: inset 0 1px 1px rgba(255,255,255,0.88), inset 0 -1px 2px rgba(140,96,36,0.14);
+    }
+    @media (min-width: 640px) { .glass-spacer { padding: 7px; } }
+    .glass-spacer.moat-sage { background: var(--x1-moat-sage); }
+    .glass-spacer.moat-peach { background: var(--x1-moat-peach); }
+
+    .glass-spacer::after {
+      content: ""; position: absolute; inset: 0; width: 95%; z-index: 1; pointer-events: none; opacity: 0.82;
+      will-change: transform;
+      backface-visibility: hidden;
+    }
+    .sweep-lr .glass-spacer::after {
+      background: linear-gradient(112deg, transparent 20%, rgba(226,170,56,0.55) 38%, rgba(255,255,255,0.98) 50%, rgba(240,192,82,0.58) 62%, transparent 80%);
+      animation: shineSweepLR 3.6s ease-in-out infinite;
+    }
+    .sweep-rl .glass-spacer::after {
+      background: linear-gradient(248deg, transparent 20%, rgba(132,220,174,0.55) 38%, rgba(255,255,255,0.98) 50%, rgba(240,192,82,0.58) 62%, transparent 80%);
+      animation: shineSweepRL 3.8s ease-in-out infinite;
+    }
+
+    .x1-d1::before, .x1-d1 .glass-spacer::after, .x1-d1 .thumb-shine { animation-delay: -1.2s; }
+    .x1-d2::before, .x1-d2 .glass-spacer::after, .x1-d2 .thumb-shine { animation-delay: -2.4s; }
+    .x1-d3::before, .x1-d3 .glass-spacer::after, .x1-d3 .thumb-shine { animation-delay: -3.2s; }
+
+    .glass-spacer > .card,
+    .glass-spacer > .help-card,
+    .glass-spacer > .studio-card,
+    .glass-spacer > .collab-card {
+      position: relative; z-index: 2; height: 100%;
+      background: var(--x1-card);
+      border-radius: 13px;
+      border: 1px solid var(--x1-inner-line);
+      box-shadow: 0 10px 24px -4px var(--x1-shadow), 0 2px 6px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.98);
+    }
+    .glass-spacer > .studio-card:hover,
+    .glass-spacer > .collab-card:hover { transform: none; box-shadow: 0 10px 24px -4px var(--x1-shadow); }
+
+    /* 照片反光開 */
+    .thumb-shine {
+      position: absolute; inset: 0; width: 95%; z-index: 1; pointer-events: none;
+      opacity: 0.30;
+      will-change: transform;
+      backface-visibility: hidden;
+      background: linear-gradient(112deg, transparent 35%, rgba(255, 255, 255, 0.85) 50%, transparent 65%);
+    }
+    .sweep-lr .thumb-shine { animation: shineSweepLR 3.6s ease-in-out infinite; }
+    .sweep-rl .thumb-shine { animation: shineSweepRL 3.8s ease-in-out infinite; }
   </style>
 </head>
 <body>
@@ -1828,7 +1947,8 @@
         const styleAttr = remMs <= 7 * 86400000 ? 'background:#FEF3C7; color:var(--bronze);' : '';
         return `<span class="pill pill-sage" style="${styleAttr}" data-expire-countdown="${esc(s.listingExpiresAt)}" data-expire-type="${esc(s.paymentStatus)}" data-expire-state="active">${typeLabel} ・ 到期 ${esc(formatDateTimeDisplay(s.listingExpiresAt))}（剩 ${formatCountdownParts(remMs)}）</span>`;
       }
-    const DISCOUNT_OPTIONS = [
+
+      const DISCOUNT_OPTIONS = [
         { rate: 1, label: '原價（不打折）', short: '' },
         { rate: 0.95, label: '9.5 折', short: '9.5折' },
         { rate: 0.9, label: '9 折', short: '9折' },
@@ -1942,7 +2062,6 @@
         '連江': ['南竿鄉', '北竿鄉', '莒光鄉', '東引鄉']
       };
 
-      const STYLES = ['法式簡約', '森系自然', '韓系簡約', '極簡侘寂'];
       const COLLAB_TAGS = ['雙店聯名', '節慶限定', '婚禮聯名', '限量企劃'];
 
       function cityLabel(c) { return CITY_LABELS[c] || c; }
@@ -2053,7 +2172,6 @@
         stats: { totalViews: 0, todayViews: 0, todayDate: '', showPublic: true },
         site: {
           brandName: '室嶼 SHIYU',
-          brandSub: '',
           navHome: '首頁',
           navExplore: '探索',
           navCollab: '合作',
@@ -2074,7 +2192,6 @@
           requestsSub: '在探索工作室找不到完全符合需求的嗎？把你想找的作品或客製需求寫下來，讓合適的獨立工作室主動聯繫您。',
           historyTitle: '歷史紀錄',
           historySub: '集中管理您在本站送出的紀錄（進駐申請與管理、跨店合作與客製需求）。',
-          inquiriesTitle: '我的預約詢問紀錄',
           defaultDiscountRate: 0.9,
           promoBannerText: '透過「室嶼 SHIYU」完成預約並消費，結帳即享 9 折專屬優惠',
           heroLine1: '好作品值得被看見，',
@@ -2144,7 +2261,6 @@
         myCollabApplications: [],
         myComments: [],
         myRequests: [],
-        localHiddenCommentIds: [],
         localHiddenRequestIds: [],
         isPasscodeProtected: false,
         syncPasscode: '',
@@ -2153,7 +2269,7 @@
         savedUpdatedAtMs: 0,
         vaultTombstones: { apps: {}, collabs: {}, requests: {}, comments: {} }
       };
-    function createEmptyPersonalState() {
+            function createEmptyPersonalState() {
         return {
           savedIds: [],
           compareIds: [],
@@ -2161,7 +2277,6 @@
           myCollabApplications: [],
           myComments: [],
           myRequests: [],
-          localHiddenCommentIds: [],
           localHiddenRequestIds: [],
           syncPasscode: '',
           syncPasscodeHash: '',
@@ -2184,7 +2299,6 @@
             myCollabApplications: sanitizeSentCollabApplications(p.myCollabApplications),
             myComments: sanitizeSentComments(p.myComments),
             myRequests: sanitizeRequestsList(p.myRequests, true),
-            localHiddenCommentIds: rawArrClean(p.localHiddenCommentIds),
             localHiddenRequestIds: rawArrClean(p.localHiddenRequestIds),
             syncPasscode: cleanText(p.syncPasscode || '', 40),
             syncPasscodeHash: cleanText(p.syncPasscodeHash || '', 120),
@@ -2207,7 +2321,6 @@
               myCollabApplications: Array.isArray(state.myCollabApplications) ? state.myCollabApplications : [],
               myComments: Array.isArray(state.myComments) ? state.myComments : [],
               myRequests: Array.isArray(state.myRequests) ? state.myRequests : [],
-              localHiddenCommentIds: Array.isArray(state.localHiddenCommentIds) ? state.localHiddenCommentIds : [],
               localHiddenRequestIds: Array.isArray(state.localHiddenRequestIds) ? state.localHiddenRequestIds : [],
               syncPasscode: state.syncPasscode || '',
               syncPasscodeHash: state.syncPasscodeHash || '',
@@ -2264,7 +2377,7 @@
                   duration: cleanText(sv.duration, 120)
                 })).filter(sv => sv.name)
               : [],
-            status: ['pending', 'approved', 'withdrawn'].includes(a.status) ? a.status : 'pending',
+            status: ['pending', 'approved', 'withdrawn', 'deleted'].includes(a.status) ? a.status : 'pending',
             createdAt: cleanText(a.createdAt || '', 30),
             updatedAt: cleanText(a.updatedAt || '', 30),
             updatedAtMs: Math.max(0, Number(a.updatedAtMs) || 0)
@@ -2567,7 +2680,6 @@
           myCollabApplications: sanitizeSentCollabApplications(raw.myCollabApplications),
           myComments: sanitizeSentComments(raw.myComments),
           myRequests: sanitizeRequestsList(raw.myRequests, true),
-          localHiddenCommentIds: rawArrClean(raw.localHiddenCommentIds),
           localHiddenRequestIds: rawArrClean(raw.localHiddenRequestIds),
           isPasscodeProtected: Boolean(raw.isPasscodeProtected),
           syncPasscode: cleanText(raw.syncPasscode || '', 40),
@@ -2712,7 +2824,6 @@
               myCollabApplications: sanitizeSentCollabApplications(parsed.myCollabApplications),
               myComments: sanitizeSentComments(parsed.myComments),
               myRequests: sanitizeRequestsList(parsed.myRequests, true),
-              localHiddenCommentIds: rawArrClean(parsed.localHiddenCommentIds),
               localHiddenRequestIds: rawArrClean(parsed.localHiddenRequestIds),
               syncPasscode: '',
               syncPasscodeHash: '',
@@ -2834,7 +2945,6 @@
       let portfolioManagerItems = [];
       let isPortfolioUploading = false;
       let isUnprotectingVault = false;
-      const MAX_APPLY_IMG_BYTES = MAX_PHOTO_BYTES;
       let adminLockTimer = null;
       let toastTimer = null;
       let supabaseClientCache = null;
@@ -3260,7 +3370,9 @@
         };
       }
 
-      function reconcilePersonalRecordsWithPublicLists() {
+      function reconcilePersonalRecordsWithPublicLists(hasAuthoritativeStudios) {
+        const deletedStudioSet = new Set(Array.isArray(state.site && state.site.deletedStudioIds) ? state.site.deletedStudioIds : []);
+        const canDetectDeleted = Boolean(hasAuthoritativeStudios || !isSupabaseConfigured());
         if (Array.isArray(state.myApplications)) {
           state.myApplications = state.myApplications.map((app) => {
             const matched = (state.studios || []).find(x => x.id === app.id);
@@ -3288,6 +3400,11 @@
                 orderNote: matched.orderNote,
                 status: matched.status
               };
+            }
+            if (!matched && app.status !== 'withdrawn' && (deletedStudioSet.has(app.id) || canDetectDeleted)) {
+              if (app.status !== 'deleted') {
+                return { ...app, status: 'deleted', updatedAtMs: Date.now() };
+              }
             }
             return app;
           });
@@ -3554,6 +3671,7 @@
           return { ok: false, message: '雲端驗證連線失敗，請稍後再試' };
         }
       }
+
       function getLocalAdminHash() { try { return localStorage.getItem(LOCAL_ADMIN_HASH_KEY) || ''; } catch (e) { return ''; } }
       function setLocalAdminHash(h) { try { localStorage.setItem(LOCAL_ADMIN_HASH_KEY, String(h || '')); } catch (e) {} }
       function getLocalSessionAuth() {
@@ -4272,6 +4390,22 @@
         }
         isCloudSyncing = true;
         let syncErrMsg = '';
+        const makeRenderSig = () => JSON.stringify({
+          site: state.site,
+          studios: (state.studios || []).map(s => ({ ...s, _detailLoaded: undefined })),
+          collaborations: state.collaborations,
+          requests: state.requests,
+          comments: state.comments,
+          inquiries: isAdminAuthed ? state.inquiries : undefined,
+          savedIds: state.savedIds,
+          fontScale: state.fontScale,
+          fontSizes: state.fontSizes,
+          myApplications: state.myApplications,
+          myCollabApplications: state.myCollabApplications,
+          myRequests: state.myRequests,
+          myComments: state.myComments
+        });
+        const prevRenderSig = !showDoneToast ? makeRenderSig() : '';
         try {
           const authed = await verifyAdminAuthSession();
           const needFullComments = Boolean(authed && viewMode === 'admin' && adminTab === 'comments');
@@ -4402,7 +4536,13 @@
           if (!isUnprotectingVault && state.isPasscodeProtected && state.syncPasscodeHash) {
             await pullAndMergePasscodeVault();
           }
-          reconcilePersonalRecordsWithPublicLists();
+          const studiosSyncedOk = Boolean(!stErr && Array.isArray(sbStudios));
+          const prevAppStatusMap = new Map(getMyApplications().map(a => [a.id, a.status]));
+          reconcilePersonalRecordsWithPublicLists(studiosSyncedOk);
+          if (getMyApplications().some(a => a.status === 'deleted' && prevAppStatusMap.get(a.id) !== 'deleted')) {
+            saveState();
+            await syncPasscodeVaultToCloud(true);
+          }
 
           if (Array.isArray(sbCollabs) && (sbCollabs.length > 0 || !authed || hasCloudSite || state.collaborations.length === 0)) {
             const localPendingCollabs = getMyCollabApplications()
@@ -4465,7 +4605,11 @@
             )
           );
 
-          if (!isEditingAdmin && (!isTypingInForm || showDoneToast)) {
+          const domMismatch = (viewMode === 'admin') !== Boolean(document.querySelector('#main-content .admin-banner'));
+          const dataChanged = showDoneToast || domMismatch || viewMode === 'admin' || makeRenderSig() !== prevRenderSig;
+          if (!dataChanged) {
+            renderFooter();
+          } else if (!isEditingAdmin && (!isTypingInForm || showDoneToast)) {
             renderAll();
           } else {
             renderFooter();
@@ -4510,8 +4654,7 @@
           }
         }
       }
-
-      function buildLineUrl(studio) {
+          function buildLineUrl(studio) {
         const custom = studio && studio.lineUrl ? String(studio.lineUrl).trim() : '';
         if (custom) return safeHrefUrl(/^https?:\/\//i.test(custom) ? custom : 'https://' + custom);
         const raw = studio && studio.line ? String(studio.line).trim() : '';
@@ -4882,6 +5025,7 @@
           <div class="sub-text" style="color:var(--muted); margin-bottom:10px;">共找到 <strong>${list.length}</strong> 間符合條件的獨立工作室（點擊卡片「+ 比較」可並排對照最多 ${MAX_COMPARE} 間）</div>
           <div class="studio-grid">${list.map(renderStudioCardHTML).join('')}</div>
         `;
+        applyX1Frames();
       }
 
       function renderCollabResults() {
@@ -4952,6 +5096,7 @@
             }).join('')}
           </div>
         `;
+        applyX1Frames();
       }
 
       function renderRequestBoardResults() {
@@ -5120,7 +5265,8 @@
           </div>
         `;
       }
-        function renderFront() {
+
+      function renderFront() {
         const main = document.getElementById('main-content');
         if (!main) return;
         const st = state.site;
@@ -5599,22 +5745,26 @@
                   ? `<p class="sub-text" style="color:var(--muted);">尚無工作室進駐申請紀錄（可於「${esc(st.navProfile || '進駐')}」提案申請，或於上方輸入通行碼載入同步）。</p>`
                   : `<div style="display:flex; flex-direction:column; gap:10px;">
                        ${myApps.map(app => {
-                         const liveSt = state.studios.find(s => s.id === app.id);
+                         const isDeletedByAdmin = app.status === 'deleted';
+                         const liveSt = isDeletedByAdmin ? null : state.studios.find(s => s.id === app.id);
                          const displaySt = normalizeStudioOrderFields(liveSt && app.status !== 'withdrawn' ? { ...app, ...liveSt } : app);
-                         const statusLabel = displaySt.status === 'approved' ? '已核准上架' : (app.status === 'withdrawn' ? '已收回' : '待審核');
+                         const statusLabel = isDeletedByAdmin ? '🗑️ 已被平台刪除／下架' : (displaySt.status === 'approved' ? '已核准上架' : (app.status === 'withdrawn' ? '已收回' : '待審核'));
                          const statusCls = displaySt.status === 'approved' ? 'pill-sage' : 'pill-peach';
-                         const isApproved = displaySt.status === 'approved' && app.status !== 'withdrawn';
+                         const statusStyle = isDeletedByAdmin ? ' style="background:#FEE2E2; color:var(--danger);"' : '';
+                         const isApproved = displaySt.status === 'approved' && app.status !== 'withdrawn' && !isDeletedByAdmin;
                          return `
                            <div class="comment-item">
                              <div class="comment-item-head" style="flex-wrap:wrap;">
                                <strong class="body-text">${esc(displaySt.name)}</strong>
                                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                                 ${app.status !== 'withdrawn' ? renderOrderStatusBadgeHTML(displaySt) : ''}
-                                 <span class="pill ${statusCls}">${statusLabel}</span>
+                                 ${app.status !== 'withdrawn' && !isDeletedByAdmin ? renderOrderStatusBadgeHTML(displaySt) : ''}
+                                 <span class="pill ${statusCls}"${statusStyle}>${statusLabel}</span>
                                </div>
                              </div>
                              <div class="sub-text" style="font-weight:600;">${esc(displaySt.category)} ・ ${esc(displaySt.location)} ・ $${Number(displaySt.minPrice || 0).toLocaleString()}起</div>
-                             ${app.status !== 'withdrawn' ? `
+                             ${isDeletedByAdmin ? `
+                               <div class="sub-text" style="color:var(--danger); margin-top:4px; font-weight:600;">此工作室已由平台管理員刪除／下架；如有疑問請聯繫官方客服。</div>
+                             ` : app.status !== 'withdrawn' ? `
                                <div class="sub-text" style="color:var(--forest); margin-top:4px;">
                                  ${displaySt.orderStatus === 'paused'
                                    ? `接單說明：目前暫停接單${displaySt.orderNote ? `（${esc(displaySt.orderNote)}）` : ''}`
@@ -5626,16 +5776,21 @@
                              <div class="sub-text" style="color:var(--muted); margin-top:2px;">規則：${esc(displaySt.bookingInfo)}</div>
                              <div class="sub-text" style="color:var(--muted); margin-top:2px;">${app.createdAt ? `送出日期：${esc(app.createdAt)}` : ''}${app.updatedAt ? `（已編輯 ${esc(app.updatedAt)}）` : ''}</div>
                              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
-                               ${app.status !== 'withdrawn' ? `<button type="button" class="btn btn-forest btn-sm" data-action="open-order-status-modal" data-id="${esc(app.id)}">⚡ 接單狀態設定</button>` : ''}
-                               <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-app" data-id="${esc(app.id)}">編輯店家資料</button>
-                               ${isApproved
-                                 ? `<button type="button" class="btn btn-peach btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">移除管理捷徑</button>`
+                               ${isDeletedByAdmin
+                                 ? `<button type="button" class="btn btn-danger btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">移除此紀錄</button>`
                                  : `
-                                   ${app.status === 'withdrawn'
-                                     ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-app" data-id="${esc(app.id)}">重新送出</button>`
-                                     : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-app" data-id="${esc(app.id)}">收回</button>`
+                                   ${app.status !== 'withdrawn' ? `<button type="button" class="btn btn-forest btn-sm" data-action="open-order-status-modal" data-id="${esc(app.id)}">⚡ 接單狀態設定</button>` : ''}
+                                   <button type="button" class="btn btn-ivory btn-sm" data-action="edit-sent-app" data-id="${esc(app.id)}">編輯店家資料</button>
+                                   ${isApproved
+                                     ? `<button type="button" class="btn btn-peach btn-sm" data-action="forget-local-app" data-id="${esc(app.id)}">移除管理捷徑</button>`
+                                     : `
+                                       ${app.status === 'withdrawn'
+                                         ? `<button type="button" class="btn btn-sage btn-sm" data-action="resubmit-sent-app" data-id="${esc(app.id)}">重新送出</button>`
+                                         : `<button type="button" class="btn btn-peach btn-sm" data-action="withdraw-sent-app" data-id="${esc(app.id)}">收回</button>`
+                                       }
+                                       <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-app" data-id="${esc(app.id)}">刪除</button>
+                                     `
                                    }
-                                   <button type="button" class="btn btn-danger btn-sm" data-action="delete-sent-app" data-id="${esc(app.id)}">刪除</button>
                                  `
                                }
                              </div>
@@ -5733,6 +5888,7 @@
             </section>
           `;
         }
+        applyX1Frames();
       }
 
       function renderAdminStudioForm() {
@@ -5963,6 +6119,7 @@
           </div>
         `;
       }
+
       function renderAdmin() {
         const main = document.getElementById('main-content');
         if (!main) return;
@@ -6368,10 +6525,9 @@
                   <div><label class="label"><span data-site-nav-label="navSaved">${lblSaved}</span>頁標題</label><input class="input" name="savedTitle" value="${esc(s.savedTitle)}" /></div>
                   <div><label class="label"><span data-site-nav-label="navSaved">${lblSaved}</span>頁副標</label><input class="input" name="savedSub" value="${esc(s.savedSub)}" /></div>
                 </div>
-                <div class="grid-3">
+                <div class="grid-2">
                   <div><label class="label"><span data-site-nav-label="navHistory">${lblHistory}</span>頁標題</label><input class="input" name="historyTitle" value="${esc(s.historyTitle || '歷史紀錄')}" /></div>
                   <div><label class="label"><span data-site-nav-label="navHistory">${lblHistory}</span>頁副標</label><input class="input" name="historySub" value="${esc(s.historySub || '')}" /></div>
-                  <div><label class="label">預約紀錄標題</label><input class="input" name="inquiriesTitle" value="${esc(s.inquiriesTitle)}" /></div>
                 </div>
               </div>
 
@@ -6514,6 +6670,50 @@
           ${bodyHTML}
         `;
       }
+          function applyX1Frames() {
+        if (viewMode !== 'front') return;
+        const selector = [
+          '#main-content > section.card',
+          '#main-content > section.grid-2 > .card',
+          '#main-content > section.stack > .card',
+          '#main-content > section.stack > .stack > .card',
+          '#help-compare-section .help-card',
+          '.studio-grid > .studio-card',
+          '.collab-grid > .collab-card'
+        ].join(', ');
+
+        document.querySelectorAll(selector).forEach((cardEl, idx) => {
+          if (!cardEl || !cardEl.parentNode || cardEl.closest('.x1-wrap')) return;
+
+          const sweepCls = idx % 2 === 0 ? 'sweep-lr' : 'sweep-rl';
+          const delayCls = ['x1-d1', 'x1-d2', 'x1-d3'][idx % 3];
+          const moatCls = ['moat-peach', 'moat-sage', ''][idx % 3];
+
+          const wrap = document.createElement('div');
+          wrap.className = 'x1-wrap';
+          if (cardEl.classList.contains('help-mobile-hidden')) {
+            wrap.classList.add('help-mobile-hidden');
+          }
+
+          const rim = document.createElement('div');
+          rim.className = `gold-rim ${sweepCls} ${delayCls}`;
+
+          const spacer = document.createElement('div');
+          spacer.className = `glass-spacer ${moatCls}`.trim();
+
+          cardEl.parentNode.insertBefore(wrap, cardEl);
+          spacer.appendChild(cardEl);
+          rim.appendChild(spacer);
+          wrap.appendChild(rim);
+
+          const thumb = cardEl.querySelector('.studio-thumb, .collab-thumb');
+          if (thumb && !thumb.querySelector('.thumb-shine')) {
+            const shine = document.createElement('div');
+            shine.className = 'thumb-shine';
+            thumb.appendChild(shine);
+          }
+        });
+      }
 
       function renderAll() {
         if (window.__SHIYU_BOOT_TIMER__) {
@@ -6529,6 +6729,7 @@
         } else {
           viewMode = 'front';
           renderFront();
+          applyX1Frames();
         }
       }
 
@@ -7026,6 +7227,7 @@
         lightboxIndex = (lightboxIndex + delta + lightboxImages.length) % lightboxImages.length;
         renderLightboxContent();
       }
+
       async function openEditSentAppModal(id) {
         const app = getMyApplications().find(x => x.id === id);
         if (!app) return;
@@ -7728,7 +7930,8 @@
         else if (frontTab === 'saved') renderFront();
         return true;
       }
-          window.addEventListener('hashchange', async () => {
+
+      window.addEventListener('hashchange', async () => {
         if (window.location.hash === lastHandledHash) return;
         lastHandledHash = window.location.hash;
         if (window.location.hash === '#admin') await verifyAdminAuthSession();
@@ -7999,7 +8202,12 @@
           const sec = document.getElementById('help-compare-section');
           if (sec) {
             sec.querySelectorAll('[data-action="switch-help-role"]').forEach((btn) => btn.classList.toggle('active', btn.dataset.role === homeHelpRole));
-            sec.querySelectorAll('[data-help-card]').forEach((card) => card.classList.toggle('help-mobile-hidden', card.dataset.helpCard !== homeHelpRole));
+            sec.querySelectorAll('[data-help-card]').forEach((card) => {
+              const hide = card.dataset.helpCard !== homeHelpRole;
+              card.classList.toggle('help-mobile-hidden', hide);
+              const wrap = card.closest('.x1-wrap');
+              if (wrap) wrap.classList.toggle('help-mobile-hidden', hide);
+            });
           } else renderFront();
         } else if (act === 'toggle-admin') {
           if (viewMode === 'admin') {
@@ -8009,7 +8217,7 @@
             const authed = await verifyAdminAuthSession();
             if (authed) {
               viewMode = 'admin'; editingStudioId = null; editingCollabId = null; currentStudioId = null; currentCollabId = null;
-              syncHash('#admin'); await syncFromSupabase(false); window.scrollTo({ top: 0, behavior: 'smooth' });
+              syncHash('#admin'); renderAll(); await syncFromSupabase(false); if (viewMode === 'admin' && isAdminAuthed) renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' });
             } else openAdminLoginModal();
           }
         } else if (act === 'admin-refresh-cloud') {
@@ -8038,13 +8246,16 @@
         else if (act === 'forget-local-app') {
           const id = el.dataset.id;
           const targetApp = getMyApplications().find(a => a.id === id);
-          if (!targetApp || !confirm(`確定要移除「${targetApp.name}」的管理捷徑嗎？\n（不會影響前台已上架的資料）`)) return;
+          const promptMsg = targetApp && targetApp.status === 'deleted'
+            ? `確定要移除「${targetApp.name}」的紀錄嗎？`
+            : `確定要移除「${targetApp ? targetApp.name : ''}」的管理捷徑嗎？\n（不會影響前台已上架的資料）`;
+          if (!targetApp || !confirm(promptMsg)) return;
           recordVaultTombstone('apps', id);
           state.myApplications = getMyApplications().filter(a => a.id !== id);
           saveState();
           await syncPasscodeVaultToCloud(true);
           renderFront();
-          showToast('已移除管理捷徑');
+          showToast(targetApp.status === 'deleted' ? '已移除此紀錄' : '已移除管理捷徑');
         } else if (act === 'toggle-compare') {
           const id = el.dataset.id;
           toggleCompareStudio(id);
@@ -8715,13 +8926,15 @@
             state.savedIds = state.savedIds.filter(id => id !== delId);
             state.compareIds = (state.compareIds || []).filter(id => id !== delId);
             state.comments = (state.comments || []).filter(c => c.studioId !== delId);
-            state.myApplications = getMyApplications().filter(a => a.id !== delId);
+            reconcilePersonalRecordsWithPublicLists(true);
             state.collaborations = state.collaborations.map(c => ({ ...c, studioIds: (c.studioIds || []).filter(sid => sid !== delId) }));
             if (state.site.studioListings && state.site.studioListings[delId]) {
               delete state.site.studioListings[delId];
               if (isSupabaseConfigured() && isAdminAuthed) await syncSiteSettingsToSupabase();
             }
-            saveState(); renderAdmin(); renderFooter(); showToast('已刪除工作室');
+            saveState();
+            await syncPasscodeVaultToCloud(true);
+            renderAdmin(); renderFooter(); showToast('已刪除工作室');
           }
         } else if (act === 'draft-add-service' && draftStudio) {
           if (!Array.isArray(draftStudio.services)) draftStudio.services = [];
@@ -8944,6 +9157,7 @@
           }
         }
       });
+
       function updateAdminSocialPreview() {
         if (!draftStudio) return;
         const lineLink = document.getElementById('preview-line-link'), lineEmpty = document.getElementById('preview-line-empty');
@@ -8954,7 +9168,7 @@
           else { lineLink.href = '#'; lineLink.classList.add('hidden'); lineEmpty.classList.remove('hidden'); }
         }
         if (igLink && igEmpty) {
-          if (iUrl) { igLink.href = iUrl; igLink.classList.remove('hidden'); igEmpty.classList.remove('hidden'); igEmpty.classList.add('hidden'); }
+          if (iUrl) { igLink.href = iUrl; igLink.classList.remove('hidden'); igEmpty.classList.add('hidden'); }
           else { igLink.href = '#'; igLink.classList.add('hidden'); igEmpty.classList.remove('hidden'); }
         }
       }
@@ -9407,6 +9621,7 @@
           reader.readAsText(file);
         }
       });
+
       document.addEventListener('submit', async (e) => {
         e.preventDefault();
         const form = e.target;
@@ -9767,13 +9982,25 @@
             let authOk = false;
             try {
               const { data, error } = await client.auth.signInWithPassword({ email, password });
-              if (!error && data && data.session) authOk = await verifyAdminAuthSession();
+              if (!error && data && data.session) {
+                isAdminAuthed = true;
+                authOk = true;
+              }
             } catch (err) { authOk = false; }
 
             if (authOk) {
               resetLoginFailures(); clearAdminLockTimer(); closeModal(false);
               viewMode = 'admin'; editingStudioId = null; editingCollabId = null;
-              syncHash('#admin'); await syncFromSupabase(false); showToast('驗證成功，已同步雲端最新資料');
+              syncHash('#admin');
+              renderAll();
+              showToast('驗證成功，正在載入後台資料...');
+              if (isCloudSyncing) {
+                pendingCloudSync = true;
+              } else {
+                await syncFromSupabase(false);
+              }
+              if (viewMode === 'admin' && isAdminAuthed) renderAll();
+              showToast('已同步雲端最新資料');
             } else {
               const failRes = registerLoginFailure();
               if (failRes.locked) {
@@ -10467,7 +10694,7 @@
             'brandName', 'navHome', 'navExplore', 'navCollab', 'navRequests', 'navProfile', 'navSaved', 'navHistory',
             'exploreTitle', 'exploreSub', 'collabTitle', 'collabSub',
             'requestsTitle', 'requestsSub', 'profileBadge', 'profileTitle', 'profileSub',
-            'savedTitle', 'savedSub', 'historyTitle', 'historySub', 'inquiriesTitle',
+            'savedTitle', 'savedSub', 'historyTitle', 'historySub',
             'promoBannerText', 'heroLine1', 'heroLine2', 'heroBadge', 'heroImg1', 'heroImg2', 'heroImg3',
             'nameOriginBadge', 'nameOriginTitle', 'nameOriginDesc',
             'whyBadge', 'whyTitle', 'whyDesc1', 'whyDesc2',
