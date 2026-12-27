@@ -3356,6 +3356,59 @@
         return out;
       }
 
+
+      /* L4 AES-256-GCM End-to-End Encryption Engine */
+      async function deriveVaultAesKey(passcode, saltBytes) {
+        const enc = new TextEncoder();
+        const keyMaterial = await window.crypto.subtle.importKey(
+          'raw', enc.encode(String(passcode || '')), 'PBKDF2', false, ['deriveKey']
+        );
+        return window.crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' },
+          keyMaterial,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['encrypt', 'decrypt']
+        );
+      }
+
+      async function encryptVaultPayloadL4(payloadObj, passcode) {
+        if (!passcode || !window.crypto || !window.crypto.subtle) return payloadObj;
+        const salt = window.crypto.getRandomValues(new Uint8Array(16));
+        const iv = window.crypto.getRandomValues(new Uint8Array(12));
+        const key = await deriveVaultAesKey(passcode, salt);
+        const plaintext = new TextEncoder().encode(JSON.stringify(payloadObj));
+        const cipherBuf = await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, plaintext);
+        const toB64 = (u8) => btoa(String.fromCharCode.apply(null, Array.from(u8)));
+        return {
+          __l4_encrypted__: true,
+          alg: 'AES-256-GCM',
+          iter: 100000,
+          salt: toB64(salt),
+          iv: toB64(iv),
+          ciphertext: toB64(new Uint8Array(cipherBuf)),
+          updatedAtMs: payloadObj.updatedAtMs || Date.now()
+        };
+      }
+
+      async function decryptVaultPayloadL4(rawPayload, passcode) {
+        if (!rawPayload || typeof rawPayload !== 'object') return rawPayload;
+        if (!rawPayload.__l4_encrypted__) return rawPayload;
+        if (!passcode || !window.crypto || !window.crypto.subtle) return null;
+        try {
+          const fromB64 = (b64) => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+          const salt = fromB64(rawPayload.salt);
+          const iv = fromB64(rawPayload.iv);
+          const cipher = fromB64(rawPayload.ciphertext);
+          const key = await deriveVaultAesKey(passcode, salt);
+          const plainBuf = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, cipher);
+          const decoded = new TextDecoder().decode(plainBuf);
+          return JSON.parse(decoded, safeJsonReviver);
+        } catch (e) {
+          return null;
+        }
+      }
+
       function buildVaultPayload() {
         const tb = ensureVaultTombstones();
         return {
@@ -3562,7 +3615,7 @@
           saveState();
           const { error } = await client.from('passcode_vaults').upsert({
             passcode_hash: state.syncPasscodeHash,
-            payload: payload,
+            payload: await encryptVaultPayloadL4(payload, state.syncPasscode),
             updated_at: new Date().toISOString()
           });
           if (isUnprotectingVault || !state.isPasscodeProtected) return false;
@@ -3599,7 +3652,9 @@
             return { ok: false, error: error };
           }
           if (data && data.payload) {
-            const res = mergeCloudVaultIntoState(data.payload, false);
+            const decrypted = await decryptVaultPayloadL4(data.payload, state.syncPasscode);
+            if (!decrypted) return { ok: false };
+            const res = mergeCloudVaultIntoState(decrypted, false);
             if (res.needPushBack) {
               await syncPasscodeVaultToCloud(true);
             }
@@ -9730,7 +9785,7 @@
             const payload = buildVaultPayload();
             const { error: upErr } = await client.from('passcode_vaults').upsert({
               passcode_hash: newHash,
-              payload: payload,
+              payload: await encryptVaultPayloadL4(payload, newCode),
               updated_at: new Date().toISOString()
             });
             if (upErr) {
@@ -9803,7 +9858,7 @@
             const payload = buildVaultPayload();
             const { error: upErr } = await client.from('passcode_vaults').upsert({
               passcode_hash: hash,
-              payload: payload,
+              payload: await encryptVaultPayloadL4(payload, code),
               updated_at: new Date().toISOString()
             });
             if (upErr) {
@@ -9868,6 +9923,9 @@
             }
 
             if (data && data.payload) {
+              const decryptedLoad = await decryptVaultPayloadL4(data.payload, code);
+              if (!decryptedLoad) { passcodeStatusError = '通行碼解密驗證失敗，請確認通行碼是否正確。'; renderFront(); return; }
+              data.payload = decryptedLoad;
               const isSwitching = Boolean(state.syncPasscodeHash && state.syncPasscodeHash !== hash);
               if (isSwitching && !confirm('目前裝置已綁定其他通行碼，切換後將改為顯示新通行碼的紀錄（原通行碼紀錄仍安全保留於雲端），確定切換嗎？')) {
                 return;
